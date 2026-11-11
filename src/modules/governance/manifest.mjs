@@ -106,6 +106,15 @@ export function buildManifest(operations, { generatedAt = null, retained = [] } 
       })),
     ],
   };
+  // Seeds are user-owned and excluded from the managed file list. Recording their content hash
+  // here gives `aicg check` a baseline to notice owner edits without ever rewriting the seed.
+  manifest.seeds = operations
+    .filter((operation) => !operation.remove && operation.ownership === 'seed' && typeof operation.path === 'string' && operation.candidate !== true)
+    .map((operation) => ({
+      path: operation.path,
+      kind: operation.kind,
+      sha256: sha256(operation.desired ?? operation.content ?? ''),
+    }));
   manifest.projections = projectionReceipts(operations);
   if (generatedAt) manifest.generatedAt = generatedAt;
   return manifest;

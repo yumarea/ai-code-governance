@@ -350,6 +350,17 @@ function estimateTokens(text) {
 // Measure the actual closure cost so the declared budget is both a gate and an observable
 // sensor. The dynamic-equilibrium loop needs this number per run; nothing is written here,
 // because a check must stay read-only.
+function profileConditionalClosure(structure, profileName) {
+  const paths = new Set();
+  const profile = structure.profiles.get(profileName);
+  for (const line of profile?.lines ?? []) {
+    const condition = line.match(/^      ([A-Za-z0-9_-]+):\s*$/);
+    if (!condition) continue;
+    for (const relative of profileConditionalPaths(structure, profileName, condition[1])) paths.add(relative);
+  }
+  return paths;
+}
+
 function contextBudgetUsage(root, structure, contextMapContent) {
   const values = structure.budget?.values ?? {};
   const read = (relative) => { try { return readText(path.join(root, relative)) ?? ''; } catch { return ''; } };
@@ -360,6 +371,12 @@ function contextBudgetUsage(root, structure, contextMapContent) {
     return total;
   };
   const profiles = Object.fromEntries([...structure.profiles.keys()].map((name) => [name, tokens(name)]));
+  // Conditional routes are loaded on demand, so they never appear in the required closure. The
+  // declared ceilings therefore under-report a realistic behavior-change session; measure them
+  // separately and expose the number instead of pretending the closure bounds the load.
+  const conditionalPaths = profileConditionalClosure(structure, 'behavior_change');
+  let conditionalTokens = 0;
+  for (const relative of conditionalPaths) conditionalTokens += estimateTokens(read(relative));
   return {
     startup: tokens('base'),
     profiles,
@@ -367,6 +384,12 @@ function contextBudgetUsage(root, structure, contextMapContent) {
       startup: values.startup_max_tokens ?? null,
       profile: values.profile_max_tokens ?? null,
       maxRequiredFiles: values.max_required_files ?? null,
+    },
+    conditional: {
+      profile: 'behavior_change',
+      files: conditionalPaths.size,
+      tokens: conditionalTokens,
+      effectiveBehaviorChangeTokens: (profiles.behavior_change ?? 0) + conditionalTokens,
     },
   };
 }
@@ -907,6 +930,34 @@ export function checkProject(scan, options = {}) {
         }
       }
     }
+    const manifestSeeds = Array.isArray(manifest.seeds) ? manifest.seeds : [];
+    if (manifest.seeds !== undefined && !Array.isArray(manifest.seeds)) {
+      structureErrors.push(`${MANIFEST_PATH}: seeds must be an array`);
+    }
+    for (const entry of manifestSeeds) {
+      if (!entry || typeof entry.path !== 'string') {
+        structureErrors.push(`${MANIFEST_PATH}: every seed entry must contain a string path`);
+        continue;
+      }
+      if (!isSafeRelative(entry.path)) {
+        structureErrors.push(`${entry.path}: manifest seed path is not a safe repository-relative path`);
+        continue;
+      }
+      if (!/^[a-f0-9]{64}$/.test(entry.sha256 ?? '')) {
+        warnings.push(`${entry.path}: manifest seed entry has no valid SHA-256; run aicg sync . to regenerate the baseline`);
+        continue;
+      }
+      let content;
+      try {
+        content = readText(path.join(scan.root, entry.path));
+      } catch (error) {
+        warnings.push(`${entry.path}: seed recorded in the manifest is missing (${error.code ?? 'read error'}); seeds are user-owned and are not recreated by sync`);
+        continue;
+      }
+      if (sha256(content) !== entry.sha256) {
+        warnings.push(`${entry.path}: seed content changed since the last governance generation; seeds are user-owned, so review the change and run aicg sync . to accept it as the new baseline`);
+      }
+    }
     for (const artifact of managedExpected) {
       const entry = manifestFiles.find((candidate) => candidate?.path === artifact.path);
       if (!entry) continue;
@@ -1009,6 +1060,9 @@ export function checkProject(scan, options = {}) {
     const contextMap = readText(path.join(scan.root, 'docs/ai/context-map.yaml'), '');
     const contextMapRouting = contextMapStructure(contextMap);
     contextUsage = contextBudgetUsage(scan.root, contextMapRouting, contextMap);
+    if (Number.isSafeInteger(contextUsage.declared.profile) && contextUsage.conditional.effectiveBehaviorChangeTokens > contextUsage.declared.profile) {
+      warnings.push(`context budget: behavior_change closure is about ${contextUsage.profiles.behavior_change} tokens, and conditional routes can add ${contextUsage.conditional.files} files (~${contextUsage.conditional.tokens} tokens) for about ${contextUsage.conditional.effectiveBehaviorChangeTokens} tokens, above context_budget.profile_max_tokens ${contextUsage.declared.profile}; conditional routes load on demand and are not bounded by the declared ceiling`);
+    }
     for (const issue of contextMapStructureIssues(contextMapRouting, gateAssertions, config.governanceFootprint ?? 'compact')) {
       structureErrors.push(`docs/ai/context-map.yaml: ${issue}`);
     }
