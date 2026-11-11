@@ -1,4 +1,4 @@
-export const VALUE_FLAGS = new Set(['config', 'assist', 'text', 'paths', 'approve', 'id', 'entrypoint', 'verify', 'consumer', 'type', 'evidence', 'clients', 'locale', 'task-level', 'review-mode', 'approval-evidence', 'work-unit', 'scope', 'format', 'output', 'manifest', 'cases', 'priorities', 'tags', 'drivers', 'packet', 'results', 'ledger', 'report', 'task-kind', 'bugfix', 'session', 'agent', 'profile', 'requirement', 'architecture', 'matrix', 'probes', 'pack']);
+export const VALUE_FLAGS = new Set(['client', 'canonical', 'projection', 'surface', 'config', 'assist', 'text', 'paths', 'approve', 'id', 'entrypoint', 'verify', 'consumer', 'type', 'evidence', 'clients', 'locale', 'task-level', 'review-mode', 'approval-evidence', 'work-unit', 'scope', 'format', 'output', 'manifest', 'cases', 'priorities', 'tags', 'drivers', 'packet', 'results', 'ledger', 'report', 'task-kind', 'bugfix', 'session', 'agent', 'profile', 'requirement', 'architecture', 'matrix', 'probes', 'pack']);
 
 export const BOOLEAN_FLAGS = new Set(['yes', 'dry-run', 'force', 'json', 'guided', 'family', 'no-family', 'no-assist', 'review', 'migrate-links', 'adopt-foreign-governance', 'prune', 'from-git-hook', 'replay', 'no-open', 'auto-exit', 'enforce', 'regenerate', 'help', 'version', 'live-agent']);
 
@@ -36,6 +36,7 @@ export const COMMAND_FLAGS = Object.freeze({
   route: new Set(['text', 'paths', 'task-kind', 'bugfix', 'json', 'help']),
   flow: new Set(['text', 'paths', 'task-kind', 'json', 'help']),
   telemetry: new Set(['task-level', 'json', 'help']),
+  client: new Set(['client', 'evidence', 'canonical', 'projection', 'surface', 'json', 'yes', 'dry-run', 'help']),
   help: new Set(['locale', 'help']),
 });
 

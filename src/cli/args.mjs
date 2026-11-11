@@ -70,6 +70,9 @@ export function parseArgs(argv, {
   } else if (command === 'evidence') {
     action = args.shift() ?? null;
     if (!['record', 'status', 'export'].includes(action)) throw usageError('evidence requires an action: record, status, or export.');
+  } else if (command === 'client') {
+    action = args.shift() ?? null;
+    if (action !== 'verify') throw usageError('client requires an action: verify.');
   }
 
   let target = '.';

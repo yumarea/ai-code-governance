@@ -31,6 +31,7 @@ For AI coding agents (drive these from the chat, not by hand):
   aicg route [path] --text <task> [--paths <relative-path,...>] [--json]
   aicg flow <start|status> [path] [--text <task>] [--paths <relative-path,...>] [--json]
   aicg telemetry <record|status> [path] [--task-level L0|L1|L2|L3] [--json]
+  aicg client verify [path] --client <id> --evidence <relative-json> [--projection <relative> | --canonical <relative>] [--surface <id>] [--yes|--dry-run] [--json]
   aicg delivery <name> ...   Governed delivery loop; names: session, inspect, work-unit, test-case, complete, hook, release-check.
   aicg --version
 
@@ -43,6 +44,7 @@ For AI coding agents (drive these from the chat, not by hand):
   route   Plan task depth and recommend approved project Agent roles without launching an Agent or editing code.
   flow    Start or inspect the project flow ledger: record the routed task level and the requirement/plan/report evidence an L2/L3 delivery must bind.
   telemetry  Record one gate observation in the evidence plane and report hysteresis-gated promote / tighten / widen recommendations; it never changes a rule by itself.
+  client  Record a runtime verification receipt from structured evidence (probe.command + observations) bound to the exact canonical and projection bytes; check then reports runtime-verified. The receipt is written with --yes and stores the evidence content hash.
 
 Advanced delivery (agent runtime, optional; each name keeps its full reference below):
   aicg delivery session <start|status|step|resume|cancel> [path] --session <id> [--agent <id>] [--profile advisory|production] [--requirement <relative-json> | --text <request>] [--json]
@@ -122,6 +124,7 @@ export const HELP_ZH = `AI 代码治理 CLI
   aicg route [路径] --text <任务> [--paths <相对路径,...>] [--json]
   aicg flow <start|status> [路径] [--text <任务>] [--paths <相对路径,...>] [--json]
   aicg telemetry <record|status> [路径] [--task-level L0|L1|L2|L3] [--json]
+  aicg client verify [路径] --client <id> --evidence <相对路径.json> [--projection <相对路径> | --canonical <相对路径>] [--surface <id>] [--yes|--dry-run] [--json]
   aicg delivery <任务> ...   受治理交付闭环；任务：session、inspect、work-unit、test-case、complete、hook、release-check。
   aicg --version
 

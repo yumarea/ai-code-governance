@@ -27,7 +27,7 @@ import { brownfieldProgress, isRepositoryFamilyBoundary, repositoryTopologyMigra
 const ACCEPTANCE_CONTRACT_PATH = 'docs/ai/acceptance-contract.json';
 const ACCEPTANCE_RESULTS_PATH = 'docs/ai/acceptance-results.json';
 const ACCEPTANCE_STATUSES = new Set(['pass', 'fail', 'not-applicable', 'unverified']);
-const RUNTIME_VERIFICATIONS_PATH = '.ai-governance/state/client-runtime-verifications.json';
+export const RUNTIME_VERIFICATIONS_PATH = '.ai-governance/state/client-runtime-verifications.json';
 const RUNTIME_RECEIPT_MAX_AGE_DAYS = 90;
 const BASELINE_APPLICABLE_PROBES = new Set([
   'broken-exact-path',
@@ -666,7 +666,53 @@ function runtimeReceiptMatches(receipt, clientId, projection, root, actualConten
     || evidence.split('/').some((part) => part.toLowerCase() === '.git')) return false;
   if (linkInPath(root, evidence)) return false;
   const stat = lstatSafe(path.join(root, evidence));
-  return Boolean(stat?.isFile()) && !stat.isSymbolicLink();
+  if (!stat?.isFile() || stat.isSymbolicLink()) return false;
+  if (receipt.evidenceSha256 !== undefined) {
+    if (typeof receipt.evidenceSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(receipt.evidenceSha256)) return false;
+    let evidenceText;
+    try {
+      evidenceText = readText(path.join(root, evidence));
+    } catch {
+      return false;
+    }
+    if (sha256(evidenceText) !== receipt.evidenceSha256) return false;
+  }
+  return true;
+}
+
+/**
+ * Explains why a structurally matching receipt stopped verifying, so the operator gets the
+ * actionable command instead of a silent unverified client.
+ */
+function runtimeReceiptEvidenceProblem(receipt, clientId, projections, root, actualContentByPath) {
+  if (!receipt || typeof receipt !== 'object' || receipt.clientId !== clientId) return null;
+  if (typeof receipt.evidenceSha256 !== 'string') return null;
+  const evidence = runtimeReceiptEvidencePath(receipt);
+  for (const artifact of projections) {
+    const projection = artifact.projection;
+    if (receipt.surface !== projection.surfaceId) continue;
+    if (receipt.canonicalSha256 !== sha256(projection.canonicalContent ?? '')) continue;
+    const actualContent = actualContentByPath.get(artifact.path);
+    if (typeof actualContent !== 'string' || receipt.projectionSha256 !== sha256(actualContent)) continue;
+    if (typeof evidence !== 'string' || evidence.length === 0 || !isSafeRelative(evidence)) {
+      return `runtime verification evidence path is missing or unsafe; rerun aicg client verify . --client ${clientId} --evidence <relative-json>`;
+    }
+    const stat = lstatSafe(path.join(root, evidence));
+    if (!stat?.isFile() || stat.isSymbolicLink()) {
+      return `runtime verification evidence ${evidence} is missing; rerun aicg client verify . --client ${clientId} --evidence ${evidence}`;
+    }
+    let evidenceText;
+    try {
+      evidenceText = readText(path.join(root, evidence));
+    } catch {
+      return `runtime verification evidence ${evidence} cannot be read; rerun aicg client verify . --client ${clientId} --evidence ${evidence}`;
+    }
+    if (sha256(evidenceText) !== receipt.evidenceSha256) {
+      return `runtime verification evidence ${evidence} changed after the receipt was written; rerun aicg client verify . --client ${clientId} --evidence ${evidence}`;
+    }
+    return null;
+  }
+  return null;
 }
 
 function readRuntimeVerificationReceipts(root, structureErrors, warnings) {
@@ -704,7 +750,7 @@ function readRuntimeVerificationReceipts(root, structureErrors, warnings) {
  * Per-client projection evidence. declared/projected/checked are structural; runtimeVerified is
  * only ever true from a matching runtime receipt. checked never implies runtimeVerified.
  */
-function clientCoverageReport({ root, clients, expected, manifestProjections, managedCanonicalPaths, projectionLayerRecorded, runtimeReceipts, structureErrors }) {
+function clientCoverageReport({ root, clients, expected, manifestProjections, managedCanonicalPaths, projectionLayerRecorded, runtimeReceipts, structureErrors, warnings }) {
   const coverage = [];
   for (const clientId of clients) {
     if (!projectionLayerRecorded) {
@@ -777,6 +823,10 @@ function clientCoverageReport({ root, clients, expected, manifestProjections, ma
     }
     const runtimeVerified = projections.some((artifact) => runtimeReceipts.some((receipt) => runtimeReceiptMatches(receipt, clientId, artifact.projection, root, actualContentByPath.get(artifact.path))));
     if (!runtimeVerified && projections.length > 0) {
+      for (const receipt of runtimeReceipts) {
+        const problem = runtimeReceiptEvidenceProblem(receipt, clientId, projections, root, actualContentByPath);
+        if (problem) warnings.push(`${clientId}: ${problem}`);
+      }
       for (const surface of [...new Set(projections.map((artifact) => artifact.projection.surfaceId))]) {
         runtimeNotes.push(`${clientId}: runtime verification is not recorded for surface ${surface}`);
       }
@@ -1019,6 +1069,7 @@ export function checkProject(scan, options = {}) {
         manifestProjections: projectionLayerRecorded ? manifest.projections : [],
         managedCanonicalPaths: new Set(manifestFiles.filter((entry) => typeof entry?.path === 'string').map((entry) => entry.path)),
         projectionLayerRecorded,
+        warnings,
         runtimeReceipts,
         structureErrors,
       })
