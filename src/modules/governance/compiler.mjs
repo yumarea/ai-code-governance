@@ -217,10 +217,13 @@ function normalizeConfigDefaults(config, scan) {
 }
 
 export function validateConfig(config) {
-  if (config.taskRouting !== undefined && (!config.taskRouting || typeof config.taskRouting !== 'object'
-    || Array.isArray(config.taskRouting) || Object.keys(config.taskRouting).some(key => key !== 'productionMinimumLevel')
-    || !['L2', 'L3'].includes(config.taskRouting.productionMinimumLevel))) {
-    throw usageError('taskRouting.productionMinimumLevel must be L2 or L3.');
+  if (config.taskRouting !== undefined) {
+    const routing = config.taskRouting;
+    const keys = routing && typeof routing === 'object' && !Array.isArray(routing) ? Object.keys(routing) : null;
+    const allowed = ['productionMinimumLevel', 'securityPathLevel'];
+    const invalid = !keys || keys.length === 0 || keys.some(key => !allowed.includes(key))
+      || allowed.some(key => routing[key] !== undefined && !['L2', 'L3'].includes(routing[key]));
+    if (invalid) throw usageError('taskRouting.productionMinimumLevel and taskRouting.securityPathLevel must be L2 or L3.');
   }
   if (config.adaptiveDecisions !== undefined) validateAdaptiveDecisions(config.adaptiveDecisions);
   if (config.scanExclusions !== undefined) {

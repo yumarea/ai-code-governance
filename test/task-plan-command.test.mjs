@@ -180,3 +180,29 @@ test('Chinese deploy wording is high-consequence only as an action or an infrast
   assert.equal(repairAction.route.level, 'L3');
   assert.ok(repairAction.route.reasonCodes.includes('risk:high-consequence'));
 });
+
+test('a project security path level produces a visible L2 security route with a review warning', (context) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-task-plan-security-l2-'));
+  context.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const scan = scanProject(root);
+  const config = { ...defaultConfig(scan), clients: ['codex'], governanceDepth: 'standard', taskRouting: { securityPathLevel: 'L2' } };
+  applyArtifactPlan(root, planArtifacts(root, buildArtifacts(config, scan)));
+  const result = planTask(root, { text: '修改 guard.ts 的判断逻辑', paths: ['apps/server/src/modules/gateway/auth.ts'] });
+  assert.equal(result.route.level, 'L2');
+  assert.ok(result.route.reasonCodes.includes('path-evidence:security-domain'));
+  assert.ok(result.route.reasonCodes.includes('path-evidence:security-domain-l2-override'));
+  assert.deepEqual(result.route.intentEvidence.securityPaths, ['apps/server/src/modules/gateway/auth.ts']);
+  assert.ok(result.warnings.some((warning) => /lightweight L2 flow/.test(warning)));
+});
+
+test('the default security path level keeps security paths at L3', (context) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-task-plan-security-l3-'));
+  context.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const scan = scanProject(root);
+  const config = { ...defaultConfig(scan), clients: ['codex'], governanceDepth: 'standard' };
+  applyArtifactPlan(root, planArtifacts(root, buildArtifacts(config, scan)));
+  const result = planTask(root, { text: '修改 guard.ts 的判断逻辑', paths: ['apps/server/src/modules/gateway/auth.ts'] });
+  assert.equal(result.route.level, 'L3');
+  assert.ok(result.route.reasonCodes.includes('path-evidence:security-domain'));
+  assert.equal(result.route.reasonCodes.includes('path-evidence:security-domain-l2-override'), false);
+});

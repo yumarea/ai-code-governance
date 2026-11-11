@@ -2,7 +2,7 @@ import path from 'node:path';
 import { buildDevelopmentGuidance } from '../../modules/governance/development-guidance.mjs';
 import { usageError } from '../../kernel/index.mjs';
 import { scanProject } from '../../scanner.mjs';
-import { classifyTaskRoute, minimumTaskLevelFromPaths } from '../../modules/governance/task-routing.mjs';
+import { classifyTaskRoute, minimumTaskLevelFromPaths, securityDomainPaths } from '../../modules/governance/task-routing.mjs';
 import { recommendTaskRoles } from '../../modules/governance/task-role-routing.mjs';
 import { buildDeliveryCapabilityPlan, readDeliveryAuthority } from '../../modules/governance/delivery-capabilities.mjs';
 import { assertManagedArchitectureConfigTrusted, loadExistingConfig, mergeConfig } from '../shared.mjs';
@@ -95,6 +95,8 @@ export function planTask(root, { text, paths = [], taskKind = 'feature', bugfix 
   assertManagedArchitectureConfigTrusted(scan.root, config);
   if (!Array.isArray(paths) || paths.length > 128) throw usageError('route paths must be an array of at most 128 repository-relative paths.');
   const pathLevel = paths.length ? minimumTaskLevelFromPaths(paths, config, { taskKind, bugfix }) : 'L0';
+  const securityPaths = securityDomainPaths(paths);
+  const securityPathLevel = config.taskRouting?.securityPathLevel;
   const textIntent = classifyTaskTextIntent(text);
   const securitySignals = uniqueSignals([...text.matchAll(SECURITY_SIGNAL)].map((match) => match[0]));
   const securityDomainText = securitySignals.length > 0;
@@ -129,6 +131,8 @@ export function planTask(root, { text, paths = [], taskKind = 'feature', bugfix 
       ...(paths.length ? ['path-evidence:changed-paths-priority'] : []),
       ...(pathEvidenceMissing ? ['path-evidence:missing-route-may-underestimate'] : []),
       ...(securityDomainText ? ['security-text:security-domain'] : []),
+      ...(securityPaths.length ? ['path-evidence:security-domain'] : []),
+      ...(securityPaths.length && securityPathLevel === 'L2' ? ['path-evidence:security-domain-l2-override'] : []),
       ...(paths.length && config.taskRouting?.productionMinimumLevel && ['L2', 'L3'].includes(pathLevel) ? ['path-evidence:project-production-floor'] : []),
     ],
     intentEvidence: {
@@ -137,9 +141,10 @@ export function planTask(root, { text, paths = [], taskKind = 'feature', bugfix 
       changedPathCount: paths.length,
       pathEvidenceMissing,
       securitySignals,
+      securityPaths,
     },
   };
-  const recommendation = recommendTaskRoles({ taskText: text, changedPaths: paths, route, availableRoles: config.agentTeam?.enabled ? config.agentTeam.roleProposals : [], taskKind, bugfix });
+  const recommendation = recommendTaskRoles({ taskText: text, changedPaths: paths, route, availableRoles: config.agentTeam?.enabled ? config.agentTeam.roleProposals : [], taskKind, bugfix, config });
   const effectiveLevel = recommendation.routeEvidence.effectiveLevel;
   const warnings = [];
   if (pathEvidenceMissing) {
@@ -147,6 +152,9 @@ export function planTask(root, { text, paths = [], taskKind = 'feature', bugfix 
   }
   if (securityDomainText && paths.length === 0 && textIntent.classification !== 'read-only') {
     warnings.push('security-sensitive wording was detected without --paths; text-only routing cannot tell which security surface will change, so treat the returned level and approvals as a lower bound. Re-run with --paths <repository-relative paths> before acting.');
+  }
+  if (securityPaths.length && securityPathLevel === 'L2') {
+    warnings.push('security-domain paths are routed through the project lightweight L2 flow (taskRouting.securityPathLevel=L2); record the security review (threat/abuse cases, authorization matrix, rotation/expiry) in the task report before completion.');
   }
   return {
     schemaVersion: 1,

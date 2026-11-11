@@ -402,6 +402,7 @@ export function minimumTaskLevelFromPaths(paths, config = {}, { trustedBehaviorC
   const normalized = normalizedChangedPaths(paths);
   const signal = bugfixSignal({ taskKind, bugfix });
   const bugfixCandidate = signal.requested && signal.eligible;
+  const securityPathLevel = config.taskRouting?.securityPathLevel;
   const levels = [confirmedRiskLevel(config, normalized)];
   const surfaceCandidates = [];
   for (const relative of normalized) {
@@ -413,7 +414,13 @@ export function minimumTaskLevelFromPaths(paths, config = {}, { trustedBehaviorC
     }
     const effectiveRules = (trustedBehaviorChange === false
       ? matchingRules.filter((rule) => rule.id !== 'production-source')
-      : matchingRules).map((rule) => (bugfixCandidate && rule.id === 'production-source' ? { ...rule, level: 'L1.5' } : rule));
+      : matchingRules).map((rule) => {
+      if (bugfixCandidate && rule.id === 'production-source') return { ...rule, level: 'L1.5' };
+      // A project may opt into a lightweight security-domain flow. Only the
+      // security-and-money floor can drop to L2; every other rule keeps its level.
+      if (rule.id === 'security-and-money' && securityPathLevel === 'L2') return { ...rule, level: 'L2' };
+      return rule;
+    });
     levels.push(maxLevel('L1', ...effectiveRules.map((rule) => rule.level)));
     surfaceCandidates.push(relative);
     if (isProductionScopePath(relative) && config.taskRouting?.productionMinimumLevel) levels.push(config.taskRouting.productionMinimumLevel);
@@ -421,6 +428,13 @@ export function minimumTaskLevelFromPaths(paths, config = {}, { trustedBehaviorC
   if (changedSurfaces(surfaceCandidates).size > 1) levels.push('L3');
   if (bugfixCandidate && changedModules(surfaceCandidates).size > 1) levels.push('L2');
   return maxLevel(...levels);
+}
+
+// Changed paths that match the security-and-money rule (auth, permission, tenant, billing...).
+// Route reports this so an L2 security-domain flow stays visible in the plan evidence.
+export function securityDomainPaths(paths) {
+  const securityRule = PATH_RULES.find((rule) => rule.id === 'security-and-money');
+  return normalizedChangedPaths(paths).filter((relative) => matchesRule(relative, securityRule));
 }
 
 export function validateTaskLevel(taskLevel) {
@@ -541,7 +555,10 @@ export function taskRoutingPolicy(config) {
       multiSurfaceExamples: [['apps/frontend-react/src/modules/orders/view.tsx', 'services/backend-node/src/modules/orders/interface/handler.ts']],
       description: localized(config, 'New evidence may only raise the route; it never grants an external action.', '新证据只能升级任务等级，且永不自动授权外部操作。'),
     },
-    ...(config.taskRouting ? { projectProductionMinimumLevel: config.taskRouting.productionMinimumLevel } : {}),
+    ...(config.taskRouting ? {
+      ...(config.taskRouting.productionMinimumLevel ? { projectProductionMinimumLevel: config.taskRouting.productionMinimumLevel } : {}),
+      projectSecurityPathLevel: config.taskRouting.securityPathLevel ?? 'L3',
+    } : {}),
     pathRules: PATH_RULES.map(({ id, level, patterns = [], tokens = [], excludePatterns = [], examples }) => ({
       id,
       level,
