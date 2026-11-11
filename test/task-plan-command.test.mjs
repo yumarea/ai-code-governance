@@ -151,3 +151,32 @@ test('noun-only security wording keeps L0 but warns and records the security sig
   assert.ok(result.route.reasonCodes.includes('security-text:security-domain'));
   assert.ok(result.warnings.some((warning) => /security-sensitive wording/.test(warning)));
 });
+
+test('Chinese deploy wording is high-consequence only as an action or an infrastructure target', (context) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-task-plan-deploy-'));
+  context.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const scan = scanProject(root);
+  const config = { ...defaultConfig(scan), clients: ['codex'], governanceDepth: 'standard' };
+  applyArtifactPlan(root, planArtifacts(root, buildArtifacts(config, scan)));
+
+  const businessNoun = planTask(root, {
+    text: '实现模型部署 CRUD 与状态机',
+    paths: ['apps/server/src/modules/control/deployments-routes.ts', 'apps/server/test/deployments.test.ts'],
+  });
+  assert.equal(businessNoun.route.level, 'L2');
+  assert.equal(businessNoun.route.reasonCodes.includes('risk:high-consequence'), false);
+
+  const infraAction = planTask(root, {
+    text: '执行生产环境部署',
+    paths: ['scripts/deploy.sh'],
+  });
+  assert.equal(infraAction.route.level, 'L3');
+  assert.ok(infraAction.route.reasonCodes.includes('risk:high-consequence'));
+
+  const repairAction = planTask(root, {
+    text: '修复部署脚本',
+    paths: ['scripts/deploy.sh'],
+  });
+  assert.equal(repairAction.route.level, 'L3');
+  assert.ok(repairAction.route.reasonCodes.includes('risk:high-consequence'));
+});
