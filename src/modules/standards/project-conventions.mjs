@@ -207,7 +207,12 @@ export function projectConventionIssues(root, scan = null) {
     for (const relative of candidate.evidencePaths) {
       try {
         if (sha256(readMemoryFile(root, relative, 128 * 1024)) !== candidate.sourceDigests[relative]) issues.push({ status: 'stale', reason: `${candidate.id}: stale source ${relative}; fresh evidence-bound add/defer/reject decision required` });
-      } catch (error) { issues.push({ status: 'invalid', reason: error.message }); }
+      } catch (error) {
+        // A source that is not present in this checkout (removed file or gitignored build
+        // output) is environment state, not evidence of corruption: warn instead of failing.
+        if (error.code === 'ENOENT') issues.push({ status: 'warning', reason: `${candidate.id}: recorded evidence ${relative} is missing (removed file or gitignored build output); refresh the project convention seed when the source set changes` });
+        else issues.push({ status: 'invalid', reason: error.message });
+      }
     }
     if (current) {
       const refreshed = current.candidates.find((entry) => entry.id === candidate.id);

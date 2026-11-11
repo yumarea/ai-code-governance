@@ -538,6 +538,12 @@ export function scanProject(target, options = {}) {
     externalWorkflows.push('openspec-change-governance');
   }
 
+  const rootManifest = (() => {
+    try { return readJson(path.join(root, 'package.json')); } catch { return null; }
+  })();
+  // The checkout directory name is environment, not project identity: a clone into another
+  // directory must not produce different governance identifiers or plan hashes.
+  const declaredProjectName = typeof rootManifest?.name === 'string' && rootManifest.name.trim() ? rootManifest.name.trim() : null;
   const result = {
     root,
     gitRoot: detectedGitRoot,
@@ -547,7 +553,7 @@ export function scanProject(target, options = {}) {
       root: detectedGitRoot,
     },
     environmentProbe: probeEnvironment ? 'executed' : 'not-probed',
-    projectName: path.basename(root),
+    projectName: declaredProjectName ?? path.basename(root),
     projectMode: detectProjectMode(root, factFiles, repositoryFamily),
     repositoryFamily,
     currentOs: platformId(),

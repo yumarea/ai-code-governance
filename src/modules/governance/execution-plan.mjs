@@ -72,7 +72,16 @@ function executionOperations(root, artifactPlan) {
 }
 
 function planDigest(value) {
-  return sha256(stableJson(value));
+  const normalized = structuredClone(value);
+  // The checkout directory is environment, not repository content: two identical trees at
+  // different paths must produce the same exact-plan hash. Content stays bound through the
+  // repository fingerprint, path snapshots and the operation list.
+  normalized.targetRoot = null;
+  const candidates = normalized.adaptiveGovernance?.skills?.candidates;
+  if (Array.isArray(candidates)) for (const candidate of candidates) {
+    if (candidate && typeof candidate === 'object' && candidate.location && typeof candidate.location === 'object') candidate.location = { relative: candidate.location.relative ?? null };
+  }
+  return sha256(stableJson(normalized));
 }
 
 export function buildExecutionPlan({ intent, scan, artifactPlan = null, config = null }) {
