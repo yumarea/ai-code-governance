@@ -12,6 +12,11 @@ const WRITE_SIGNAL = /(?:修复|修改|更改|改动|新增|添加|实现|重构
 const READ_ONLY_SIGNAL = /(?:只读|仅(?:做|进行)?(?:评估|审查|检查|分析|查看|解释|读取|调研|复核|总结)|只(?:做|进行)?(?:评估|审查|检查|分析|查看|解释|读取|调研|复核|总结)|\bread[- ]only\b|\b(?:review|analyse|analyze|inspect|evaluate|check|explain)\s+only\b|\bonly\s+(?:review|analyse|analyze|inspect|evaluate|check|explain)\b)/gi;
 const HIGH_RISK_SIGNAL = /(?:迁移|部署|发布|支付|权限|认证|migration|deploy|release|payment|authorization|authentication)/i;
 const BUSINESS_SIGNAL = /(?:业务|合同|需求|规则|流程|business|contract|requirements|workflow)/i;
+// Security semantics are usually stated in prose before any implementation path exists (for
+// example "Ed25519 验签" or "应用凭证轮换"). Treat them as a high-consequence signal so a
+// planning-time route does not silently return a low level that the later code change should
+// never have had.
+const SECURITY_SIGNAL = /(?:鉴权|验签|凭证|密钥|签名|公钥|私钥|轮换|nonce|csrf|jwt|oauth|rbac|acl|访问控制|越权|提权|身份校验|权限校验|授权|认证|租户|隔离级别|multi-tenancy|tenant|permission|authorization|authentication|payment|billing)/gi;
 
 function uniqueSignals(matches) {
   return [...new Set(matches.map((value) => value.toLocaleLowerCase()))];
@@ -77,6 +82,8 @@ export function planTask(root, { text, paths = [], taskKind = 'feature', bugfix 
   if (!Array.isArray(paths) || paths.length > 128) throw usageError('route paths must be an array of at most 128 repository-relative paths.');
   const pathLevel = paths.length ? minimumTaskLevelFromPaths(paths, config, { taskKind, bugfix }) : 'L0';
   const textIntent = classifyTaskTextIntent(text);
+  const securitySignals = uniqueSignals([...text.matchAll(SECURITY_SIGNAL)].map((match) => match[0]));
+  const securityDomainText = securitySignals.length > 0;
   // Callers pass changed paths as mutation evidence, so path evidence outranks prose that says
   // the task is read-only. The conflict remains visible in intentEvidence and reasonCodes.
   const wantsWrite = textIntent.positiveWriteSignals.length > 0 || paths.length > 0;
@@ -84,7 +91,7 @@ export function planTask(root, { text, paths = [], taskKind = 'feature', bugfix 
   const classifiedRoute = classifyTaskRoute({
     mutation: !wantsWrite ? 'none' : ['L2', 'L3'].includes(pathLevel) || textIntent.positiveWriteSignals.length > 0 ? 'product-behavior' : 'non-production',
     scope: pathLevel === 'L3' && surfaceCount > 1 ? 'multi-surface' : surfaceCount > 1 ? 'multi-module' : paths.length ? 'single-module' : 'single-file',
-    risk: wantsWrite && (HIGH_RISK_SIGNAL.test(text) || (pathLevel === 'L3' && surfaceCount <= 1)) ? 'high-consequence' : wantsWrite && BUSINESS_SIGNAL.test(text) ? 'business' : 'low',
+    risk: wantsWrite && (HIGH_RISK_SIGNAL.test(text) || securityDomainText || (pathLevel === 'L3' && surfaceCount <= 1)) ? 'high-consequence' : wantsWrite && BUSINESS_SIGNAL.test(text) ? 'business' : 'low',
     clarity: paths.length || !wantsWrite ? 'clear' : 'locally-ambiguous',
     taskKind,
     bugfix,
@@ -107,6 +114,7 @@ export function planTask(root, { text, paths = [], taskKind = 'feature', bugfix 
       ...(intentReasonCode ? [intentReasonCode] : []),
       ...(paths.length ? ['path-evidence:changed-paths-priority'] : []),
       ...(pathEvidenceMissing ? ['path-evidence:missing-route-may-underestimate'] : []),
+      ...(securityDomainText ? ['security-text:security-domain'] : []),
       ...(paths.length && config.taskRouting?.productionMinimumLevel && ['L2', 'L3'].includes(pathLevel) ? ['path-evidence:project-production-floor'] : []),
     ],
     intentEvidence: {
@@ -114,17 +122,23 @@ export function planTask(root, { text, paths = [], taskKind = 'feature', bugfix 
       effectiveIntent: wantsWrite ? 'write' : 'read-only',
       changedPathCount: paths.length,
       pathEvidenceMissing,
+      securitySignals,
     },
   };
   const recommendation = recommendTaskRoles({ taskText: text, changedPaths: paths, route, availableRoles: config.agentTeam?.enabled ? config.agentTeam.roleProposals : [], taskKind, bugfix });
   const effectiveLevel = recommendation.routeEvidence.effectiveLevel;
+  const warnings = [];
+  if (pathEvidenceMissing) {
+    warnings.push('route was planned without --paths; text-only routing cannot see production, security or migration surfaces, so level/risk/approvals may be underestimated. Re-run with --paths <repository-relative paths> before acting.');
+  }
+  if (securityDomainText && paths.length === 0 && textIntent.classification !== 'read-only') {
+    warnings.push('security-sensitive wording was detected without --paths; text-only routing cannot tell which security surface will change, so treat the returned level and approvals as a lower bound. Re-run with --paths <repository-relative paths> before acting.');
+  }
   return {
     schemaVersion: 1,
     task: text,
     route: { ...route, level: effectiveLevel },
-    ...(pathEvidenceMissing ? {
-      warnings: ['route was planned without --paths; text-only routing cannot see production, security or migration surfaces, so level/risk/approvals may be underestimated. Re-run with --paths <repository-relative paths> before acting.'],
-    } : {}),
+    ...(warnings.length ? { warnings } : {}),
     roles: recommendation,
     developmentGuidance: buildDevelopmentGuidance(scan.root, config, scan, effectiveLevel, paths),
     delivery: buildDeliveryCapabilityPlan({ text, paths, route: { ...route, level: effectiveLevel }, config, scan, authority: readDeliveryAuthority(scan.root) }),

@@ -113,3 +113,41 @@ test('the bugfix fast track routes L1.5 and escalates without reproduction or a 
   const crossModule = planTask(root, { text: 'Fix the crash', paths: ['src/modules/a/x.mjs', 'src/modules/b/y.mjs'], taskKind: 'bugfix', bugfix: { reproducible: true, boundedFix: true } });
   assert.equal(crossModule.route.level, 'L2');
 });
+
+test('security wording is treated as high-consequence even without security-shaped paths', (context) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-task-plan-security-'));
+  context.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const scan = scanProject(root);
+  const config = { ...defaultConfig(scan), clients: ['codex'], governanceDepth: 'standard' };
+  applyArtifactPlan(root, planArtifacts(root, buildArtifacts(config, scan)));
+
+  const textOnly = planTask(root, { text: '实现网关鉴权：应用凭证校验、Ed25519 验签与密钥轮换' });
+  assert.equal(textOnly.route.level, 'L3');
+  assert.deepEqual(textOnly.route.requiredApprovals, ['clarification', 'requirements', 'design', 'plan']);
+  assert.ok(textOnly.route.reasonCodes.includes('security-text:security-domain'));
+  assert.ok(textOnly.route.intentEvidence.securitySignals.length > 0);
+  assert.ok(textOnly.warnings.some((warning) => /security-sensitive wording/.test(warning)));
+
+  const neutralPaths = planTask(root, {
+    text: '应用凭证与用户上下文验签',
+    paths: ['apps/server/src/modules/gateway/ticket.ts'],
+  });
+  assert.equal(neutralPaths.route.level, 'L3');
+  assert.deepEqual(neutralPaths.route.requiredApprovals, ['requirements', 'design', 'plan']);
+  assert.ok(neutralPaths.route.reasonCodes.includes('security-text:security-domain'));
+});
+
+test('noun-only security wording keeps L0 but warns and records the security signal', (context) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-task-plan-security-noun-'));
+  context.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const scan = scanProject(root);
+  const config = { ...defaultConfig(scan), clients: ['codex'], governanceDepth: 'standard' };
+  applyArtifactPlan(root, planArtifacts(root, buildArtifacts(config, scan)));
+
+  const result = planTask(root, { text: '网关鉴权：应用凭证校验、Ed25519 验签' });
+  assert.equal(result.route.level, 'L0');
+  assert.equal(result.route.intentEvidence.classification, 'unspecified');
+  assert.ok(result.route.intentEvidence.securitySignals.includes('鉴权'));
+  assert.ok(result.route.reasonCodes.includes('security-text:security-domain'));
+  assert.ok(result.warnings.some((warning) => /security-sensitive wording/.test(warning)));
+});
