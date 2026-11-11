@@ -207,6 +207,7 @@ test('a matching runtime receipt flips runtimeVerified true while checked stays 
   assert.equal(result.ok, true, result.errors.join('; '));
   assert.equal(coverage.checked, true);
   assert.equal(coverage.runtimeVerified, true);
+  assert.equal(result.evidence.realClientVerified, 'pass');
   assert.equal(coverage.findings.some((finding) => /runtime verification is not recorded/.test(finding)), false);
 });
 
@@ -216,9 +217,10 @@ test('a mismatched runtime receipt hash keeps runtimeVerified false', (context) 
   initializeCopilotFixture(root);
   writeRuntimeReceipt(root, { projectionSha256: '0'.repeat(64) });
 
-  const { coverage } = copilotResult(root);
+  const { result, coverage } = copilotResult(root);
   assert.equal(coverage.checked, true);
   assert.equal(coverage.runtimeVerified, false);
+  assert.equal(result.evidence.realClientVerified, 'unverified');
   assert.ok(coverage.findings.some((finding) => /runtime verification is not recorded/.test(finding)));
 });
 

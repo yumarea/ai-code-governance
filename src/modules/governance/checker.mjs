@@ -750,6 +750,17 @@ function readRuntimeVerificationReceipts(root, structureErrors, warnings) {
  * Per-client projection evidence. declared/projected/checked are structural; runtimeVerified is
  * only ever true from a matching runtime receipt. checked never implies runtimeVerified.
  */
+function deriveRealClientVerification(clientCoverage) {
+  // `realClientVerified` aggregates the per-client runtime coverage instead of being a fixed
+  // placeholder: all declared clients verified => pass, some => partial, none => unverified.
+  const entries = Array.isArray(clientCoverage) ? clientCoverage : [];
+  if (entries.length === 0) return 'unverified';
+  const verified = entries.filter((entry) => entry.runtimeVerified === true).length;
+  if (verified === 0) return 'unverified';
+  if (verified === entries.length) return 'pass';
+  return 'partial';
+}
+
 function clientCoverageReport({ root, clients, expected, manifestProjections, managedCanonicalPaths, projectionLayerRecorded, runtimeReceipts, structureErrors, warnings }) {
   const coverage = [];
   for (const clientId of clients) {
@@ -1292,7 +1303,7 @@ export function checkProject(scan, options = {}) {
       present: present ? 'pass' : 'fail',
       reachable: reachable ? 'pass' : 'fail',
       enforced: acceptance.status,
-      realClientVerified: 'unverified',
+      realClientVerified: deriveRealClientVerification(clientCoverage),
     },
     architecture: {
       status: config?.architecture?.status ?? 'legacy-unconfigured',
