@@ -28,6 +28,8 @@ For AI coding agents (drive these from the chat, not by hand):
     Read-only next step: reuse authoritative documents and show scoped content gaps; no execution or approval.
   aicg sync [path] [--dry-run] [--force] [--migrate-links] [--prune] [--approve planHash]
   aicg doctor [path] [--locale zh-CN|en] [--json] [--enforce]
+  aicg team [path] --config <relative-json> [--evidence <relative-json> [--enforce]] [--json]
+  aicg team --guide [--locale <en|zh-CN>]
   aicg route [path] --text <task> [--paths <relative-path,...>] [--json]
   aicg flow <start|status> [path] [--text <task>] [--paths <relative-path,...>] [--json]
   aicg telemetry <record|status> [path] [--task-level L0|L1|L2|L3] [--json]
@@ -39,7 +41,8 @@ For AI coding agents (drive these from the chat, not by hand):
           Existing executable governance under the canonical roots stops the run before any write; re-run with --adopt-foreign-governance to keep and register those files as user-owned, or run without it to cancel.
   check   Validate configuration, managed files, drift, and reachability. Findings are written to reports/aicg/latest-check.json.
   sync    Regenerate managed adapters from canonical governance sources; --prune removes obsolete managed files when paired with --approve.
-  doctor  Inspect the local environment and report; also covers the read-only classifications that used to live in assess / architecture / standards / team.
+  doctor  Inspect the local environment and report; also covers the read-only classifications that used to live in assess / architecture / standards.
+  team    Validate task roles and reviewed answers.
   route   Plan task depth and recommend approved project Agent roles without launching an Agent or editing code.
   flow    Start or inspect the project flow ledger: record the routed task level and the requirement/plan/report evidence an L2/L3 delivery must bind.
   telemetry  Record one gate observation in the evidence plane and report hysteresis-gated promote / tighten / widen recommendations; it never changes a rule by itself.
@@ -119,6 +122,8 @@ export const HELP_ZH = `AI 代码治理 CLI
     只读给出下一步，复用权威资料并指出模块内容缺口；不执行、不代替批准。
   aicg sync [路径] [--dry-run] [--prune] [--approve planHash]
   aicg doctor [路径] [--locale zh-CN|en] [--json] [--enforce]
+  aicg team [路径] --config <相对路径.json> [--evidence <相对路径.json> [--enforce]] [--json]
+  aicg team --guide [--locale <en|zh-CN>]
   aicg route [路径] --text <任务> [--paths <相对路径,...>] [--json]
   aicg flow <start|status> [路径] [--text <任务>] [--paths <相对路径,...>] [--json]
   aicg telemetry <record|status> [路径] [--task-level L0|L1|L2|L3] [--json]
@@ -128,7 +133,8 @@ export const HELP_ZH = `AI 代码治理 CLI
   init          扫描仓库并初始化治理；客户端支持范围必须显式选择。--family 为编排仓及所有成员仓生成一个精确计划，全部成功才提交，任一失败则全部回滚。
                 docs/ai 下已有外部可执行治理时会在写入前停止；用 --adopt-foreign-governance 保留并登记为 user-owned，或不加该参数取消。
   sync          从治理正典重新生成客户端适配器；--prune 与 --approve 配合可清掉过期受管文件。
-  doctor        检查本地环境并输出报告；同时覆盖原 assess / architecture / standards / team 的只读分类。
+  doctor        检查本地环境并输出报告；同时覆盖原 assess / architecture / standards 的只读分类。
+  team          检查任务分工与审核后的答案。
   route         按任务证据规划流程并建议已审批的项目 Agent 角色，不启动 Agent 或修改代码。
   flow          启动或查看项目流程账本：记录任务分级，以及 L2/L3 交付必须绑定的需求 / plan / 测试报告证据。
   telemetry     在证据面记录一次 gate 观测，输出带迟滞的 promote / tighten / widen 建议；它不会自行改动规则。

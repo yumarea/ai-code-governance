@@ -62,7 +62,6 @@ export const RETIRED_COMMANDS = Object.freeze({
   assess: { capability: 'the repository assessment summary' },
   architecture: { capability: 'the architecture assessment' },
   standards: { capability: 'the technical-standards snapshot' },
-  team: { capability: 'human-role team advice' },
   harvest: { capability: 'capability harvesting' },
   promote: { capability: 'capability promotion' },
 });

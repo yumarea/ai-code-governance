@@ -370,37 +370,40 @@ export function validateConfig(config) {
 }
 
 function rootInstructions(config) {
-  const completeCommand = governanceCommand(config, 'complete .');
   const syncCommand = governanceCommand(config, 'sync .');
-  if (config.artifactLanguage === 'zh-CN') return `## AI 编码治理
+  const zh = config.artifactLanguage === 'zh-CN';
+  const teamGuide = `aicg team --guide${zh ? ' --locale zh-CN' : ''}`;
+  const teamGuideCommand = config.invocationMode === 'project-local' ? `npm exec --call "${teamGuide}"` : teamGuide;
+  if (zh) return `## AI 编码治理
 
 本区块由 \`aicg\` 管理，区块外的项目专属内容会保留。
 
+- 主助手每轮先负责选角色。简单任务直接处理。遇到实质性独立工作、多专业共同支持的审批或重要决策（如采购成本与技术条件），或用户要求组队时，分析前运行 \`${teamGuideCommand}\` 并启动执行子智能体。汇总后启动未参与执行的子智能体审核。无法分派或审核时说明。尊重单独执行要求。子智能体只做分派的工作。
 - 治理正典：\`${config.canonicalRoot}/\`
 - 从 \`${config.canonicalRoot}/context-map.yaml\` 的 \`ordinary\` 配置开始，仅在任务需要时加载更大的配置。
 - 交付流程见 \`docs/WORKFLOW.md\`：需求分析、页面设计、架构师 PK 与 plan、任务拆分与开发、测试、修复都在这一份文档里。
-- 如果配置的 AICG 命令不可用，停止并请求明确安装；日常工作不得临时下载包。${config.invocationMode === 'npm-exec-pinned' || !config.invocationMode ? ` 固定版本引导需要全局安装 ai-code-governance@${config.toolVersion ?? TOOL_VERSION}，或本地安装后明确选择 project-local 配置。` : ''}
+- 工作流需要的 AICG 命令不可用时，暂停该步骤并请用户明确安装。日常工作不得临时下载包。
 - ${taskRoutingSummary(config)}
-- 任务开始时运行 \`${governanceCommand(config, 'route . --text "<task>"')}\` 选择角色与开发 Skill；产品改动前读取并应用规范，角色建议不代表已分派。
-- 每轮对话的首条实质回复首行写“当前角色：role-id（原因）”，列出实际角色及原因；角色变化时在继续回复前同样写明。即使要求只输出一个词，也保留角色首行；短答、拒绝和恢复同样适用；称谓不代表真人审核或授权。
+- 编辑前用 \`${governanceCommand(config, 'route . --text "<task>"')}\` 选角色与开发 Skill。建议不代表已分派。
+- 每轮首条实质回复和最终答复的首行写“当前角色：role-id（原因）”，列出实际角色。角色变化时在继续回复前同样写明。一词短答、拒绝和恢复也适用。角色称谓不代表真人审核或授权。
 - 只有负责人决策确实缺失时才向其确认；用业务语言说明改什么、影响什么、有什么风险，并给出 2-3 个选项；不要暴露 planHash、manifest、adaptiveDecisions 等内部字段名或证据哈希。
-- 用户说“更新治理框架”已授权当前仓库内常规、非破坏性治理更新。先检查源码与既有决策、预览变更，再在同一轮更新受影响的开发文档、技术栈及项目 Skill、受管文件并复查；不要要求用户再确认相同范围。删除、迁移、覆盖非受管文件或新增外部访问时，说明具体影响并另行确认。改动后运行适用测试并保存测试结果报告。
+- “更新治理框架”已授权当前仓库内常规、非破坏性更新。检查源码和决策，预览后更新相关开发文档、Skill 和受管文件，运行测试并保存报告。删除、迁移、覆盖非受管文件或新增外部访问须另行确认。
 - 客户端适配器由工具生成。修改正典后运行 \`${syncCommand}\`，不要直接编辑适配器。
 `;
   return `## ${languageTitle(config, 'AI 编码治理', 'AI coding governance')}
 
 This block is managed by \`aicg\`. Project-specific content outside this block is preserved.
 
-- Canonical governance: \`${config.canonicalRoot}/\`
-- Start with the \`ordinary\` profile in \`${config.canonicalRoot}/context-map.yaml\`; use a larger profile only when the task requires it.
-- Delivery guidance (requirements, design, plan, development, test and repair): \`docs/WORKFLOW.md\`.
-- If the configured AICG command is unavailable, stop and request an explicit install; never fetch a package during daily work.${config.invocationMode === 'npm-exec-pinned' || !config.invocationMode ? ` Pinned bootstrap requires a global installation of ai-code-governance@${config.toolVersion ?? TOOL_VERSION}, or a local installation followed by an explicit project-local configuration choice.` : ''}
+- The main assistant owns each request and picks roles first. Answer simple requests directly. For substantial independent workstreams, decisions across specialties (e.g. procurement approval combining cost and technical fit), or explicit team requests, run \`${teamGuideCommand}\` before analysis. Spawn execution subagents, synthesize, then spawn a fresh reviewer uninvolved in execution. Report unavailable delegation or review. Honor solo requests. Child agents do not start teams.
+- Use \`ordinary\` in \`${config.canonicalRoot}/context-map.yaml\`. Load deeper guidance as needed.
+- Follow \`docs/WORKFLOW.md\` for delivery.
+- If the required AICG command is unavailable, stop that step and request an explicit install. Never fetch it during daily work.
 - ${taskRoutingSummary(config)}
-- Use \`${governanceCommand(config, 'route . --text "<task>"')}\` for roles and required development Skills; read and apply them before edits. Recommendations launch nobody.
-- Every turn's first substantive reply starts with "Active roles: role-id (reason)", even for one-word requests. Repeat before continuing after role changes. Roles imply no human review or authority.
-- Ask the owner only when a material decision is missing. In that case, state what changes, what it affects, and the risk in business language with 2-3 options; never expose internal field names or evidence digests such as planHash, manifest, or adaptiveDecisions.
-- "Update the governance framework" authorizes routine, non-destructive changes here. Inspect source and decisions, preview, update affected development docs, stack/project Skills and managed files, and recheck in the same turn without repeat approval. Confirm deletion, migration, foreign-file overwrites or new external access separately. Run applicable tests and save the report.
-- Client adapters are generated. Change the canonical source and run \`${syncCommand}\`; do not edit adapters directly.
+- Before editing, use \`${governanceCommand(config, 'route . --text "<task>"')}\` for roles and required development Skills. Recommendations launch nobody.
+- Start each turn's first substantive reply and final answer with "Active roles: role-id (reason)". Keep it for one-word requests. Repeat after role changes. Roles convey no human review or authority.
+- Ask only for missing owner decisions. Explain the impact and give 2-3 options in business terms. Keep internal fields and digests out of the conversation.
+- "Update the governance framework" authorizes routine, non-destructive updates here. Inspect source and decisions, preview and update affected docs, Skills and managed files, then test and save the report. Confirm deletion, migration, foreign-file overwrites or new external access separately.
+- Change canonical sources and run \`${syncCommand}\` to refresh generated adapters.
 `;
 }
 
@@ -433,7 +436,7 @@ alwaysApply: true
 
 # 常驻治理规则
 
-1. 每轮对话的首条实质回复首行写“当前角色：role-id（原因）”，列出实际角色及原因；角色变化时在继续回复前同格式。即使要求只输出一个词，也保留角色首行；不代表真人审核或授权。
+1. 每轮首条实质回复和最终答复的首行写“当前角色：role-id（原因）”，列出实际角色。角色变化时在继续回复前同格式。一词短答也适用。角色称谓不代表真人审核或授权。
 2. 保留无关的用户修改，将工作限制在请求范围内。
 3. 修改前先用 \`${routeCommand}\` 判定任务等级，并遵守其级别与角色建议。
 4. L2/L3 任务：先产出需求文档与开发 plan，逐项获得负责人确认并写入流程账本，之后才写业务代码。
@@ -441,7 +444,7 @@ alwaysApply: true
 6. 将代码和测试视为当前行为的证据，保持受影响的治理声明准确。
 7. 如实报告证据，包括未实际运行的命令、客户端、平台和集成。
 8. 仅使用仓库中存在的命令，不得编造命令或添加未经批准的参数。
-9. 交付前运行一次 \`${completeCommand}\`，执行已发现的验证命令，并保存流程账本引用的测试报告。
+9. 交付仓库变更前运行一次 \`${completeCommand}\`，执行已发现的验证命令，并保存流程账本引用的测试报告。
 `;
   return `---
 alwaysApply: true
@@ -449,7 +452,7 @@ alwaysApply: true
 
 # ${languageTitle(config, '常驻治理规则', 'Always-on governance')}
 
-1. Every turn's first substantive reply starts with "Active roles: role-id (reason)", even for one-word requests. Repeat before continuing after role changes. Roles imply no human review or authority.
+1. Start each turn's first substantive reply and final answer with "Active roles: role-id (reason)". Keep it for one-word requests. Repeat after role changes. Roles convey no human review or authority.
 2. Preserve unrelated user changes and keep work inside the requested scope.
 3. Classify the task before editing with \`${routeCommand}\`; honor its level and role recommendations.
 4. For L2/L3 work, produce a requirement document and a development plan first, ask the owner to confirm every open question, bind both in the flow ledger, and only then write business code.
@@ -457,7 +460,7 @@ alwaysApply: true
 6. Treat code and tests as current behavior evidence; keep affected governance claims accurate.
 7. Report evidence honestly, including commands, clients, platforms, and integrations that were not actually run.
 8. Use only repository commands that exist; do not invent commands or append unapproved arguments.
-9. Before delivery run \`${completeCommand}\` once with the discovered verification command and save the test report the flow ledger references.
+9. Before delivering repository changes, run \`${completeCommand}\` once with the discovered verification command and save the test report the flow ledger references.
 `;
 }
 

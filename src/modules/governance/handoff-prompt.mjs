@@ -69,7 +69,7 @@ function chinesePrompt({ root, config, phase, configPath, technologies, clients 
   return [
     `请在真实仓库 ${root} 中使用 AICG 技能和脚本完善项目治理框架。`,
     '当前状态只能称为 handoff-ready；基础配置和固定模板只用于启动，不能称为“治理框架已完成”，也不能把模板内容当成项目最佳实践。',
-    '从本轮开始，每次面向我的首条实质回复都在第一行写“当前角色：role-id（原因）”，列出本轮实际使用的所有角色并逐个说明原因；角色池不代表真人审核。',
+    '从本轮开始，每次面向我的首条实质回复都在第一行写“当前角色：role-id（原因）”，列出本轮实际使用的所有角色并逐个说明原因。最终答复首行也写明实际角色和原因。角色称谓不代表真人审核。',
     '先读 AGENTS.md、docs/WORKFLOW.md、现有治理文件、源码、构建清单和测试，按项目自己的约束执行。不要修改业务代码，不要删除历史种子或用户文件。',
     ...setup,
     ...completionGuidance(config, true),
@@ -83,7 +83,7 @@ function chinesePrompt({ root, config, phase, configPath, technologies, clients 
     config.features?.knowledge === false || config.features?.brownfieldEnrichment === 'off' || config.brownfieldEnrichmentDecision?.status === 'declined'
       ? '用代码、测试或需求依据补全已选择的开发文档和架构流程图；业务 Memory 整理未授权或已关闭，不扩大该范围。约束与新 Skill 仍需负责人确认。'
       : '用代码和测试证据补全每个开发单元的开发文档、Memory 与项目约束；domainConstraints 必须由负责人确认，无法从证据证明的内容不得写成事实。项目 Skill 先作为候选，只有负责人明确 add 才采纳。',
-    '本轮完善当前版本的治理与知识，不为尚未提出的业务功能预生成需求、plan 或空用例。后续开发沿用动态路由和既有 OpenSpec/原生权威；仅在收到后续明确授权的开发任务后，按路由需要使用 `aicg delivery prepare` 准备缺失草稿。L0/L1 与缺陷快速路径保持轻量，不默认 worktree、多 Agent 或固定全流程。',
+    '本轮完善当前版本的治理与知识，不为尚未提出的业务功能预生成需求、plan 或空用例。后续开发沿用动态路由和既有 OpenSpec/原生权威，仅在明确授权的开发任务中按需用 `aicg delivery prepare` 准备缺失草稿。简单任务和缺陷快速路径保持轻量。按 `AGENTS.md` 为复杂任务组队，遵守原有审批和验证分级。',
     '如果 AI 工具没有网络能力、找不到足够的一手资料、版本不明确或资料互相冲突，把对应项标为 research-required 和 unverified，并列出缺少的证据；不得退回固定模板后假装已验证。',
     `完成治理内容后运行 ${command} check . --json --enforce。结构检查、资料调研、项目采用和真实验证分别报告，任何未实际执行的项保持 unverified。`,
     '最终报告用人话说明：改了什么、为什么适合这个项目、查了哪些一手资料、哪些决定已确认、哪些仍未验证、下一步由谁做什么。',
@@ -105,7 +105,7 @@ function englishPrompt({ root, config, phase, configPath, technologies, clients 
   return [
     `Use the AICG Skill and scripts to complete project-specific governance in the real repository at ${root}.`,
     'The current status is handoff-ready only. The base configuration and fixed templates are bootstrap material, not a completed governance framework or project best practice.',
-    'On the first substantive reply of every turn, state each active role and its reason. A role pool is not evidence of human review.',
+    'Start each turn’s first substantive reply and final answer with each active role and its reason. Role labels convey no human review.',
     'Read AGENTS.md, docs/WORKFLOW.md, existing governance, source, manifests, and tests first. Follow repository rules. Do not change product code or delete historical seeds or user files.',
     ...setup,
     ...completionGuidance(config, false),
@@ -119,7 +119,7 @@ function englishPrompt({ root, config, phase, configPath, technologies, clients 
     config.features?.knowledge === false || config.features?.brownfieldEnrichment === 'off' || config.brownfieldEnrichmentDecision?.status === 'declined'
       ? 'Complete selected development guidance and architecture/business-flow views from source, tests or requirements. Business Memory enrichment is disabled or declined; do not expand that scope. Constraints and new Skills still require owner confirmation.'
       : 'Complete development-unit guidance, Memory, and project constraints from code and test evidence. domainConstraints require owner confirmation. Propose project Skills as candidates until the owner explicitly chooses add.',
-    'Complete governance and knowledge for the current version, without generating requirements, plans or empty cases for unrequested future features. Later development keeps dynamic routing and the existing OpenSpec/native authority. Only after a later development task is explicitly authorized, use `aicg delivery prepare` for missing drafts required by its route. Keep L0/L1 and bounded bugfix paths light; no default worktree, multi-Agent or full pipeline.',
+    'Complete governance and knowledge for the current version without generating requirements, plans or empty cases for unrequested features. Later development keeps dynamic routing and the existing OpenSpec/native authority. Use `aicg delivery prepare` for missing drafts only in authorized development work. Keep simple and bounded bugfix paths light. Follow `AGENTS.md` for complex task teams and retain the existing approval and verification levels.',
     'When network access, primary sources, versions, or evidence are insufficient, mark the item research-required and unverified. Never fall back to a fixed template and present it as verified.',
     `After improving governance, run ${command} check . --json --enforce. Report structural checks, research, project adoption, and runtime verification separately; unexecuted claims remain unverified.`,
     'Write the final report in plain language: what changed, why it fits this project, primary sources used, confirmed decisions, unverified gaps, and the next owner for each action.',

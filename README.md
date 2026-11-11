@@ -18,7 +18,7 @@ One canonical rule source · Small context by default · Evidence before claims 
 </div>
 
 > [!IMPORTANT]
-> This checkout is the `0.7.0` source version. Source version, npm publication, platform certification, and real-client execution are separate evidence states.
+> This checkout is the `0.8.0` source version. Source version, npm publication, platform certification, and real-client execution are separate evidence states.
 
 <!-- sync:quick-start -->
 ## Quick start
@@ -96,6 +96,17 @@ Set `AICG_NO_AUTO_OPEN=1` before installation to suppress any best-effort browse
 | ✅ | **Verifiable outcomes** | Machine gates distinguish guidance that is stated, reachable, enforced, and actually verified. |
 
 AICG is a repository governance CLI and Agent Skill. It supports new and legacy projects across stacks such as React, Vue, Angular, Node.js, and Java, while keeping macOS, Windows, and Linux evidence separate from marketing claims.
+
+<!-- sync:task-team -->
+## Automatic task teams
+
+Project setup through the configuration page or `aicg init .` enables default task routing. After upgrading AICG, run `aicg sync .` in an existing managed project to refresh its instructions. If sync previews other changes that require approval, review and approve the plan before applying it. The main assistant handles simple work directly and delegates complex work where the client provides subagents. After combining their results, it starts a fresh reviewer who took no part in execution. You can also say `组队` to request a team or ask for solo execution.
+
+For chats outside managed projects, add the following to your client's user-level instructions if it supports them. In Codex, use `~/.codex/AGENTS.md`. A global npm installation makes `aicg` available to these chats. The npm installer leaves your client instructions for you to configure.
+
+> The main assistant owns each request and selects roles. Start the first substantive reply and final answer with your actual roles and reasons. Handle simple work directly. For substantial independent workstreams, material decisions across specialties, or explicit team requests, run `aicg team --guide` and follow it automatically. Spawn execution subagents, combine their work, then spawn a fresh reviewer who took no part in execution. Use role-based subagent names and report who did what. Honor requests to work solo. Subagents only perform their assigned work.
+
+Run `aicg team --guide` to read the [packaged workflow](docs/internal/reference/task-team-delivery.md) from any folder. Use `aicg team . --config team-plan.json` to check role coverage. Add `--evidence team-receipt.json --enforce` to check the review record against the final answer. Clients that lack subagents report the review limitation.
 
 <!-- sync:how-it-works -->
 ## How it works

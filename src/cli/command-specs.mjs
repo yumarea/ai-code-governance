@@ -1,6 +1,6 @@
 export const VALUE_FLAGS = new Set(['config', 'assist', 'text', 'paths', 'approve', 'id', 'entrypoint', 'verify', 'consumer', 'type', 'evidence', 'clients', 'locale', 'task-level', 'review-mode', 'approval-evidence', 'work-unit', 'scope', 'format', 'output', 'manifest', 'cases', 'priorities', 'tags', 'drivers', 'packet', 'results', 'ledger', 'report', 'task-kind', 'bugfix', 'session', 'agent', 'profile', 'requirement', 'architecture', 'matrix', 'probes', 'pack']);
 
-export const BOOLEAN_FLAGS = new Set(['yes', 'dry-run', 'force', 'json', 'guided', 'family', 'no-family', 'no-assist', 'review', 'migrate-links', 'adopt-foreign-governance', 'prune', 'from-git-hook', 'replay', 'no-open', 'auto-exit', 'enforce', 'regenerate', 'help', 'version', 'live-agent']);
+export const BOOLEAN_FLAGS = new Set(['yes', 'dry-run', 'force', 'json', 'guide', 'guided', 'family', 'no-family', 'no-assist', 'review', 'migrate-links', 'adopt-foreign-governance', 'prune', 'from-git-hook', 'replay', 'no-open', 'auto-exit', 'enforce', 'regenerate', 'help', 'version', 'live-agent']);
 
 // The retired commands stay in `COMMAND_FLAGS` for two reasons: (1) their existing flags
 // must still parse, so dropping the spec silently breaks every old CI invocation; (2) the
@@ -24,7 +24,7 @@ export const COMMAND_FLAGS = Object.freeze({
   enrich: new Set(['config', 'assist', 'regenerate', 'json', 'locale', 'enforce', 'help']),
   evidence: new Set(['config', 'yes', 'json', 'help']),
   standards: new Set(['json', 'help']),
-  team: new Set(['config', 'json', 'help']),
+  team: new Set(['config', 'evidence', 'enforce', 'guide', 'locale', 'json', 'help']),
   harvest: new Set(['yes', 'dry-run', 'force', 'json', 'help']),
   promote: new Set(['id', 'entrypoint', 'verify', 'consumer', 'yes', 'dry-run', 'json', 'help']),
   complete: new Set(['verify', 'task-level', 'review-mode', 'approval-evidence', 'approve', 'json', 'from-git-hook', 'work-unit', 'enforce', 'help']),

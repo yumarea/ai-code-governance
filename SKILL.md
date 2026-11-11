@@ -1,7 +1,7 @@
 ---
 name: ai-code-governance
 description: >-
-  Initialize, refresh, or improve repository governance for AI coding agents: AGENTS.md, Skills, task routing, and checks. Use for AICG 更新治理框架, 用 AICG 更新治理框架, 更新 AICG 治理, 刷新治理框架, AI 编码治理框架, or aicg init in a repository. Product AI safety and regulatory governance require a coding-agent scope.
+  Initialize, refresh, or improve repository governance for AI coding agents: AGENTS.md, Skills, task routing, and checks. Use for AICG 更新治理框架, 用 AICG 更新治理框架, 更新 AICG 治理, 刷新治理框架, AI 编码治理框架, or aicg init in a repository. Coordinate complex work when AICG task routing is active, and handle explicit AICG Team or 组队 requests. Product AI safety and regulatory governance require a coding-agent scope.
 ---
 
 # AI Code Governance
@@ -10,7 +10,7 @@ Keep one canonical rule source, load only the guidance the task needs, and bind 
 
 ## Conversation role disclosure
 
-On every user turn, the first substantive response states the active roles and why they are used, including short answers, follow-ups, refusals, and recovery. On the first line use `Active roles: role-id (reason)`; for a Chinese reply, 首行使用 `当前角色：role-id（原因）`. Even if the user asks for only one word or no preface, you must not omit the role line from a user-facing conversation response. A machine-only structured tool result is not a user-facing conversation response. Give each active role its own reason and separate multiple roles with commas or Chinese list punctuation. Select only roles actually used for the request from the approved available pool when one exists. Disclose material role changes before continuing with the same first-line format. A role label does not mean a hired person or independent human review, and it grants no authority or professional qualification. A role recommendation is not an activation record.
+On every user turn, the first substantive reply and the final answer state the active roles and why they are used, including short answers, follow-ups, refusals, and recovery. Start with `Active roles: role-id (reason)` or `当前角色：role-id（原因）` for a Chinese reply. Include this line even for a one-word request. It applies to conversation responses. Give each active role its own reason and separate multiple roles with commas or Chinese list punctuation. Select only roles actually used for the request from the approved available pool when one exists. Disclose material role changes before continuing with the same format. For team tasks, follow the team workflow's rules for role-based names and the final list of contributors. Role labels describe work performed and convey no human review, authority, or professional qualification.
 
 ## Select the work
 
@@ -18,7 +18,8 @@ Inspect the request, repository evidence and existing decisions before asking qu
 
 | Request | Load when applicable | Completion condition |
 | --- | --- | --- |
-| Explain, inspect or review | The minimum relevant source; L0 below | Answer with evidence and clearly named gaps; no setup or governance subprocess |
+| A task has substantial independent workstreams, requires a material decision across specialties, or explicitly requests AICG Team or `组队` | [task-team-delivery.md](docs/internal/reference/task-team-delivery.md) | Delegate in the host, synthesize, and run an independent review of the final result with an `aicg team` receipt |
+| Simple questions and narrowly scoped explanations or inspections | The minimum relevant source and L0 below | Answer with evidence and clearly named gaps |
 | Initialize or change managed artifacts | [initializer.md](docs/internal/reference/initializer.md), then [skill-setup.md](docs/internal/reference/skill-setup.md) for Agent selection, installation or capability curation | Exact preview and authorized application, then follow the handoff to complete current-source project understanding; report content and verification gaps, not only bootstrap checks |
 | AICG 更新治理框架 / refresh existing governance | [governance-refresh.md](docs/internal/reference/governance-refresh.md) | Preserve decisions, research affected technologies, apply authorized non-destructive updates, check and report remaining gaps |
 | Implement or fix product behavior | [skill-delivery.md](docs/internal/reference/skill-delivery.md); use `aicg handoff . --text "task" --scope MODULE` for the actual change | Selected route's complete behavior and required verification; prepared drafts are not implementation approval |
@@ -31,7 +32,7 @@ Read the selected branch, not every linked reference. A reference carries reusab
 
 | Level | Required flow |
 | --- | --- |
-| L0 | Read-only explanation/review/status: inspect minimum evidence and answer, zero governance subprocesses, no harvest |
+| L0 | Read-only explanation, review, or status. Simple requests need no governance subprocesses. A complex team analysis can use the team receipt without changing product files. |
 | L1 | Local low-risk non-production/governance change: locate, clarify material ambiguity, edit, targeted verification, one completion check; no formal plan approval |
 | L1.5 | Bounded production bug fix: reproduce, fix and verify under the existing bounded-fix evidence contract |
 | L2 | Product behavior/business/public contract or multi-module scope: confirm requirements and plan, implement, verify the complete behavior |

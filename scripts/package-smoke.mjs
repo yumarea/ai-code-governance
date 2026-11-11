@@ -88,6 +88,19 @@ try {
   }
   const installedCommand = runNpm(['exec', '--prefix', installDirectory, '--', 'aicg', '--version']);
   assert.equal(installedCommand.stdout.trim(), packageVersion);
+  const installedSkill = fs.readFileSync(path.join(installedRoot, 'SKILL.md'), 'utf8');
+  assert.match(installedSkill, /docs\/internal\/reference\/task-team-delivery\.md/);
+  const guideOptions = { cwd: projectDirectory };
+  const englishGuide = run(process.execPath, [installedBin, 'team', '--guide'], guideOptions).stdout;
+  const chineseGuide = run(process.execPath, [installedBin, 'team', '--guide', '--locale', 'zh-CN'], guideOptions).stdout;
+  assert.equal(englishGuide, fs.readFileSync(path.join(installedRoot, 'docs/internal/reference/task-team-delivery.md'), 'utf8'));
+  assert.equal(chineseGuide, fs.readFileSync(path.join(installedRoot, 'docs/internal/reference/task-team-delivery.zh-CN.md'), 'utf8'));
+  assert.match(englishGuide, /Start this workflow automatically/);
+  assert.match(chineseGuide, /自动组队/);
+  for (const content of [installedSkill, englishGuide, chineseGuide]) {
+    assert.doesNotMatch(content, /(?:\/Users\/|\/home\/|[A-Za-z]:\\Users\\)[^\s]/i);
+    assert.ok(!content.includes(root));
+  }
   const launcherDirectory = path.join(fixture, 'launcher output');
   fs.mkdirSync(launcherDirectory);
   const launcherResult = run(process.execPath, [installedBin, 'config', 'launcher', '--yes', '--output', launcherDirectory, '--json']);
@@ -105,6 +118,34 @@ try {
   const { buildArtifacts } = await import(pathToFileURL(path.join(installedRoot, 'src/generator.mjs')));
   const { scanProject } = await import(pathToFileURL(path.join(installedRoot, 'src/scanner.mjs')));
   const { applyArtifactPlan, planArtifacts } = await import(pathToFileURL(path.join(installedRoot, 'src/managed-files.mjs')));
+  const { managedContentHash } = await import(pathToFileURL(path.join(installedRoot, 'src/modules/governance/manifest.mjs')));
+  const agentsPath = path.join(projectDirectory, 'AGENTS.md');
+  const generatedAgents = fs.readFileSync(agentsPath, 'utf8');
+  const defaultTeamLine = generatedAgents.split('\n').find((line) => line.includes('主助手每轮先负责选角色。简单任务直接处理。'));
+  assert.ok(defaultTeamLine, 'initialized project must route simple tasks directly');
+  assert.match(defaultTeamLine, /分析前运行 `(?:aicg team --guide --locale zh-CN|npm exec --call "aicg team --guide --locale zh-CN")`/);
+  assert.match(defaultTeamLine, /汇总后启动未参与执行的子智能体审核/);
+  assert.doesNotMatch(generatedAgents, /(?:\/Users\/|\/home\/|[A-Za-z]:\\Users\\)[^\s]/i);
+
+  // Model the pre-policy managed entrypoint with the hash an existing project would record.
+  const projectNote = '# Local project instructions\n\nKeep examples in this project folder.\n\n';
+  const additionalNote = '\n## Handwritten verification\n\nRun the project verification script.\n';
+  const beforePolicy = projectNote + generatedAgents.replace(`${defaultTeamLine}\n`, '') + additionalNote;
+  const manifestPath = path.join(projectDirectory, '.ai-governance/manifest.json');
+  const previousManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  const previousAgents = previousManifest.files.find((entry) => entry.path === 'AGENTS.md');
+  assert.equal(previousAgents.ownership, 'managed-block');
+  previousAgents.sha256 = managedContentHash(beforePolicy, previousAgents.ownership);
+  fs.writeFileSync(agentsPath, beforePolicy);
+  fs.writeFileSync(manifestPath, JSON.stringify(previousManifest));
+  run(process.execPath, [installedBin, 'sync', projectDirectory, '--dry-run']);
+  assert.equal(fs.readFileSync(agentsPath, 'utf8'), beforePolicy);
+  run(process.execPath, [installedBin, 'sync', projectDirectory]);
+  const upgradedAgents = projectNote + generatedAgents + additionalNote;
+  assert.equal(fs.readFileSync(agentsPath, 'utf8'), upgradedAgents);
+  run(process.execPath, [installedBin, 'sync', projectDirectory]);
+  assert.equal(fs.readFileSync(agentsPath, 'utf8'), upgradedAgents);
+
   const installedConfig = JSON.parse(fs.readFileSync(path.join(projectDirectory, '.ai-governance/config.json'), 'utf8'));
   const firstUse = buildArtifacts(installedConfig, { ...scanProject(projectDirectory), governanceUsage: ['release', 'surface', 'acceptance'] });
   const { canonicalPath } = await import(pathToFileURL(path.join(installedRoot, 'src/modules/governance/layout.mjs')));

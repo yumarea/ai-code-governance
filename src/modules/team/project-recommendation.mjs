@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { PACKAGE_ROOT } from '../../constants.mjs';
-import { readJson, walkFiles } from '../../adapters/filesystem/index.mjs';
+import { readBoundedRepositoryFile, readJson, walkFiles } from '../../adapters/filesystem/index.mjs';
 import { usageError } from '../../kernel/index.mjs';
 import { isSafeRelative, normalizeRelative } from '../../shared/index.mjs';
 
@@ -130,28 +130,25 @@ export function validateTeamContext(context, registry = loadTeamRoleRegistry()) 
   };
 }
 
+export function readTeamConfig(root, relativePath) {
+  if (!relativePath) return null;
+  let bytes;
+  try { ({ bytes } = readBoundedRepositoryFile(root, normalizeRelative(relativePath), 64 * 1024)); }
+  catch { throw usageError('Team --config must be a bounded, project-relative regular JSON file.'); }
+  let parsed;
+  try { parsed = JSON.parse(bytes.toString('utf8')); }
+  catch { throw usageError('Team --config must contain valid JSON.'); }
+  const config = parsed?.teamContext ?? parsed;
+  if (config?.teamScope !== 'task' && bytes.length > 16 * 1024) {
+    throw usageError('Human team context --config must be at most 16 KiB.');
+  }
+  if (!config || typeof config !== 'object' || Array.isArray(config)) throw usageError('Team --config must contain an object.');
+  return config;
+}
+
 export function readTeamContext(root, relativePath, registry = loadTeamRoleRegistry()) {
   if (!relativePath) return null;
-  if (!isSafeRelative(relativePath)) throw usageError('Team context --config must be a safe repository-relative path.');
-  const absolute = path.resolve(root, relativePath);
-  const rootWithSeparator = `${path.resolve(root)}${path.sep}`;
-  if (!absolute.startsWith(rootWithSeparator)) throw usageError('Team context --config must remain inside the target repository.');
-  let current = path.resolve(root);
-  for (const part of normalizeRelative(relativePath).split('/')) {
-    current = path.join(current, part);
-    const entry = fs.lstatSync(current, { throwIfNoEntry: false });
-    if (entry?.isSymbolicLink()) throw usageError('Team context --config must not traverse a symbolic link.');
-  }
-  const stat = fs.lstatSync(absolute, { throwIfNoEntry: false });
-  if (!stat?.isFile() || stat.isSymbolicLink()) throw usageError('Team context --config must be an existing regular file, not a symbolic link.');
-  if (stat.size > 16 * 1024) throw usageError('Team context --config must be at most 16 KiB.');
-  let context;
-  try {
-    context = JSON.parse(fs.readFileSync(absolute, 'utf8'));
-  } catch {
-    throw usageError('Team context --config must contain valid JSON.');
-  }
-  return validateTeamContext(context.teamContext ?? context, registry);
+  return validateTeamContext(readTeamConfig(root, relativePath), registry);
 }
 
 function readPackageManifest(absolute) {

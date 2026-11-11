@@ -19,21 +19,21 @@ test('every generated governance depth projects role disclosure into the ordinar
       const always = artifacts.find((artifact) => artifact.path.endsWith('00_always.mdc'))?.content;
       assert.ok(entry && always, `${artifactLanguage}/${governanceDepth}: ordinary context is complete`);
       if (artifactLanguage === 'zh-CN') {
-        assert.match(entry, /每轮对话.*首条实质回复.*角色.*原因/);
-        assert.match(always, /每轮对话.*首条实质回复.*角色.*原因/);
+        assert.match(entry, /每轮.*首条实质回复和最终答复.*角色.*原因/);
+        assert.match(always, /每轮.*首条实质回复和最终答复.*角色.*原因/);
         assert.match(entry, /首行.*当前角色：.*（原因）/);
         assert.match(always, /首行.*当前角色：.*（原因）/);
         assert.match(entry, /角色变化.*继续回复前/);
         assert.match(entry, /不代表.*真人.*审核/);
-        assert.match(entry, /即使.*只输出.*也保留角色首行/);
-        assert.match(always, /即使.*只输出.*也保留角色首行/);
+        assert.match(entry, /一词短答.*适用/);
+        assert.match(always, /一词短答.*适用/);
       } else {
         for (const prose of [entry, always]) {
-          assert.match(prose, /every (?:user )?turn.*first substantive (?:response|reply)/i);
-          assert.match(prose, /(?:first line.*|starts with.*)Active roles:.*\(reason\)/i);
-          assert.match(prose, /(?:role changes.*before continuing|before continuing.*role changes)/i);
-          assert.match(prose, /(?:does not mean.*human review|imply no human review)/i);
-          assert.match(prose, /(?:even for.*only yes.*keep the role line|even for one-word requests)/i);
+          assert.match(prose, /each turn.*first substantive reply and final answer/i);
+          assert.match(prose, /start.*Active roles:.*\(reason\)/i);
+          assert.match(prose, /repeat after role changes/i);
+          assert.match(prose, /no human review/i);
+          assert.match(prose, /one-word requests/i);
         }
       }
     }
@@ -42,10 +42,10 @@ test('every generated governance depth projects role disclosure into the ordinar
 
 test('the AICG Skill instructs the assistant to disclose actual roles on each turn', () => {
   const skill = fs.readFileSync(new URL('../SKILL.md', import.meta.url), 'utf8');
-  assert.match(skill, /every user turn.*first substantive response.*active role.*why/i);
-  assert.match(skill, /first line.*Active roles:.*\(reason\)/i);
-  assert.match(skill, /首行.*当前角色：.*（原因）/);
+  assert.match(skill, /every user turn.*first substantive reply and the final answer.*active role.*why/i);
+  assert.match(skill, /Start with.*Active roles:.*\(reason\)/i);
+  assert.match(skill, /当前角色：.*（原因）/);
   assert.match(skill, /role changes.*before continuing/i);
-  assert.match(skill, /does not mean.*human review/i);
-  assert.match(skill, /even if.*only.*must not omit the role line/i);
+  assert.match(skill, /no human review/i);
+  assert.match(skill, /even for a one-word request/i);
 });

@@ -11,7 +11,7 @@ import { buildArtifacts, defaultConfig } from '../src/generator.mjs';
 // agent to them. Commands that still have a working alias (complete, release-check,
 // work-unit, test-case, hook, evidence) are intentionally excluded until the generated
 // prose migrates to the `aicg delivery ...` namespace.
-const CAPABILITY_ONLY_RETIRED = /\baicg\s+(?:assess|architecture|standards|team|harvest|promote|request)\b/;
+const CAPABILITY_ONLY_RETIRED = /\baicg\s+(?:assess|architecture|standards|harvest|promote|request)\b/;
 
 function fixture(context, name, files = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), `aicg-retired-output-${name}-`));
