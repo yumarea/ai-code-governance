@@ -70,8 +70,8 @@ function fileSnapshot(file) {
     type: file.type,
     mode: stat.mode & 0o7777,
     size: stat.size,
-    mtimeMs: stat.mtimeMs,
-    ctimeMs: stat.ctimeMs,
+    // Timestamps are filesystem metadata, not scan input: including them made the
+    // fingerprint (and therefore every exact plan hash) change on touch/copy/save.
   };
   if (stat.isSymbolicLink()) {
     try {
