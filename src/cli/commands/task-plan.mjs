@@ -89,6 +89,9 @@ export function planTask(root, { text, paths = [], taskKind = 'feature', bugfix 
     taskKind,
     bugfix,
   });
+  // Text-only routing cannot see production/security/migration surfaces: surface it
+  // instead of silently returning a low level and approvals for a write task.
+  const pathEvidenceMissing = wantsWrite && paths.length === 0;
   const intentReasonCode = textIntent.classification === 'read-only'
     ? 'text-intent:read-only-explicit'
     : textIntent.classification === 'ambiguous-write'
@@ -103,12 +106,14 @@ export function planTask(root, { text, paths = [], taskKind = 'feature', bugfix 
       ...classifiedRoute.reasonCodes,
       ...(intentReasonCode ? [intentReasonCode] : []),
       ...(paths.length ? ['path-evidence:changed-paths-priority'] : []),
+      ...(pathEvidenceMissing ? ['path-evidence:missing-route-may-underestimate'] : []),
       ...(paths.length && config.taskRouting?.productionMinimumLevel && ['L2', 'L3'].includes(pathLevel) ? ['path-evidence:project-production-floor'] : []),
     ],
     intentEvidence: {
       ...textIntent,
       effectiveIntent: wantsWrite ? 'write' : 'read-only',
       changedPathCount: paths.length,
+      pathEvidenceMissing,
     },
   };
   const recommendation = recommendTaskRoles({ taskText: text, changedPaths: paths, route, availableRoles: config.agentTeam?.enabled ? config.agentTeam.roleProposals : [], taskKind, bugfix });
@@ -117,6 +122,9 @@ export function planTask(root, { text, paths = [], taskKind = 'feature', bugfix 
     schemaVersion: 1,
     task: text,
     route: { ...route, level: effectiveLevel },
+    ...(pathEvidenceMissing ? {
+      warnings: ['route was planned without --paths; text-only routing cannot see production, security or migration surfaces, so level/risk/approvals may be underestimated. Re-run with --paths <repository-relative paths> before acting.'],
+    } : {}),
     roles: recommendation,
     developmentGuidance: buildDevelopmentGuidance(scan.root, config, scan, effectiveLevel, paths),
     delivery: buildDeliveryCapabilityPlan({ text, paths, route: { ...route, level: effectiveLevel }, config, scan, authority: readDeliveryAuthority(scan.root) }),
