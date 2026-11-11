@@ -945,7 +945,7 @@ export function checkProject(scan, options = {}) {
       }
       try {
         const actual = actualManagedHash(content, entry.ownership);
-        if (actual !== entry.sha256) structureErrors.push(`${entry.path}: managed content drifted; run aicg sync .`);
+        if (actual !== entry.sha256) structureErrors.push(`${entry.path}: managed content drifted; run \`aicg sync . --force\` to replace only the managed content (a plain \`aicg sync .\` refuses this repair), or restore the recorded content from version control.`);
       } catch (error) {
         structureErrors.push(`${entry.path}: ${error.message}`);
       }
