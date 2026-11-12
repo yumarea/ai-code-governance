@@ -1,5 +1,6 @@
 import { loadAgentRegistry } from '../../registry.mjs';
 import { commandExists, runCommand } from '../process/index.mjs';
+import { findExecutable, withTemporaryTextFile } from '../filesystem/index.mjs';
 
 export function assistCandidates(config, options = {}) {
   const registry = loadAgentRegistry();
@@ -23,8 +24,23 @@ export function runAssist(agentId, target, options = {}) {
   prompt += ' Keep human development explanations, architecture and business-flow diagrams together in docs/development/. Derive separate actionable guides in docs/development/skills/<name>.md from reviewed documentation; compile them with aicg sync into complete development Skills. Each guide needs name/description frontmatter and When to use, Required invariants, Correct implementation shape, Incorrect implementation shape and Verification matrix sections. Include concrete rules and examples, no source-code hyperlinks or symlinks, and no whole-document pointer substitutes. Preserve unknowns as gaps. Baseline role definitions must map responsibilities and handoffs to the actual project units; role files do not prove independent participation.';
   if (options.architectureDocumentation) prompt += ' Read docs/development/architecture.md and follow its existing authoritative references. Complete system overview, module architecture and core business flow diagrams from source or requirements, with evidence references and a negative branch. Preserve manual diagrams. A scan skeleton is not completed documentation.';
   if (options.lifecycle === 'greenfield') prompt += ' First produce a requirements-backed system overview, module architecture, business flow, development conventions and implementation plan. Present the concrete package for customer confirmation before application scaffolds, dependency installation, product configuration or implementation code. Existing same-scope confirmation can be reused; material changes require renewed confirmation. Templates and checks do not prove customer approval.';
-  const args = agent.assist.args.map((value) => value.replace('{target}', target).replace('{prompt}', prompt));
-  const result = runner(agent.assist.command, args, { cwd: target, stdio: 'inherit' });
+  const command = process.platform === 'win32' && !options.spawnSync
+    ? findExecutable(agent.assist.command) ?? agent.assist.command
+    : agent.assist.command;
+  const launch = (instructions) => {
+    const args = agent.assist.args.map((value) => value.replace('{target}', target).replace('{prompt}', instructions));
+    return runner(command, args, { cwd: target, stdio: 'inherit' });
+  };
+  let result;
+  try {
+    // Keep the interactive client and carry rich instructions in a file when the
+    // Windows batch launcher accepts only literal command-line arguments.
+    result = process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(command)
+      ? withTemporaryTextFile(prompt, (file) => launch('Read and follow the complete AICG instructions in this file: ' + file))
+      : launch(prompt);
+  } catch (error) {
+    result = { error };
+  }
   if (result.error || result.status !== 0) {
     return { ok: false, status: 'unverified', reason: result.error?.message ?? `${agent.assist.command} exited with ${result.status}`, retry };
   }

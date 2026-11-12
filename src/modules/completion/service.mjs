@@ -429,7 +429,9 @@ function withIndexSnapshot(root, action) {
     // Git parses backslashes in pathspecs as escapes, so the prefix must use forward slashes on
     // every platform; a Windows path here left the snapshot empty.
     const prefix = `${snapshot.replace(/\\/g, '/')}/`;
-    const result = runGit(root, ['checkout-index', '--all', `--prefix=${prefix}`], { timeout: 30000, maxBuffer: 4 * 1024 * 1024 });
+    // Keep approval evidence in its staged line ending form instead of applying the host's
+    // automatic Windows text conversion when writing the temporary checkout.
+    const result = runGit(root, ['-c', 'core.autocrlf=false', '-c', 'core.eol=lf', 'checkout-index', '--all', `--prefix=${prefix}`], { timeout: 30000, maxBuffer: 4 * 1024 * 1024 });
     if (result.error || result.status !== 0) throw usageError('Cannot materialize the Git index for the pre-commit completion gate.');
     return action(snapshot);
   } finally {

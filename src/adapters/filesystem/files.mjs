@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { normalizeRelative } from '../../shared/paths.mjs';
 
@@ -289,4 +290,15 @@ export function walkFilesDetailed(root, options = {}) {
       },
     },
   };
+}
+
+export function withTemporaryTextFile(contents, use) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-assist-'));
+  try {
+    const file = path.join(directory, 'instructions.txt');
+    fs.writeFileSync(file, contents, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+    return use(file);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
 }

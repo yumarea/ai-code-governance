@@ -158,7 +158,9 @@ function approvalOptions(root, options = {}) {
   };
   write(root, approvalEvidence, JSON.stringify(evidence));
   if (options.fromGitHook) assert.equal(git(root, ['add', approvalEvidence]).status, 0);
-  plan = runCompletion(root, { ...options, verificationCommand: null, approvalEvidence }).taskApproval.plan;
+  const preparedApproval = runCompletion(root, { ...options, verificationCommand: null, approvalEvidence }).taskApproval;
+  assert.ok(preparedApproval.plan, JSON.stringify(preparedApproval));
+  plan = preparedApproval.plan;
   evidence.planHash = plan.planHash;
   write(root, approvalEvidence, JSON.stringify(evidence));
   if (options.fromGitHook) assert.equal(git(root, ['add', approvalEvidence]).status, 0);
@@ -345,12 +347,13 @@ test('the installed hook accepts only explicit safe approval environment values'
   const root = fixture('hook-approval-env');
   context.after(() => fs.rmSync(root, { recursive: true, force: true }));
   initialize(root);
+  assert.equal(git(root, ['config', 'core.autocrlf', 'true']).status, 0);
   assert.equal(run(['hook', 'install', root, '--yes', '--json']).status, 0);
   write(root, 'src/modules/widget/index.mjs');
   assert.equal(git(root, ['add', 'src/modules/widget/index.mjs']).status, 0);
   const options = approvalOptions(root, { taskLevel: 'L2', fromGitHook: true });
   const env = { ...process.env, AICG_TASK_LEVEL: options.taskLevel, AICG_REVIEW_MODE: options.reviewMode, AICG_APPROVAL_EVIDENCE: options.approvalEvidence, AICG_APPROVE: options.approve, AICG_WORK_UNIT: options.workUnit };
-  const invoke = (values) => spawnSync(path.join(root, '.git/hooks/pre-commit'), [], { cwd: root, env: values, encoding: 'utf8' });
+  const invoke = (values) => spawnSync('git', ['hook', 'run', 'pre-commit'], { cwd: root, env: values, encoding: 'utf8' });
   const approved = invoke(env);
   assert.equal(approved.status, 0, approved.stdout + approved.stderr);
   assert.equal(invoke({ ...env, AICG_APPROVE: '0'.repeat(64) }).status, 0);

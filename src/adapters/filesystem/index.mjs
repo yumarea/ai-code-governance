@@ -8,3 +8,5 @@ export * from './delivery-session-store.mjs';
 export * from './workspace-transaction.mjs';
 
 export { writeClientEvidenceReceipt } from "./client-evidence-store.mjs";
+
+export { findExecutable } from './executables.mjs';
