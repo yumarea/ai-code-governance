@@ -74,6 +74,7 @@ test('generated host instructions reach packaged schema and automatic interpreta
   const root = fixture(t);
   const guide = fs.readFileSync(path.join(root, 'docs/ai/routing/task-semantics.md'), 'utf8');
   assert.match(guide, /task-assessment\.schema\.json/);
+  assert.match(guide, /lists planned changes, not files to read: omit it for read-only work/);
   assert.ok(JSON.parse(fs.readFileSync(path.join(root, 'docs/ai/routing/task-assessment.schema.json'), 'utf8')));
   for (const file of ['AGENTS.md', 'docs/WORKFLOW.md', 'docs/ai/policies/00_always.mdc']) {
     assert.match(fs.readFileSync(path.join(root, file), 'utf8'), /task-semantics\.md/);
