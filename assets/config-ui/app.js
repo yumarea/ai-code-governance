@@ -879,27 +879,33 @@ function markApplied(handoff) {
   const previewButton = $('save-preview');
   if (previewButton) previewButton.hidden = true;
   showHandoff(handoff);
+  if (!$('handoff').hidden) $('handoff-title').focus();
   updateRouteGuide('applied');
 }
 
 $('family-scope')?.addEventListener('change', invalidate);
 $('save-preview').addEventListener('click', () => action(saveAndPreview));
+const applyLoading = $('apply-loading');
+applyLoading.addEventListener('cancel', (event) => event.preventDefault());
 $('apply').addEventListener('click', () => action(async () => {
   if (!previewHash || !window.confirm(t('apply-plan-to-the-current-project', { hash: previewHash }))) return;
-  const hash = previewHash; invalidate();
+  const hash = previewHash;
+  invalidate();
   setApplying(true);
-  let applied = false;
-  let appliedHandoff = null;
+  let result;
   try {
-    const result = await api('apply', { planHash: hash, members: familyMembers() ?? undefined });
-    appliedHandoff = result.handoff ?? null;
-    const review = result.governanceReview;
-    message(review
-      ? t('governance-files-applied-and-structure-verified-independent', { status: review.status, score: review.score, path: review.reportPath })
-      : t('governance-files-applied-the-project-check-passed'));
-    applied = true;
-  } finally { setApplying(false); }
-  if (applied) markApplied(appliedHandoff);
+    applyLoading.showModal();
+    result = await api('apply', { planHash: hash, members: familyMembers() ?? undefined });
+  } finally {
+    applyLoading.close();
+    setApplying(false);
+    if (!result) $('save-preview').focus();
+  }
+  markApplied(result.handoff);
+  const review = result.governanceReview;
+  message(review
+    ? t('governance-files-applied-and-structure-verified-independent', { status: review.status, score: review.score, path: review.reportPath })
+    : t('governance-files-applied-the-project-check-passed'));
 }));
 $('download').addEventListener('click', () => action(async () => {
   const config = collect();

@@ -15,23 +15,41 @@
   .route-options { grid-template-columns: 1fr; }
 }
 
-#notice.busy::before {
-  content: "";
+#notice.busy::before, .apply-spinner {
   display: inline-block;
   width: 12px;
   height: 12px;
-  margin-right: 9px;
   border: 2px solid #7abbb0;
   border-top-color: #146a5b;
   border-radius: 50%;
-  vertical-align: -2px;
   animation: aicg-spin .8s linear infinite;
 }
+
+#notice.busy::before {
+  content: "";
+  margin-right: 9px;
+  vertical-align: -2px;
+}
+
+.apply-loading {
+  width: min(420px, calc(100% - 32px));
+  padding: 24px;
+  border: 1px solid #dce8e8;
+  border-radius: 14px;
+  background: #fff;
+  color: #173043;
+  box-shadow: 0 12px 36px rgb(16 44 54 / 18%);
+}
+
+.apply-loading::backdrop { background: rgb(16 44 54 / 52%); }
+.apply-loading-content { display: flex; align-items: center; gap: 14px; }
+.apply-loading-content p { margin: 0; line-height: 1.5; }
+.apply-spinner { flex: none; width: 24px; height: 24px; border-width: 3px; }
 
 @keyframes aicg-spin {
   to { transform: rotate(360deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #notice.busy::before { animation: none; }
+  #notice.busy::before, .apply-spinner { animation: none; }
 }

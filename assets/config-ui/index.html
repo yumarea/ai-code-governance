@@ -175,12 +175,18 @@
       </form>
 
       <div id="handoff" class="card" hidden>
-        <h2 id="handoff-title">{{continue-with-an-ai-assistant}}</h2>
+        <h2 id="handoff-title" tabindex="-1">{{continue-with-an-ai-assistant}}</h2>
         <p>{{configuration-saved-give-the-task-below-to}}</p>
         <textarea id="handoff-text" aria-labelledby="handoff-title" rows="10" readonly></textarea>
         <button id="handoff-copy" type="button" class="secondary">{{copy-prompt}}</button>
       </div>
     </div>
   </main>
+  <dialog id="apply-loading" class="apply-loading" closedby="none" aria-labelledby="apply-loading-status">
+    <div class="apply-loading-content">
+      <span class="apply-spinner" aria-hidden="true"></span>
+      <p id="apply-loading-status" tabindex="-1" autofocus>{{applying-configuration-and-checking-the-project}}</p>
+    </div>
+  </dialog>
   <footer>{{runs-locally-127-0-0-1-configuration}}</footer>
 </body></html>
