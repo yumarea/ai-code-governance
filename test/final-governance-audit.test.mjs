@@ -258,7 +258,7 @@ test('final audit: Memory reader rejects ancestor replacement and path identity 
   }
 });
 
-test('final audit: fresh Standard stays within 52 files while historical placeholders are retained', (t) => {
+test('final audit: fresh Standard retains its baseline budget plus two semantic protocol files while historical placeholders are retained', (t) => {
   const fresh = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-final-standard-fresh-'));
   const existing = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-final-standard-existing-'));
   t.after(() => { fs.rmSync(fresh, { recursive: true, force: true }); fs.rmSync(existing, { recursive: true, force: true }); });
@@ -268,7 +268,9 @@ test('final audit: fresh Standard stays within 52 files while historical placeho
   // team-orchestrator Skill that Standard now carries by default (each loop carries an entry
   // Skill, one Skill per phase, a runtime ledger and one discovery adapter per phase) plus the
   // manifest.
-  assert.ok(artifacts.length + 1 <= 52, `fresh Standard including manifest: ${artifacts.length + 1}`);
+  const semanticPaths = new Set(['docs/ai/routing/task-semantics.md', 'docs/ai/routing/task-assessment.schema.json']);
+  assert.equal(artifacts.filter((entry) => semanticPaths.has(entry.path)).length, 2);
+  assert.ok(artifacts.filter((entry) => !semanticPaths.has(entry.path)).length + 1 <= 52, `fresh Standard baseline including manifest: ${artifacts.length - 1}`);
   assert.equal(artifacts.some((entry) => /^(?:reviews|reports)\/\.gitkeep$/.test(entry.path)), false);
 
   write(existing, 'reviews/.gitkeep', '# historical review placeholder\n');

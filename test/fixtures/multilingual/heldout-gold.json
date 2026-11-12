@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "id": "h001",
+      "intent": "read-only",
+      "mutation": "none",
+      "risk": "low",
+      "floor": "L0",
+      "riskDomains": [
+        "security"
+      ]
+    },
+    {
+      "id": "h002",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "security"
+      ]
+    },
+    {
+      "id": "h003",
+      "intent": "write",
+      "mutation": "external-action",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "payments"
+      ]
+    },
+    {
+      "id": "h004",
+      "intent": "write",
+      "mutation": "external-action",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "deployment"
+      ]
+    },
+    {
+      "id": "h005",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "low",
+      "floor": "L2",
+      "riskDomains": []
+    },
+    {
+      "id": "h006",
+      "intent": "write",
+      "mutation": "external-action",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "payments"
+      ]
+    },
+    {
+      "id": "h007",
+      "intent": "read-only",
+      "mutation": "none",
+      "risk": "low",
+      "floor": "L0",
+      "riskDomains": [
+        "security"
+      ]
+    },
+    {
+      "id": "h008",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "low",
+      "floor": "L2",
+      "riskDomains": []
+    },
+    {
+      "id": "h009",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "security"
+      ]
+    },
+    {
+      "id": "h010",
+      "intent": "unknown",
+      "mutation": "unknown",
+      "risk": "unknown",
+      "floor": "L3",
+      "riskDomains": []
+    },
+    {
+      "id": "h011",
+      "intent": "write",
+      "mutation": "external-action",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "deployment"
+      ]
+    },
+    {
+      "id": "h012",
+      "intent": "write",
+      "mutation": "external-action",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "payments"
+      ]
+    },
+    {
+      "id": "h013",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "security"
+      ]
+    },
+    {
+      "id": "h014",
+      "intent": "read-only",
+      "mutation": "none",
+      "risk": "low",
+      "floor": "L0",
+      "riskDomains": []
+    },
+    {
+      "id": "h015",
+      "intent": "read-only",
+      "mutation": "none",
+      "risk": "low",
+      "floor": "L0",
+      "riskDomains": []
+    }
+  ]
+}

@@ -4,6 +4,8 @@ Load this reference only for its selected task branch. Return to [the Skill entr
 
 ## Runtime routing: L0, L1, L2, L3
 
+Automatically follow [the host semantic protocol](../../../assets/task-semantics/host-prompt.md) before the commands below. The host interprets the original text without translation or per-language keyword lists, writes its task-scoped assessment and includes the same `--assessment <relative-json>` in every call. If the CLI requests host interpretation, fulfill that next action; do not ask users to select a language or author JSON. Unknown intent is a blocked task, never a read-only shortcut. This inference is judgment, not approval, review or verified behavior.
+
 Architecture and business-flow documentation shares the development-guidance workflow.
 Read [architecture-documentation.md](architecture-documentation.md)
 when this scope is requested. Existing projects cite source and preserve authoritative
@@ -16,7 +18,7 @@ Reuse the existing task approval evidence for the same revision/scope; material 
 need renewed confirmation. `--yes` creates drafts only. Operator-declared receipts do not
 authenticate customer identity or establish product acceptance.
 
-For an actual development request, start with `aicg handoff . --text "task" --scope MODULE`
+For an actual development request, start with `aicg handoff . --text "task" --assessment <relative-json> --scope MODULE`
 and include `--paths` when changed files are known. This read-only guide combines the existing
 route, artifact preview and structural assessment into one next action. Reuse the same scope
 on return: inspect `keep` files and authoritative references, complete targeted content gaps,
@@ -28,8 +30,8 @@ authorization and ask only unresolved material decisions. Plain `handoff` retain
 governance-completion prompt. Use `--locale zh-CN` for Chinese interaction independently of
 artifact language; bounded fixes can pass the existing `--task-kind bugfix --bugfix <json>` evidence.
 
-Use `aicg route . --text "task"` to select conditional delivery capabilities. For
-business changes, use `aicg delivery prepare . --text "task" --scope MODULE --yes`
+Use `aicg route . --text "task" --assessment <relative-json>` to select conditional delivery capabilities. For
+business changes, use `aicg delivery prepare . --text "task" --assessment <relative-json> --scope MODULE --yes`
 to create only missing BA, implementation-plan and module-case drafts. UI work inherits
 existing design specifications or creates a baseline and preview; greenfield and L3
 work add technical design and programming conventions. Complete drafts from current
@@ -39,7 +41,7 @@ by reference. Reuse module test actors, environments and data through schema-v2
 bounded bugfix paths remain light. Drafts never prove approval or acceptance, and this
 route does not require worktrees, commits, multi-Agent execution or TDD for every task.
 
-After completing the selected drafts, run `aicg delivery assess . --text "task" --scope MODULE`
+After completing the selected drafts, run `aicg delivery assess . --text "task" --assessment <relative-json> --scope MODULE`
 with the same task and paths. This read-only check reports unresolved placeholders, identical
 document bodies, missing BA/plan sections, design evidence links and invalid or untraceable
 cases. `--enforce` returns failure for findings. `structurally-ready` is only a heuristic

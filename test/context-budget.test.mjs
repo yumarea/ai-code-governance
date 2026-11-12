@@ -38,14 +38,14 @@ test('every preset retains the same bounded ordinary context closure', (context)
   const root = fixture('presets');
   context.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const scan = scanProject(root);
-  for (const governanceDepth of ['minimal', 'standard', 'complete']) {
-    const artifacts = buildArtifacts({ ...defaultConfig(scan), clients: ['codex'], governanceDepth }, scan);
+  for (const governanceDepth of ['minimal', 'standard', 'complete']) for (const invocationMode of ['global', 'project-local']) {
+    const artifacts = buildArtifacts({ ...defaultConfig(scan), clients: ['codex'], governanceDepth, invocationMode }, scan);
     const closure = contextClosure(artifacts, 'ordinary');
     const text = closure.join('\n');
     assert.equal(closure.length, 3);
     assert.ok(closure.every(Boolean));
-    assert.ok(Buffer.byteLength(text) <= 3600, `${governanceDepth}: ordinary byte budget`);
-    assert.ok(Math.ceil(text.length / 4) <= 900, `${governanceDepth}: ordinary token estimate`);
+    assert.ok(Buffer.byteLength(text) <= 3600, `${governanceDepth}/${invocationMode}: ordinary byte budget`);
+    assert.ok(Math.ceil(text.length / 4) <= 900, `${governanceDepth}/${invocationMode}: ordinary token estimate`);
     assert.doesNotMatch(text, /release-check|harvest|promote|reviews\/|reports\/|technical-standards|hooks?/i);
   }
 });

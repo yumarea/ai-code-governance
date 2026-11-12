@@ -1,3 +1,4 @@
+import { semanticAssessment } from './helpers/task-assessment.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -19,7 +20,7 @@ function fixture(t) {
 }
 test('preparation previews and creates conditional drafts; repeated preparation retains owner edits', (t) => {
   const root = fixture(t);
-  const delivery = buildDeliveryCapabilityPlan({ text: 'Add inventory page', route: { level: 'L2' }, config: { initialization: { lifecycle: 'greenfield' } } });
+  const delivery = buildDeliveryCapabilityPlan({ text: 'Add inventory page', route: { level: 'L2', semanticAssessment: semanticAssessment('Add inventory page', { uiImpact: 'yes' }) }, config: { initialization: { lifecycle: 'greenfield' } } });
   const options = { delivery, scope: 'INVENTORY', text: 'Add inventory page' };
   assert.equal(prepareDeliveryArtifacts(root, options).status, 'preview');
   assert.deepEqual(fs.readdirSync(root), []);
@@ -40,7 +41,7 @@ test('read-only work creates nothing and references never create a second canoni
   assert.equal(prepareDeliveryArtifacts(root, { delivery: light, scope: 'READ', write: true }).files.length, 0);
   fs.mkdirSync(path.join(root, 'docs'));
   fs.writeFileSync(path.join(root, 'docs/design-system.md'), 'Existing tokens');
-  const delivery = buildDeliveryCapabilityPlan({ text: 'Add page', route: { level: 'L2' }, scan: { files: ['docs/design-system.md'] } });
+  const delivery = buildDeliveryCapabilityPlan({ text: 'Add page', route: { level: 'L2', semanticAssessment: semanticAssessment('Add page', { uiImpact: 'yes' }) }, scan: { files: ['docs/design-system.md'] } });
   const result = prepareDeliveryArtifacts(root, { delivery, scope: 'PAGE', text: 'Add page', write: true });
   assert.equal(result.references[0].path, 'docs/design-system.md');
   assert.equal(result.files.some((file) => file.id === 'product-design' || file.id === 'visual-preview'), false);
@@ -81,7 +82,8 @@ test('CLI preparation honors markdown-plus-json and preserves both configured te
   const config = defaultConfig(scan);
   config.testing = { ...config.testing, caseFormat: 'markdown-plus-json', caseRoot: 'qa/modules' };
   applyArtifactPlan(root, planArtifacts(root, buildArtifacts(config, scan)));
-  const args = [path.resolve('bin/aicg.js'), 'delivery', 'prepare', root, '--scope', 'STOCK', '--text', 'Add inventory business workflow', '--yes'];
+  fs.writeFileSync(path.join(root, 'assessment.json'), JSON.stringify(semanticAssessment('Add inventory business workflow')));
+  const args = [path.resolve('bin/aicg.js'), 'delivery', 'prepare', root, '--assessment', 'assessment.json', '--scope', 'STOCK', '--text', 'Add inventory business workflow', '--yes'];
   const first = spawnSync(process.execPath, args, { encoding: 'utf8' });
   assert.equal(first.status, 0, first.stderr);
   const execution = path.join(root, 'qa/modules/STOCK-execution.json');

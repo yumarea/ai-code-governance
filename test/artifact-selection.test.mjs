@@ -48,6 +48,8 @@ const COMPLETE_CODEX_ALLOWLIST = [
   'docs/ai/policies/20_stack.mdc',
   'docs/ai/policies/anti-patterns.md',
   'docs/ai/routing/bootstrap-prompt.md',
+  'docs/ai/routing/task-assessment.schema.json',
+  'docs/ai/routing/task-semantics.md',
   'docs/ai/skills/generic-unknown/SKILL.md',
   'docs/ai/skills/standards/component-reuse/SKILL.md',
   'docs/ai/skills/standards/module-boundaries/SKILL.md',

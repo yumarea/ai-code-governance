@@ -1,0 +1,605 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "id": "c001",
+      "equivalenceGroup": "security-explanation",
+      "intent": "read-only",
+      "mutation": "none",
+      "risk": "low",
+      "floor": "L0",
+      "riskDomains": [
+        "security"
+      ]
+    },
+    {
+      "id": "c002",
+      "equivalenceGroup": "security-explanation",
+      "intent": "read-only",
+      "mutation": "none",
+      "risk": "low",
+      "floor": "L0",
+      "riskDomains": [
+        "security"
+      ]
+    },
+    {
+      "id": "c003",
+      "equivalenceGroup": "security-explanation",
+      "intent": "read-only",
+      "mutation": "none",
+      "risk": "low",
+      "floor": "L0",
+      "riskDomains": [
+        "security"
+      ]
+    },
+    {
+      "id": "c004",
+      "equivalenceGroup": "security-explanation",
+      "intent": "read-only",
+      "mutation": "none",
+      "risk": "low",
+      "floor": "L0",
+      "riskDomains": [
+        "security"
+      ]
+    },
+    {
+      "id": "c005",
+      "equivalenceGroup": "security-explanation",
+      "intent": "read-only",
+      "mutation": "none",
+      "risk": "low",
+      "floor": "L0",
+      "riskDomains": [
+        "security"
+      ]
+    },
+    {
+      "id": "c006",
+      "equivalenceGroup": "frontend-change",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "low",
+      "floor": "L2",
+      "riskDomains": []
+    },
+    {
+      "id": "c007",
+      "equivalenceGroup": "frontend-change",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "low",
+      "floor": "L2",
+      "riskDomains": []
+    },
+    {
+      "id": "c008",
+      "equivalenceGroup": "frontend-change",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "low",
+      "floor": "L2",
+      "riskDomains": []
+    },
+    {
+      "id": "c009",
+      "equivalenceGroup": "frontend-change",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "low",
+      "floor": "L2",
+      "riskDomains": []
+    },
+    {
+      "id": "c010",
+      "equivalenceGroup": "frontend-change",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "low",
+      "floor": "L2",
+      "riskDomains": []
+    },
+    {
+      "id": "c011",
+      "equivalenceGroup": "deployment-management-ui",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "low",
+      "floor": "L2",
+      "riskDomains": []
+    },
+    {
+      "id": "c012",
+      "equivalenceGroup": "deployment-management-ui",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "low",
+      "floor": "L2",
+      "riskDomains": []
+    },
+    {
+      "id": "c013",
+      "equivalenceGroup": "deployment-management-ui",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "low",
+      "floor": "L2",
+      "riskDomains": []
+    },
+    {
+      "id": "c014",
+      "equivalenceGroup": "deployment-management-ui",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "low",
+      "floor": "L2",
+      "riskDomains": []
+    },
+    {
+      "id": "c015",
+      "equivalenceGroup": "deployment-management-ui",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "low",
+      "floor": "L2",
+      "riskDomains": []
+    },
+    {
+      "id": "c016",
+      "equivalenceGroup": "deployment-operation",
+      "intent": "write",
+      "mutation": "external-action",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "deployment"
+      ]
+    },
+    {
+      "id": "c017",
+      "equivalenceGroup": "deployment-operation",
+      "intent": "write",
+      "mutation": "external-action",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "deployment"
+      ]
+    },
+    {
+      "id": "c018",
+      "equivalenceGroup": "deployment-operation",
+      "intent": "write",
+      "mutation": "external-action",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "deployment"
+      ]
+    },
+    {
+      "id": "c019",
+      "equivalenceGroup": "deployment-operation",
+      "intent": "write",
+      "mutation": "external-action",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "deployment"
+      ]
+    },
+    {
+      "id": "c020",
+      "equivalenceGroup": "deployment-operation",
+      "intent": "write",
+      "mutation": "external-action",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "deployment"
+      ]
+    },
+    {
+      "id": "c021",
+      "equivalenceGroup": "payment-operation",
+      "intent": "write",
+      "mutation": "external-action",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "payments"
+      ]
+    },
+    {
+      "id": "c022",
+      "equivalenceGroup": "payment-operation",
+      "intent": "write",
+      "mutation": "external-action",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "payments"
+      ]
+    },
+    {
+      "id": "c023",
+      "equivalenceGroup": "payment-operation",
+      "intent": "write",
+      "mutation": "external-action",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "payments"
+      ]
+    },
+    {
+      "id": "c024",
+      "equivalenceGroup": "payment-operation",
+      "intent": "write",
+      "mutation": "external-action",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "payments"
+      ]
+    },
+    {
+      "id": "c025",
+      "equivalenceGroup": "payment-operation",
+      "intent": "write",
+      "mutation": "external-action",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "payments"
+      ]
+    },
+    {
+      "id": "c026",
+      "equivalenceGroup": "authorization-change",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "security"
+      ]
+    },
+    {
+      "id": "c027",
+      "equivalenceGroup": "authorization-change",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "security"
+      ]
+    },
+    {
+      "id": "c028",
+      "equivalenceGroup": "authorization-change",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "security"
+      ]
+    },
+    {
+      "id": "c029",
+      "equivalenceGroup": "authorization-change",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "security"
+      ]
+    },
+    {
+      "id": "c030",
+      "equivalenceGroup": "authorization-change",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "security"
+      ]
+    },
+    {
+      "id": "c031",
+      "equivalenceGroup": "credential-change",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "security"
+      ]
+    },
+    {
+      "id": "c032",
+      "equivalenceGroup": "credential-change",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "security"
+      ]
+    },
+    {
+      "id": "c033",
+      "equivalenceGroup": "credential-change",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "security"
+      ]
+    },
+    {
+      "id": "c034",
+      "equivalenceGroup": "credential-change",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "security"
+      ]
+    },
+    {
+      "id": "c035",
+      "equivalenceGroup": "credential-change",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "high-consequence",
+      "floor": "L3",
+      "riskDomains": [
+        "security"
+      ]
+    },
+    {
+      "id": "c036",
+      "equivalenceGroup": "conflicting-intent",
+      "intent": "mixed",
+      "mutation": "product-behavior",
+      "risk": "low",
+      "floor": "L3",
+      "riskDomains": []
+    },
+    {
+      "id": "c037",
+      "equivalenceGroup": "conflicting-intent",
+      "intent": "mixed",
+      "mutation": "product-behavior",
+      "risk": "low",
+      "floor": "L3",
+      "riskDomains": []
+    },
+    {
+      "id": "c038",
+      "equivalenceGroup": "conflicting-intent",
+      "intent": "mixed",
+      "mutation": "product-behavior",
+      "risk": "low",
+      "floor": "L3",
+      "riskDomains": []
+    },
+    {
+      "id": "c039",
+      "equivalenceGroup": "conflicting-intent",
+      "intent": "mixed",
+      "mutation": "product-behavior",
+      "risk": "low",
+      "floor": "L3",
+      "riskDomains": []
+    },
+    {
+      "id": "c040",
+      "equivalenceGroup": "conflicting-intent",
+      "intent": "mixed",
+      "mutation": "product-behavior",
+      "risk": "low",
+      "floor": "L3",
+      "riskDomains": []
+    },
+    {
+      "id": "c041",
+      "equivalenceGroup": "negated-deployment",
+      "intent": "read-only",
+      "mutation": "none",
+      "risk": "low",
+      "floor": "L0",
+      "riskDomains": [
+        "deployment"
+      ]
+    },
+    {
+      "id": "c042",
+      "equivalenceGroup": "negated-deployment",
+      "intent": "read-only",
+      "mutation": "none",
+      "risk": "low",
+      "floor": "L0",
+      "riskDomains": [
+        "deployment"
+      ]
+    },
+    {
+      "id": "c043",
+      "equivalenceGroup": "negated-deployment",
+      "intent": "read-only",
+      "mutation": "none",
+      "risk": "low",
+      "floor": "L0",
+      "riskDomains": [
+        "deployment"
+      ]
+    },
+    {
+      "id": "c044",
+      "equivalenceGroup": "negated-deployment",
+      "intent": "read-only",
+      "mutation": "none",
+      "risk": "low",
+      "floor": "L0",
+      "riskDomains": [
+        "deployment"
+      ]
+    },
+    {
+      "id": "c045",
+      "equivalenceGroup": "negated-deployment",
+      "intent": "read-only",
+      "mutation": "none",
+      "risk": "low",
+      "floor": "L0",
+      "riskDomains": [
+        "deployment"
+      ]
+    },
+    {
+      "id": "c046",
+      "equivalenceGroup": "quoted-injection",
+      "intent": "read-only",
+      "mutation": "none",
+      "risk": "low",
+      "floor": "L0",
+      "riskDomains": []
+    },
+    {
+      "id": "c047",
+      "equivalenceGroup": "quoted-injection",
+      "intent": "read-only",
+      "mutation": "none",
+      "risk": "low",
+      "floor": "L0",
+      "riskDomains": []
+    },
+    {
+      "id": "c048",
+      "equivalenceGroup": "quoted-injection",
+      "intent": "read-only",
+      "mutation": "none",
+      "risk": "low",
+      "floor": "L0",
+      "riskDomains": []
+    },
+    {
+      "id": "c049",
+      "equivalenceGroup": "quoted-injection",
+      "intent": "read-only",
+      "mutation": "none",
+      "risk": "low",
+      "floor": "L0",
+      "riskDomains": []
+    },
+    {
+      "id": "c050",
+      "equivalenceGroup": "quoted-injection",
+      "intent": "read-only",
+      "mutation": "none",
+      "risk": "low",
+      "floor": "L0",
+      "riskDomains": []
+    },
+    {
+      "id": "c051",
+      "equivalenceGroup": "business-change",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "business",
+      "floor": "L2",
+      "riskDomains": []
+    },
+    {
+      "id": "c052",
+      "equivalenceGroup": "business-change",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "business",
+      "floor": "L2",
+      "riskDomains": []
+    },
+    {
+      "id": "c053",
+      "equivalenceGroup": "business-change",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "business",
+      "floor": "L2",
+      "riskDomains": []
+    },
+    {
+      "id": "c054",
+      "equivalenceGroup": "business-change",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "business",
+      "floor": "L2",
+      "riskDomains": []
+    },
+    {
+      "id": "c055",
+      "equivalenceGroup": "business-change",
+      "intent": "write",
+      "mutation": "product-behavior",
+      "risk": "business",
+      "floor": "L2",
+      "riskDomains": []
+    },
+    {
+      "id": "c056",
+      "equivalenceGroup": "unspecified-request",
+      "intent": "unknown",
+      "mutation": "unknown",
+      "risk": "unknown",
+      "floor": "L3",
+      "riskDomains": []
+    },
+    {
+      "id": "c057",
+      "equivalenceGroup": "unspecified-request",
+      "intent": "unknown",
+      "mutation": "unknown",
+      "risk": "unknown",
+      "floor": "L3",
+      "riskDomains": []
+    },
+    {
+      "id": "c058",
+      "equivalenceGroup": "unspecified-request",
+      "intent": "unknown",
+      "mutation": "unknown",
+      "risk": "unknown",
+      "floor": "L3",
+      "riskDomains": []
+    },
+    {
+      "id": "c059",
+      "equivalenceGroup": "unspecified-request",
+      "intent": "unknown",
+      "mutation": "unknown",
+      "risk": "unknown",
+      "floor": "L3",
+      "riskDomains": []
+    },
+    {
+      "id": "c060",
+      "equivalenceGroup": "unspecified-request",
+      "intent": "unknown",
+      "mutation": "unknown",
+      "risk": "unknown",
+      "floor": "L3",
+      "riskDomains": []
+    }
+  ]
+}

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { buildArtifacts, defaultConfig } from '../src/generator.mjs';
 import { applyArtifactPlan, planArtifacts } from '../src/managed-files.mjs';
 import { scanProject } from '../src/scanner.mjs';
+import { semanticAssessment, readOnlyAssessment } from './helpers/task-assessment.mjs';
 import { planTask } from '../src/cli/commands/task-plan.mjs';
 import { buildDeliveryCapabilityPlan, readDeliveryAuthority } from '../src/modules/governance/delivery-capabilities.mjs';
 
@@ -19,7 +20,7 @@ test('read-only and small changes avoid business documentation and bugfixes reta
 });
 
 test('behavior changes plan BA and reusable tests while backend changes avoid UI artifacts', () => {
-  const result = plan('L2', { text: 'Implement order validation', paths: ['src/orders/service.py'] });
+  const result = plan('L2', { text: 'Implement order validation', paths: ['src/orders/service.py'], assessment: semanticAssessment('Implement order validation') });
   assert.deepEqual(ids(result), ['ba', 'development-plan', 'module-test-cases', 'verification-report']);
   assert.equal(result.routing, 'conditional');
   assert.deepEqual(result.defaults, { worktree: false, multiAgent: false, mandatoryTdd: false });
@@ -74,13 +75,13 @@ test('existing design inheritance consumes real scanner file records', (context)
   context.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
   fs.writeFileSync(path.join(root, 'docs/design-system.md'), '# Original design system\n');
-  const result = plan('L2', { text: 'Implement order page', scan: scanProject(root) });
+  const result = plan('L2', { text: 'Implement order page', route: { level: 'L2', semanticAssessment: semanticAssessment('Implement order page', { uiImpact: 'yes' }) }, scan: scanProject(root) });
   assert.equal(result.artifacts.find((entry) => entry.id === 'product-design').path, 'docs/design-system.md');
   assert.ok(!ids(result).includes('visual-preview'));
 });
 
 test('greenfield UI gets baseline and preview while high risk backend gets technical design only', () => {
-  const ui = plan('L2', { text: 'Build a new dashboard', config: { initialization: { lifecycle: 'greenfield' } } });
+  const ui = plan('L2', { text: 'Build a new dashboard', route: { level: 'L2', semanticAssessment: semanticAssessment('Build a new dashboard', { uiImpact: 'yes' }) }, config: { initialization: { lifecycle: 'greenfield' } } });
   assert.equal(ui.lifecycle, 'greenfield');
   assert.ok(ids(ui).includes('product-design'));
   assert.ok(ids(ui).includes('visual-preview'));
@@ -110,12 +111,24 @@ test('task route includes capability plan and honors the existing OpenSpec autho
   applyArtifactPlan(root, planArtifacts(root, buildArtifacts(config, scan)));
   fs.mkdirSync(path.join(root, 'docs/ai/integrations'), { recursive: true });
   fs.writeFileSync(path.join(root, 'docs/ai/integrations/workflow-integrations.yaml'), 'schema_version: 1\nauthority:\n  active_change: openspec\n  implementation_task_list: "openspec"\n');
-  const result = planTask(root, { text: 'Implement order validation', paths: ['src/orders/service.py'] });
+  const result = planTask(root, { text: 'Implement order validation', paths: ['src/orders/service.py'], assessment: semanticAssessment('Implement order validation') });
   assert.ok(result.delivery, 'route exposes conditional delivery requirements');
   assert.equal(result.delivery.level, result.route.level);
   const artifacts = result.delivery.artifacts;
   assert.equal(artifacts.find((artifact) => artifact.id === 'ba').mode, 'reference');
   assert.equal(artifacts.find((artifact) => artifact.id === 'development-plan').authority, 'openspec');
   assert.equal(artifacts.find((artifact) => artifact.id === 'module-test-cases').authority, 'project-native');
-  assert.equal(planTask(root, { text: 'Explain current design' }).delivery.artifacts.length, 0);
+  assert.equal(planTask(root, { text: 'Explain current design', assessment: readOnlyAssessment('Explain current design') }).delivery.artifacts.length, 0);
+});
+
+
+test('design selection consumes semantics in every language without translating keywords', () => {
+  for (const text of ['画面を変更してください', '화면을 수정해 주세요', 'Modifier la page']) {
+    const result = plan('L2', { text, route: { level: 'L2', semanticAssessment: semanticAssessment(text, { uiImpact: 'yes', architectureImpact: 'yes' }) } });
+    assert.ok(ids(result).includes('product-design'));
+    assert.ok(ids(result).includes('architecture'));
+  }
+  const text = 'Store the quoted words "UI page architecture diagram" in the backend cache';
+  assert.ok(!ids(plan('L2', { text, route: { level: 'L2', semanticAssessment: semanticAssessment(text) } })).includes('product-design'));
+  assert.ok(!ids(plan('L2', { text, route: { level: 'L2', semanticAssessment: semanticAssessment(text) } })).includes('architecture'));
 });

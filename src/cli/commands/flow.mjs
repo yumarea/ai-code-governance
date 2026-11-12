@@ -1,3 +1,4 @@
+import { readTaskAssessment } from '../../modules/governance/task-semantics.mjs';
 import path from 'node:path';
 import { usageError } from '../../kernel/index.mjs';
 import { exists, readJson, writeAtomicFile } from '../../adapters/filesystem/index.mjs';
@@ -47,12 +48,19 @@ export function flowCommand(target, action, options) {
   if (!options.text) throw usageError('flow start requires --text with the task description.');
   const paths = options.paths ? options.paths.split(',').map((value) => value.trim()).filter(Boolean) : [];
   const taskKind = options['task-kind'] ?? 'feature';
-  const routed = planTask(root, { text: options.text, paths, taskKind });
+  const routed = planTask(root, { text: options.text, assessment: readTaskAssessment(root, options.assessment, options.text), paths, taskKind });
+  if (routed.route.readiness !== 'ready-for-owner-confirmation') {
+    const result = { phase: 'semantic-assessment', route: routed.route, status: routed.status, semanticRequest: routed.semanticRequest, nextAction: routed.nextAction, execution: 'not-run' };
+    console.log(options.json ? JSON.stringify(result, null, 2) : `flow_status=${result.status} next=${result.nextAction?.id}\nRead ${routed.semanticRequest.promptPath}; the host interprets the original text and repeats flow start with --assessment. Do not ask the user to write JSON.`);
+    return result;
+  }
   const { absolute, ledger } = readLedger(root);
   const route = {
     text: routed.task,
     level: routed.route.level,
     taskKind,
+    assessment: routed.assessment,
+    readiness: routed.route.readiness,
     recommendedRoles: routed.roles?.recommendedRoles ?? routed.roles?.roles ?? [],
     status: routed.status,
     startedAt: new Date().toISOString(),

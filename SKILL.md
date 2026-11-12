@@ -28,6 +28,10 @@ Inspect the request, repository evidence and existing decisions before asking qu
 
 Read the selected branch, not every linked reference. A reference carries reusable method; a route carries task sequencing. Composition grants no additional permissions or independent-review status. Keep client invocation policy unchanged unless requested; client-specific metadata needs client-specific verification.
 
+## Semantic interpretation
+
+Before routing a task, the installed host AI automatically follows [the semantic assessment protocol](assets/task-semantics/host-prompt.md). Interpret the original request in any language, retain its exact text and digest, and supply `--assessment <relative-json>` to every route, flow start, task handoff and delivery prepare/assess call for that task. Users do not select a language or write JSON. Missing or uncertain interpretation blocks implementation; model judgment proves neither authorization nor independent review. Request-language inference is independent of the unchanged `en` / `zh-CN` artifact-language choices.
+
 ## Match process to impact
 
 | Level | Required flow |

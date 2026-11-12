@@ -2,7 +2,7 @@
 
 > This is the only delivery workflow document. Route the task first and load only selected capabilities; the sections below are not a mandatory pipeline.
 
-Use `aicg route . --text "task"` to inspect conditional capabilities. L0 creates no artifacts; L1 uses targeted verification; L1.5 uses reproduction, root cause and regression; L2 defaults to BA, plan and module cases; UI adds product design; L3 or greenfield adds technical design. Use `aicg delivery prepare . --text "task" --scope MODULE --yes` to create missing drafts, then complete them from evidence.
+First follow `docs/ai/routing/task-semantics.md` to interpret the original request and generate the assessment automatically; never require language selection or user-authored JSON. Use `aicg route . --text "task" --assessment <relative-json>` to inspect conditional capabilities. L0 creates no artifacts; L1 uses targeted verification; L1.5 uses reproduction, root cause and regression; L2 defaults to BA, plan and module cases; UI adds product design; L3 or greenfield adds technical design. Use `aicg delivery prepare . --text "task" --assessment <relative-json> --scope MODULE --yes` to create missing drafts, then complete them from evidence.
 Worktrees, commits, concurrent Agents and per-task double reviews are not defaults. Choose TDD and review depth from risk. Reference the single existing OpenSpec/native specification, plan and design authority.
 
 After completing drafts, run `aicg delivery assess` with the same text, scope and paths to inspect placeholders, duplicate bodies, key sections and case references. Structural readiness does not prove business accuracy, executed tests or owner acceptance.

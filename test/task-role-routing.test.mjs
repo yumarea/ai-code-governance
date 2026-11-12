@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { semanticAssessment } from './helpers/task-assessment.mjs';
 import { recommendTaskRoles } from '../src/modules/governance/task-role-routing.mjs';
 
 const roles = [
@@ -25,7 +26,7 @@ test('a frontend bug recommends only an approved available frontend role', () =>
 test('contract business analysis requests a BA and qualified human legal review', () => {
   const result = recommendTaskRoles({
     taskText: '分析合同业务需求与条款',
-    route: { level: 'L2' },
+    route: { level: 'L2', semanticAssessment: semanticAssessment('分析合同业务需求与条款', { roleCategories: ['legalContract'] }) },
     availableRoles: roles,
   });
   assert.deepEqual(result.recommendedRoles, [{ roleId: 'business-analyst', categories: ['businessAnalysis'], status: 'recommended-not-activated' }]);
@@ -53,7 +54,7 @@ test('API contracts do not imply legal review and unapproved roles stay gaps', (
 test('a project role status without owner approval evidence is not selectable', () => {
   const result = recommendTaskRoles({
     taskText: 'Fix frontend bug',
-    route: { level: 'L1' },
+    route: { level: 'L1', semanticAssessment: semanticAssessment('Fix frontend bug', { roleCategories: ['frontend'] }) },
     availableRoles: [{ id: 'frontend-engineer', status: 'approved-available', capabilities: ['frontend-engineering'] }],
   });
   assert.deepEqual(result.recommendedRoles, []);
@@ -76,4 +77,17 @@ test('invalid route, paths and role catalogs fail closed', () => {
   ]) {
     assert.throws(() => recommendTaskRoles(input), (error) => error.code === 'AICG_USAGE');
   }
+});
+
+
+test('semantic role categories are language neutral and quoted role words do not infer assignments', () => {
+  for (const text of ['画面を変更してください', '화면을 수정해 주세요', 'Modifier la page']) {
+    const result = recommendTaskRoles({ taskText: text, route: { level: 'L2', semanticAssessment: semanticAssessment(text, { roleCategories: ['frontend'] }) }, availableRoles: roles });
+    assert.equal(result.recommendedRoles[0].roleId, 'frontend-engineer');
+    assert.equal(result.signals[0].source, 'host-semantic-assessment');
+  }
+  const result = recommendTaskRoles({ taskText: 'Explain the quoted phrase "legal contract frontend"', route: { level: 'L0' }, availableRoles: roles });
+  assert.deepEqual(result.signals, []);
+  assert.deepEqual(result.humanReviewRequirements, []);
+  assert.throws(() => recommendTaskRoles({ taskText: 'Different request', route: { level: 'L2', semanticAssessment: semanticAssessment('Original request') }, availableRoles: roles }), /exact original task/);
 });

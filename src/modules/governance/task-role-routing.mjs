@@ -1,6 +1,7 @@
 import { usageError } from '../../kernel/index.mjs';
 import { isSafeRelative, normalizeRelative } from '../../shared/index.mjs';
 import { minimumTaskLevelFromPaths } from './task-routing.mjs';
+import { validateTaskAssessment } from './task-semantics.mjs';
 
 const LEVELS = ['L0', 'L1', 'L1.5', 'L2', 'L3'];
 const ROLE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -13,12 +14,6 @@ const ROLE_IDS = {
   frontend: /^(?:frontend|web-frontend|client-ui)(?:-|$)/,
   backend: /^(?:backend|api|server)(?:-|$)/,
   businessAnalysis: /^(?:business-analyst|ba|requirements-analyst)(?:-|$)/,
-};
-const TASK_SIGNALS = {
-  frontend: /(?:前端|页面|界面|组件|交互|浏览器|frontend|front-end|web ui|component|responsive|css)/i,
-  backend: /(?:后端|服务端|接口|数据库|backend|back-end|server|api|database|service)/i,
-  businessAnalysis: /(?:业务分析|业务需求|需求分析|业务规则|业务流程|business analysis|business requirement|requirements analysis|acceptance criteria)/i,
-  legalContract: /(?:合同|法律条款|法务|法律审查|legal contract|contract law|contract clause|commercial agreement|legal review)/i,
 };
 const PATH_SIGNALS = {
   frontend: /(?:^|\/)(?:frontend|web|client|ui|components?|pages?|views?)(?:\/|$)|\.(?:vue|svelte|tsx|jsx|css|scss|less)$/i,
@@ -56,10 +51,10 @@ function normalizeRoles(roles) {
   });
 }
 
-function signalsFor(taskText, paths) {
+function signalsFor(assessment, paths) {
   const result = [];
   for (const category of ['frontend', 'backend', 'businessAnalysis', 'legalContract']) {
-    if (TASK_SIGNALS[category].test(taskText)) result.push({ category, source: 'task-text' });
+    if (assessment?.roleCategories.includes(category)) result.push({ category, source: 'host-semantic-assessment' });
   }
   for (const category of ['frontend', 'backend']) {
     for (const relative of paths.filter((value) => PATH_SIGNALS[category].test(value))) {
@@ -89,13 +84,14 @@ export function recommendTaskRoles({ taskText, changedPaths = [], route, availab
   if (typeof taskText !== 'string' || taskText.length > 4000 || !taskText.trim()) throw usageError('taskText must be non-empty text of at most 4000 characters.');
   const paths = normalizePaths(changedPaths);
   if (!route || !LEVELS.includes(route.level)) throw usageError('route.level must be one of ' + LEVELS.join(', ') + '.');
-  if (route.reasonCodes !== undefined && (!Array.isArray(route.reasonCodes) || route.reasonCodes.length > 16 || route.reasonCodes.some((code) => typeof code !== 'string' || code.length > 128))) {
-    throw usageError('route.reasonCodes must be an array of at most 16 short strings.');
+  if (route.reasonCodes !== undefined && (!Array.isArray(route.reasonCodes) || route.reasonCodes.length > 32 || route.reasonCodes.some((code) => typeof code !== 'string' || code.length > 128))) {
+    throw usageError('route.reasonCodes must be an array of at most 32 short strings.');
   }
   const roles = normalizeRoles(availableRoles);
   const minimumLevel = paths.length ? minimumTaskLevelFromPaths(paths, config, { taskKind, bugfix }) : 'L0';
   const effectiveLevel = LEVELS[Math.max(LEVELS.indexOf(route.level), LEVELS.indexOf(minimumLevel))];
-  const signals = signalsFor(taskText, paths);
+  const assessment = validateTaskAssessment(taskText, route.semanticAssessment);
+  const signals = signalsFor(assessment, paths);
   const requestedCategories = ['frontend', 'backend', 'businessAnalysis'].filter((category) => signals.some((signal) => signal.category === category));
   const recommendedRoles = [];
   const missingRoleCapabilities = [];

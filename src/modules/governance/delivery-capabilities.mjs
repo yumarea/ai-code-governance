@@ -2,9 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { usageError } from '../../kernel/index.mjs';
 import { architectureDocumentSource } from './architecture-documentation.mjs';
+import { validateTaskAssessment } from './task-semantics.mjs';
 
 const LEVELS = ['L0', 'L1', 'L1.5', 'L2', 'L3'];
-const UI_TEXT = /(?:页面|界面|视觉|样式|交互|前端|仪表盘|按钮|表单|\b(?:ui|ux|page|screen|dashboard|frontend|visual|styles?|button|form)\b)/i;
 const UI_PATH = /(?:\.(?:tsx|jsx|vue|svelte|css|scss|sass|html)$|(?:^|\/)(?:pages|views|components|frontend|web)\/)/i;
 const DESIGN_DOCUMENT = /(?:^|\/)(?:design-system|design-guidelines|ui-guidelines|visual-specification|设计规范)\.(?:md|mdx|json)$/i;
 const OPENSPEC = /^(?:openspec|openspec-change-governance)(?:$|[/:])/;
@@ -57,6 +57,7 @@ function openSpecReference(owner, artifactId) {
 /** Select small capabilities from the effective route; selection grants no execution authority. */
 export function buildDeliveryCapabilityPlan({ text = '', paths = [], route = { level: 'L0' }, config = {}, scan = {}, authority = {} } = {}) {
   const level = route.level;
+  const assessment = route.semanticAssessment ? validateTaskAssessment(text, route.semanticAssessment) : null;
   if (!LEVELS.includes(level)) throw usageError(`Unsupported task level: ${level}`);
   const lifecycle = config.initialization?.lifecycle ?? config.initialClassification?.codebase?.lifecycle?.value
     ?? (config.projectMode === 'greenfield' ? 'greenfield' : 'existing');
@@ -74,7 +75,7 @@ export function buildDeliveryCapabilityPlan({ text = '', paths = [], route = { l
     add('business-analysis', 'Behavior changes require business rules, scope and acceptance criteria.', ['ba']);
     add('development-planning', 'Implementation needs module responsibilities and verification steps.', ['development-plan']);
     add('module-test-design', 'Changed behavior needs traceable cases grouped by module with shared context references.', ['module-test-cases']);
-    const ui = UI_TEXT.test(text) || paths.some((relative) => UI_PATH.test(relative));
+    const ui = assessment?.uiImpact === 'yes' || paths.some((relative) => UI_PATH.test(relative));
     if (ui) {
       const existingDesign = (scan.files ?? []).map((file) => typeof file === 'string' ? file : file.type === 'file' ? file.relative : null)
         .filter((relative) => typeof relative === 'string' && DESIGN_DOCUMENT.test(relative)).sort()[0];
@@ -83,7 +84,7 @@ export function buildDeliveryCapabilityPlan({ text = '', paths = [], route = { l
       else add('visual-preview', 'UI work without an existing design specification needs a reviewable preview.', ['visual-preview']);
     }
     if (level === 'L3' || lifecycle === 'greenfield') add('technical-design', level === 'L3' ? 'Integrated or high-consequence changes need technical decisions and compatibility analysis.' : 'A new project needs an initial architecture and programming conventions.', ['technical-design']);
-    if (lifecycle === 'greenfield' || level === 'L3' || /架构图|流程图|architecture diagram|business flowchart/i.test(text)) {
+    if (lifecycle === 'greenfield' || level === 'L3' || assessment?.architectureImpact === 'yes') {
       add('architecture-documentation', 'Review system, module and business-flow views alongside development conventions before implementation.', ['architecture']);
       const existing = lifecycle !== 'greenfield' && level !== 'L3' ? architectureDocumentSource(scan) : null;
       if (existing) Object.assign(artifacts.at(-1), { mode: 'reference', path: existing });

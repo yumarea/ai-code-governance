@@ -1,3 +1,4 @@
+import { readTaskAssessment, taskSemanticRequest, semanticAssessmentReadiness } from '../../modules/governance/task-semantics.mjs';
 import path from 'node:path';
 import { CONFIG_PATH } from '../../constants.mjs';
 import { lstatSafe, readJson } from '../../adapters/filesystem/index.mjs';
@@ -6,10 +7,10 @@ import { usageError } from '../../kernel/index.mjs';
 import { buildGovernanceHandoff } from '../../modules/governance/handoff-prompt.mjs';
 import { scanProject } from '../../scanner.mjs';
 import { loadExistingConfig, mergeConfig, normalizeClientSupport } from '../shared.mjs';
-import { planTask, classifyTaskTextIntent } from './task-plan.mjs';
-import { buildTaskHandoff } from '../../modules/governance/task-handoff.mjs';
+import { planTask } from './task-plan.mjs';
 import { classifyTaskRoute } from '../../modules/governance/task-routing.mjs';
 import { buildDeliveryCapabilityPlan } from '../../modules/governance/delivery-capabilities.mjs';
+import { buildTaskHandoff } from '../../modules/governance/task-handoff.mjs';
 
 function configuredInput(root, options, allowMissing = false) {
   if (options.config) {
@@ -39,15 +40,21 @@ export function handoffCommand(target, options = {}) {
     if (options.bugfix !== undefined) {
       try { bugfix = JSON.parse(options.bugfix); } catch { throw usageError('handoff --bugfix must be a JSON object of booleans.'); }
     }
-    let task = input?.phase === 'applied' ? planTask(scan.root, { text: options.text, paths, taskKind: options['task-kind'] ?? 'feature', bugfix }) : null;
-    // Explicit read-only questions need no bootstrap configuration. Ambiguity or changed
-    // paths retain the normal setup boundary instead of silently downgrading business work.
-    if (!task && !paths.length && classifyTaskTextIntent(options.text).classification === 'read-only') {
-      const route = classifyTaskRoute({ mutation: 'none', scope: 'single-file', risk: 'low', clarity: 'clear' });
-      task = { route, delivery: buildDeliveryCapabilityPlan({ route }) };
+    const assessment = readTaskAssessment(root, options.assessment, options.text);
+    const readiness = semanticAssessmentReadiness(assessment);
+    let task = input?.phase === 'applied' ? planTask(scan.root, { text: options.text, assessment, paths, taskKind: options['task-kind'] ?? 'feature', bugfix }) : null;
+    if (!task && readiness !== 'ready-for-owner-confirmation') {
+      task = { assessment, semanticRequest: taskSemanticRequest(options.text), route: { level: 'L3', readiness, implementationAllowed: false },
+        status: assessment ? 'semantic-clarification-required' : 'semantic-assessment-required',
+        nextAction: { id: assessment ? 'host-semantic-clarification' : 'host-semantic-assessment', instruction: 'The host must read the semantic prompt, interpret the original task and rerun with --assessment; resolve uncertainty before implementation.' } };
+    } else if (!task && !paths.length && assessment.intent === 'read-only') {
+      const route = { ...classifyTaskRoute({ mutation: 'none', scope: 'single-file', risk: 'low', clarity: 'clear' }), readiness, implementationAllowed: false };
+      task = { route, assessment, semanticRequest: taskSemanticRequest(options.text), delivery: buildDeliveryCapabilityPlan({ route, assessment }) };
     }
     const result = buildTaskHandoff({ root: scan.root, config, phase: input?.phase, configPath: input?.configPath, task, text: options.text, scope: options.scope, paths, locale: options.locale,
       approvalEvidence: options['approval-evidence'], approve: options.approve });
+    result.semanticAssessment ??= assessment;
+    result.semanticRequest ??= taskSemanticRequest(options.text);
     console.log(options.json ? JSON.stringify(result, null, 2) : result.prompt);
     return result;
   }

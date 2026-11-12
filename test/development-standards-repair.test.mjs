@@ -7,6 +7,7 @@ import { buildArtifacts, defaultConfig } from '../src/generator.mjs';
 import { scanProject } from '../src/scanner.mjs';
 import { applyArtifactPlan, planArtifacts } from '../src/managed-files.mjs';
 import { planTask } from '../src/cli/commands/task-plan.mjs';
+import { readOnlyAssessment, semanticAssessment } from './helpers/task-assessment.mjs';
 import { buildTaskHandoff } from '../src/modules/governance/task-handoff.mjs';
 import { buildWorkflowArtifacts, workflowDocument } from '../src/modules/governance/workflow.mjs';
 import { isProductionScopePath } from '../src/modules/repository/production-scope.mjs';
@@ -61,7 +62,7 @@ test('production tasks and bounded bugfixes receive required development Skills;
     { text: 'Add member editor', paths: ['src/member.mjs'] },
     { text: 'Fix member display', paths: ['src/member.mjs'], taskKind: 'bugfix', bugfix: { reproducible: true, boundedFix: true } },
   ]) {
-    const task = planTask(root, input);
+    const task = planTask(root, { ...input, assessment: semanticAssessment(input.text) });
     assert.equal(task.developmentGuidance.status, 'ready');
     assert.ok(task.developmentGuidance.skills.some(entry => entry.id === 'proportionate-design'));
     assert.equal(task.developmentGuidance.application, 'unverified');
@@ -69,7 +70,7 @@ test('production tasks and bounded bugfixes receive required development Skills;
     assert.match(handoff.prompt, /Required development Skill/);
   }
   fs.appendFileSync(path.join(root, 'docs/ai/skills/standards/module-boundaries/SKILL.md'), '\nUnreviewed edit\n');
-  const task = planTask(root, { text: 'Add member editor', paths: ['src/member.mjs'] });
+  const task = planTask(root, { assessment: semanticAssessment('Add member editor'), text: 'Add member editor', paths: ['src/member.mjs'] });
   assert.equal(task.developmentGuidance.status, 'needs-sync');
   const guide = buildTaskHandoff({ root, config, phase: 'applied', task, text: 'Add member editor', scope: 'MEMBER' });
   assert.equal(guide.nextAction.id, 'sync-development-guidance');
@@ -78,7 +79,7 @@ test('production tasks and bounded bugfixes receive required development Skills;
 
 test('read-only routing does not load development Skills or add development ceremony', t => {
   const { root } = fixture(t);
-  const task = planTask(root, { text: 'Explain only the member module' });
+  const task = planTask(root, { text: 'Explain only the member module', assessment: readOnlyAssessment('Explain only the member module') });
   assert.equal(task.route.level, 'L0');
   assert.equal(task.developmentGuidance.status, 'not-required');
   assert.deepEqual(task.developmentGuidance.skills, []);
@@ -88,7 +89,7 @@ test('an explicit project production floor overrides the generic bounded bugfix 
   const { root, config } = fixture(t);
   config.taskRouting = { productionMinimumLevel: 'L2' };
   applyArtifactPlan(root, planArtifacts(root, buildArtifacts(config, scanProject(root))));
-  const task = planTask(root, { text: 'Fix member display', paths: ['src/member.mjs'], taskKind: 'bugfix', bugfix: { reproducible: true, boundedFix: true } });
+  const task = planTask(root, { assessment: semanticAssessment('Fix member display'), text: 'Fix member display', paths: ['src/member.mjs'], taskKind: 'bugfix', bugfix: { reproducible: true, boundedFix: true } });
   assert.equal(task.route.level, 'L2');
   assert.ok(task.route.reasonCodes.includes('path-evidence:project-production-floor'));
 });
