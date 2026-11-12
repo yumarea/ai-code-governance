@@ -7,7 +7,7 @@ import { buildWorkflowArtifacts } from './workflow.mjs';
 import { CONFIG_PATH, MANAGED_END, MANAGED_START, MANIFEST_PATH, MANIFEST_SCHEMA_VERSION, TEMPLATE_VERSION } from '../../constants.mjs';
 import { capabilityEvidenceIssues } from '../capabilities/index.mjs';
 import { architecturePlacementIssues, evaluateModuleGraph } from '../architecture/index.mjs';
-import { artifactDefinitions, buildArtifactsWithDefinitions, renderSelectedArtifacts, selectedArtifactDefinitions, validateConfig } from './compiler.mjs';
+import { artifactDefinitions, buildArtifactsWithDefinitions, renderSelectedArtifacts, roleDisclosureSeedIssue, selectedArtifactDefinitions, validateConfig } from './compiler.mjs';
 import { canonicalPath, isCanonicalPath } from './layout.mjs';
 import { conditionalArtifactRoutes } from './artifact-selection.mjs';
 import {
@@ -1017,6 +1017,15 @@ export function checkProject(scan, options = {}) {
       }
       if (sha256(content) !== entry.sha256) {
         warnings.push(`${entry.path}: seed content changed since the last governance generation; seeds are user-owned, so review the change and run aicg sync . to accept it as the new baseline`);
+      }
+    }
+    if ((config.roleAnnouncement ?? 'required') === 'off') {
+      const alwaysRelative = canonicalPath('docs/ai/rules/00_always.mdc', config.governanceFootprint ?? 'compact');
+      try {
+        const roleSeedIssue = roleDisclosureSeedIssue(config, readText(path.join(scan.root, alwaysRelative), ''));
+        if (roleSeedIssue) warnings.push(`${alwaysRelative}: ${roleSeedIssue}`);
+      } catch {
+        // The canonical-file check reports unreadable policies; role alignment is advisory only.
       }
     }
     for (const artifact of managedExpected) {

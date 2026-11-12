@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { buildArtifacts, defaultConfig } from '../src/generator.mjs';
 import { buildGovernanceHandoff } from '../src/modules/governance/handoff-prompt.mjs';
-import { validateConfig } from '../src/modules/governance/compiler.mjs';
+import { roleDisclosureSeedIssue, validateConfig } from '../src/modules/governance/compiler.mjs';
 import { scanProject } from '../src/scanner.mjs';
 
 test('every generated governance depth projects role disclosure into the ordinary conversation context', (context) => {
@@ -66,6 +66,9 @@ test('roleAnnouncement off removes the enforced role line from entrypoints and h
       assert.ok(entry && always, `${artifactLanguage}/${governanceDepth}: generated entrypoints are present`);
       const rolePattern = artifactLanguage === 'zh-CN' ? /当前角色|角色首行/ : /Active roles|role line/i;
       for (const prose of [entry, always]) assert.doesNotMatch(prose, rolePattern);
+      const numbered = always.split('\n').filter((line) => /^\d+\.\s/.test(line));
+      assert.equal(numbered.length, 8, `${artifactLanguage}/${governanceDepth}: eight numbered always-on rules remain`);
+      numbered.forEach((line, index) => assert.ok(line.startsWith(`${index + 1}. `), `${artifactLanguage}/${governanceDepth}: always-on rule numbering is sequential`));
       const handoff = buildGovernanceHandoff({ root, config, scan, phase: 'applied', locale: artifactLanguage === 'zh-CN' ? 'zh-CN' : 'en' });
       assert.doesNotMatch(handoff.prompt, rolePattern);
     }
@@ -80,4 +83,13 @@ test('roleAnnouncement defaults to required and rejects unsupported values', (co
   assert.equal(accepted.roleAnnouncement, 'off');
   assert.equal(validateConfig({ ...defaultConfig(scan) }).roleAnnouncement, 'required');
   assert.throws(() => validateConfig({ ...defaultConfig(scan), roleAnnouncement: 'optional' }), /config\.roleAnnouncement must be one of/);
+});
+
+test('roleDisclosureSeedIssue flags a stale always-on policy seed when role disclosure is off', () => {
+  const off = { roleAnnouncement: 'off' };
+  assert.match(roleDisclosureSeedIssue(off, '1. 每轮对话的首条实质回复首行写“当前角色：role-id（原因）”。'), /roleAnnouncement is off/);
+  assert.match(roleDisclosureSeedIssue(off, '1. Every turn starts with "Active roles: role-id (reason)".'), /roleAnnouncement is off/);
+  assert.equal(roleDisclosureSeedIssue(off, '1. Preserve unrelated user changes.'), null);
+  assert.equal(roleDisclosureSeedIssue({ roleAnnouncement: 'required' }, '1. 当前角色：planner（原因）。'), null);
+  assert.equal(roleDisclosureSeedIssue({}, '1. 当前角色：planner（原因）。'), null);
 });

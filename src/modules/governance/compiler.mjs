@@ -435,44 +435,50 @@ function checkedRule(content, id) {
   return content;
 }
 
+export function roleDisclosureSeedIssue(config, content) {
+  if ((config.roleAnnouncement ?? 'required') !== 'off') return null;
+  return /当前角色|Active roles/.test(content ?? '')
+    ? 'roleAnnouncement is off but the always-on policy seed still requires the per-turn role line; delete that seed file and rerun aicg sync . (or edit it) to align with the configured policy'
+    : null;
+}
+
 function alwaysRule(config) {
   const routeCommand = governanceCommand(config, 'route . --text "<task>"');
   const completeCommand = governanceCommand(config, 'complete .');
   const roleEnabled = (config.roleAnnouncement ?? 'required') === 'required';
-  const zhRoleRule = roleEnabled ? '1. 每轮对话的首条实质回复首行写“当前角色：role-id（原因）”，列出实际角色及原因；角色变化时在继续回复前同格式。即使要求只输出一个词，也保留角色首行；不代表真人审核或授权。\n' : '';
-  const enRoleRule = roleEnabled ? '1. Every turn\'s first substantive reply starts with "Active roles: role-id (reason)", even for one-word requests. Repeat before continuing after role changes. Roles imply no human review or authority.\n' : '';
-  if (config.artifactLanguage === 'zh-CN') return `---
-alwaysApply: true
----
-
-# 常驻治理规则
-
-${zhRoleRule}2. 保留无关的用户修改，将工作限制在请求范围内。
-3. 修改前先用 \`${routeCommand}\` 判定任务等级，并遵守其级别与角色建议。
-4. L2/L3 任务：先产出需求文档与开发 plan，逐项获得负责人确认并写入流程账本，之后才写业务代码。
-5. 每个新增或修改的代码单元只有一个主要职责，并归属于一个明确模块或组件；模块内保持高内聚，只通过公共契约协作，依赖装配集中在组合根。
-6. 将代码和测试视为当前行为的证据，保持受影响的治理声明准确。
-7. 如实报告证据，包括未实际运行的命令、客户端、平台和集成。
-8. 仅使用仓库中存在的命令，不得编造命令或添加未经批准的参数。
-9. 交付前运行一次 \`${completeCommand}\`，执行已发现的验证命令，并保存流程账本引用的测试报告。
-`;
+  const zhRules = [
+    ...(roleEnabled ? ['每轮对话的首条实质回复首行写“当前角色：role-id（原因）”，列出实际角色及原因；角色变化时在继续回复前同格式。即使要求只输出一个词，也保留角色首行；不代表真人审核或授权。'] : []),
+    '保留无关的用户修改，将工作限制在请求范围内。',
+    '修改前先用 `' + routeCommand + '` 判定任务等级，并遵守其级别与角色建议。',
+    'L2/L3 任务：先产出需求文档与开发 plan，逐项获得负责人确认并写入流程账本，之后才写业务代码。',
+    '每个新增或修改的代码单元只有一个主要职责，并归属于一个明确模块或组件；模块内保持高内聚，只通过公共契约协作，依赖装配集中在组合根。',
+    '将代码和测试视为当前行为的证据，保持受影响的治理声明准确。',
+    '如实报告证据，包括未实际运行的命令、客户端、平台和集成。',
+    '仅使用仓库中存在的命令，不得编造命令或添加未经批准的参数。',
+    '交付前运行一次 `' + completeCommand + '`，执行已发现的验证命令，并保存流程账本引用的测试报告。',
+  ];
+  const enRules = [
+    ...(roleEnabled ? ['Every turn\'s first substantive reply starts with "Active roles: role-id (reason)", even for one-word requests. Repeat before continuing after role changes. Roles imply no human review or authority.'] : []),
+    'Preserve unrelated user changes and keep work inside the requested scope.',
+    'Classify the task before editing with `' + routeCommand + '`; honor its level and role recommendations.',
+    'For L2/L3 work, produce a requirement document and a development plan first, ask the owner to confirm every open question, bind both in the flow ledger, and only then write business code.',
+    'Give each new or changed code unit one primary responsibility and one owning module or component; keep internals cohesive, collaborate only through public contracts, and centralize dependency wiring in a composition root.',
+    'Treat code and tests as current behavior evidence; keep affected governance claims accurate.',
+    'Report evidence honestly, including commands, clients, platforms, and integrations that were not actually run.',
+    'Use only repository commands that exist; do not invent commands or append unapproved arguments.',
+    'Before delivery run `' + completeCommand + '` once with the discovered verification command and save the test report the flow ledger references.',
+  ];
+  const numbered = (rules) => rules.map((rule, index) => `${index + 1}. ${rule}`).join('\n');
+  const rules = config.artifactLanguage === 'zh-CN' ? zhRules : enRules;
   return `---
 alwaysApply: true
 ---
 
 # ${languageTitle(config, '常驻治理规则', 'Always-on governance')}
 
-${enRoleRule}2. Preserve unrelated user changes and keep work inside the requested scope.
-3. Classify the task before editing with \`${routeCommand}\`; honor its level and role recommendations.
-4. For L2/L3 work, produce a requirement document and a development plan first, ask the owner to confirm every open question, bind both in the flow ledger, and only then write business code.
-5. Give each new or changed code unit one primary responsibility and one owning module or component; keep internals cohesive, collaborate only through public contracts, and centralize dependency wiring in a composition root.
-6. Treat code and tests as current behavior evidence; keep affected governance claims accurate.
-7. Report evidence honestly, including commands, clients, platforms, and integrations that were not actually run.
-8. Use only repository commands that exist; do not invent commands or append unapproved arguments.
-9. Before delivery run \`${completeCommand}\` once with the discovered verification command and save the test report the flow ledger references.
+${numbered(rules)}
 `;
 }
-
 function businessRule(config) {
   const zh = config.artifactLanguage === 'zh-CN';
   const constraints = config.domainConstraints.map((constraint) => `- ${constraint}`).join('\n');
