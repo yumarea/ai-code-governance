@@ -9,6 +9,7 @@ import { buildArtifacts, defaultConfig } from '../src/generator.mjs';
 import { applyArtifactPlan, planArtifacts } from '../src/managed-files.mjs';
 import { scanProject } from '../src/scanner.mjs';
 import { checkProject } from '../src/checker.mjs';
+import { sha256 } from '../src/shared/index.mjs';
 import { MANAGED_END } from '../src/constants.mjs';
 import { clientCommand } from '../src/cli/commands/client.mjs';
 
@@ -182,4 +183,28 @@ test('concurrent receipt writers either serialize or fail explicitly; retries pr
   assert.equal(initial.length, results.filter((entry) => entry.status === 0).length);
   for (const option of options) run(root, option);
   assert.equal(JSON.parse(fs.readFileSync(path.join(root, STORE))).receipts.length, options.length);
+});
+
+
+test('evidence hashes preserve malformed UTF-8 byte differences even when decoded JSON is identical', (context) => {
+  const { root, projections } = fixture(context);
+  const options = evidenceFor(root, projections[0], {
+    observations: [{ check: 'loads', result: 'pass', detail: 'BYTE_MARKER' }],
+  });
+  const evidencePath = path.join(root, options.evidence);
+  const source = fs.readFileSync(evidencePath);
+  const index = source.indexOf('BYTE_MARKER');
+  assert.ok(index >= 0);
+  const original = Buffer.concat([source.subarray(0, index), Buffer.from([0x80]), source.subarray(index + 'BYTE_MARKER'.length)]);
+  const changed = Buffer.from(original);
+  changed[index] = 0x81;
+  assert.equal(original.toString('utf8'), changed.toString('utf8'));
+  assert.notEqual(sha256(original), sha256(changed));
+  fs.writeFileSync(evidencePath, original);
+  const [recorded] = run(root, options);
+  assert.equal(recorded.receipt.evidenceSha256, sha256(original));
+  assert.equal(coverage(root).selfReportedCoverage.recorded, 1);
+  fs.writeFileSync(evidencePath, changed);
+  assert.equal(coverage(root).selfReportedCoverage.recorded, 0);
+  assert.match(checkProject(scanProject(root)).warnings.join('\n'), /changed after the receipt/);
 });

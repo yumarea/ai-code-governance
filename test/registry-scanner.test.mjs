@@ -486,3 +486,54 @@ test('package metadata rejects a file that grows after the inventory size check'
   assert.deepEqual(scan.packageDependencies, {});
   assert.deepEqual(scan.commands, []);
 });
+
+
+for (const change of ['same-size-modification', 'path-replacement']) {
+  test(`package metadata rejects ${change} during its bounded read`, (context) => {
+    const root = fixture(`package-${change}`);
+    const outside = fixture(`package-${change}-outside`);
+    context.after(() => {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    });
+    const packagePath = path.join(root, 'package.json');
+    const before = JSON.stringify({ name: 'before-app', workspaces: ['packages/*'], scripts: { test: 'node --test' } });
+    const after = before.replace('before-app', 'after--app');
+    assert.equal(Buffer.byteLength(before), Buffer.byteLength(after));
+    fs.writeFileSync(packagePath, before);
+    const replacement = path.join(outside, 'replacement.json');
+    fs.writeFileSync(replacement, after);
+    const stat = fs.statSync(packagePath);
+    fs.chmodSync(replacement, stat.mode & 0o777);
+    fs.utimesSync(replacement, stat.atime, stat.mtime);
+
+    const read = fs.readSync;
+    let packageReads = 0;
+    let mutated = false;
+    context.mock.method(fs, 'readSync', (descriptor, bytes, offset, length, position) => {
+      const count = read(descriptor, bytes, offset, length, position);
+      if (count && bytes.subarray(offset, offset + count).toString('utf8') === before) {
+        packageReads += 1;
+        // The first read collects dependency facts. Change the file while the shared
+        // package metadata snapshot is being read, before its post-read validation.
+        if (packageReads === 2) {
+          if (change === 'path-replacement') fs.renameSync(replacement, packagePath);
+          else {
+            fs.writeFileSync(packagePath, after);
+            const changedTime = new Date(stat.mtimeMs - 60_000);
+            fs.utimesSync(packagePath, changedTime, changedTime);
+          }
+          mutated = true;
+        }
+      }
+      return count;
+    });
+    const scan = scanProject(root);
+    assert.equal(mutated, true, 'the mutation must happen during the metadata snapshot read');
+    assert.equal(fs.readFileSync(packagePath, 'utf8'), after);
+    assert.equal(scan.projectName, path.basename(root));
+    assert.notEqual(scan.projectMode, 'monorepo');
+    assert.deepEqual(scan.commands, []);
+    assert.deepEqual(scan.packageDependencies, {});
+  });
+}

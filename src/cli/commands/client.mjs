@@ -29,10 +29,10 @@ function requireFile(root, relative, label) {
 function readEvidence(root, evidencePath, expected) {
   requireFile(root, evidencePath, '--evidence');
   let parsed;
-  let content;
+  let bytes;
   try {
-    content = readBoundedRepositoryFile(root, evidencePath).bytes.toString('utf8');
-    parsed = JSON.parse(content);
+    bytes = readBoundedRepositoryFile(root, evidencePath).bytes;
+    parsed = JSON.parse(bytes.toString('utf8'));
   } catch (error) {
     throw usageError(`--evidence ${evidencePath} is not valid JSON: ${error.message}`);
   }
@@ -51,7 +51,7 @@ function readEvidence(root, evidencePath, expected) {
   }
   if (!parsed.observations.some((observation) => observation.result === 'pass')) fail('at least one observation must pass.');
   if (parsed.observations.some((observation) => observation.result === 'fail')) fail('a failing observation cannot be recorded as verified; fix it or keep the client unverified.');
-  return { content, sha256: sha256(content) };
+  return { sha256: sha256(bytes) };
 }
 
 function selectProjection(root, clientId, options) {

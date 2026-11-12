@@ -4,7 +4,7 @@ import path from 'node:path';
 import { loadAgentRegistry, loadCapabilityRegistry } from '../../catalogs/index.mjs';
 import { LOCAL_OUTPUT_PREFIXES } from '../../constants.mjs';
 import { commandExists, commandVersion, resolveGitRoot } from '../../adapters/process/index.mjs';
-import { assertNoLinkAncestor, exists, readText, walkFilesDetailed } from '../../adapters/filesystem/index.mjs';
+import { assertNoLinkAncestor, exists, readBoundedRepositoryFile, readText, walkFilesDetailed } from '../../adapters/filesystem/index.mjs';
 import { isSafeRelative, matchSimpleGlob, normalizeRelative, sha256, stableJson } from '../../shared/index.mjs';
 import { dependencyFacts } from './dependencies.mjs';
 import { loadAicgIgnore, scanExclusionEvidenceHash } from './aicg-ignore.mjs';
@@ -405,19 +405,9 @@ function acceptedPackageManifests(root, files, limit) {
   for (const file of files) {
     if (file.type !== 'file' || file.contentScannable === false || path.basename(file.relative) !== 'package.json') continue;
     try {
-      assertNoLinkAncestor(root, file.relative);
-      const descriptor = fs.openSync(file.absolute, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0));
-      try {
-        const stat = fs.fstatSync(descriptor);
-        if (!stat.isFile() || stat.size > limit) continue;
-        const bytes = Buffer.alloc(stat.size + 1);
-        const length = fs.readSync(descriptor, bytes, 0, bytes.length, 0);
-        if (length !== stat.size || fs.fstatSync(descriptor).size !== stat.size) continue;
-        const text = bytes.subarray(0, length).toString('utf8');
-        manifests.set(file.relative, { text, manifest: JSON.parse(text) });
-      } finally {
-        fs.closeSync(descriptor);
-      }
+      const { bytes } = readBoundedRepositoryFile(root, file.relative, limit);
+      const text = bytes.toString('utf8');
+      manifests.set(file.relative, { text, manifest: JSON.parse(text) });
     } catch {
       // Invalid, linked or changed manifests provide no parsed project metadata.
     }

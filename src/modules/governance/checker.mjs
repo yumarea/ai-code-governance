@@ -671,13 +671,13 @@ function runtimeReceiptMatches(receipt, clientId, artifact, root, actualContent)
   if (!stat?.isFile() || stat.isSymbolicLink()) return false;
   {
     if (typeof receipt.evidenceSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(receipt.evidenceSha256)) return false;
-    let evidenceText;
+    let evidenceBytes;
     try {
-      evidenceText = readBoundedRepositoryFile(root, evidence).bytes.toString('utf8');
+      evidenceBytes = readBoundedRepositoryFile(root, evidence).bytes;
     } catch {
       return false;
     }
-    if (sha256(evidenceText) !== receipt.evidenceSha256) return false;
+    if (sha256(evidenceBytes) !== receipt.evidenceSha256) return false;
   }
   return true;
 }
@@ -704,13 +704,13 @@ function runtimeReceiptEvidenceProblem(receipt, clientId, projections, root, act
     if (!stat?.isFile() || stat.isSymbolicLink()) {
       return `runtime verification evidence ${evidence} is missing; rerun aicg client verify . --client ${clientId} --evidence ${evidence}`;
     }
-    let evidenceText;
+    let evidenceBytes;
     try {
-      evidenceText = readBoundedRepositoryFile(root, evidence).bytes.toString('utf8');
+      evidenceBytes = readBoundedRepositoryFile(root, evidence).bytes;
     } catch {
       return `runtime verification evidence ${evidence} cannot be read; rerun aicg client verify . --client ${clientId} --evidence ${evidence}`;
     }
-    if (sha256(evidenceText) !== receipt.evidenceSha256) {
+    if (sha256(evidenceBytes) !== receipt.evidenceSha256) {
       return `runtime verification evidence ${evidence} changed after the receipt was written; rerun aicg client verify . --client ${clientId} --evidence ${evidence}`;
     }
     return null;
