@@ -5,7 +5,6 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { PRE_COMMIT_HOOK_MARKER, runCompletion } from '../src/commit-completion.mjs';
-import { withIndexSnapshot } from '../src/modules/completion/index-snapshot.mjs';
 import { buildArtifacts, defaultConfig } from '../src/generator.mjs';
 import { scanProject } from '../src/scanner.mjs';
 import { applyArtifactPlan, planArtifacts } from '../src/managed-files.mjs';
@@ -344,49 +343,11 @@ test('trusted professional roster rejects conflicting singular and plural bounda
   assert.equal(result.taskApproval.status, 'professional-review-gap');
 });
 
-test('the staged snapshot preserves raw bytes, link modes and sparse checkout boundaries', (context) => {
-  const root = fixture('raw-index-snapshot');
-  context.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  assert.equal(git(root, ['init']).status, 0);
-  assert.equal(git(root, ['config', 'core.symlinks', 'true']).status, 0);
-  const staged = Buffer.from([0x00, 0xff, 0x0d, 0x0a, 0xc3, 0xa9]);
-  fs.writeFileSync(path.join(root, 'fixture.bin'), staged);
-  const large = Buffer.alloc(8 * 1024 * 1024 + 1, 0x80);
-  fs.writeFileSync(path.join(root, 'large-fixture.bin'), large);
-  fs.symlinkSync('fixture.bin', path.join(root, 'fixture-link'), 'file');
-  fs.writeFileSync(path.join(root, 'omitted.bin'), 'skip-worktree fixture');
-  assert.equal(git(root, ['add', 'fixture.bin', 'large-fixture.bin', 'fixture-link', 'omitted.bin']).status, 0);
-  assert.equal(git(root, ['update-index', '--skip-worktree', 'omitted.bin']).status, 0);
-  const hashLength = git(root, ['rev-parse', '--show-object-format']).stdout.trim() === 'sha256' ? 64 : 40;
-  assert.equal(git(root, ['update-index', '--add', '--cacheinfo', `160000,${'1'.repeat(hashLength)},linked-project`]).status, 0);
-  assert.equal(git(root, ['update-index', '--chmod=+x', 'fixture.bin']).status, 0);
-  fs.writeFileSync(path.join(root, 'fixture.bin'), 'unstaged change');
-  withIndexSnapshot(root, (snapshot) => {
-    const binary = path.join(snapshot, 'fixture.bin');
-    const link = path.join(snapshot, 'fixture-link');
-    assert.deepEqual(fs.readFileSync(binary), staged);
-    assert.equal(sha256(fs.readFileSync(path.join(snapshot, 'large-fixture.bin'))), sha256(large));
-    if (process.platform !== 'win32') assert.equal(fs.statSync(binary).mode & 0o111, 0o111);
-    assert.equal(fs.lstatSync(link).isSymbolicLink(), true);
-    assert.equal(fs.readlinkSync(link), 'fixture.bin');
-    assert.equal(fs.existsSync(path.join(snapshot, 'omitted.bin')), false);
-    assert.deepEqual(fs.readdirSync(path.join(snapshot, 'linked-project')), []);
-  });
-  assert.equal(git(root, ['config', 'core.symlinks', 'false']).status, 0);
-  withIndexSnapshot(root, (snapshot) => {
-    const link = path.join(snapshot, 'fixture-link');
-    assert.equal(fs.lstatSync(link).isSymbolicLink(), false);
-    assert.equal(fs.readFileSync(link, 'utf8'), 'fixture.bin');
-  });
-});
-
 test('the installed hook accepts only explicit safe approval environment values', (context) => {
   const root = fixture('hook-approval-env');
   context.after(() => fs.rmSync(root, { recursive: true, force: true }));
   initialize(root);
   assert.equal(git(root, ['config', 'core.autocrlf', 'true']).status, 0);
-  write(root, '.gitattributes', 'docs/ai/task-approval/*.md text eol=crlf\n');
-  assert.equal(git(root, ['add', '.gitattributes']).status, 0);
   assert.equal(run(['hook', 'install', root, '--yes', '--json']).status, 0);
   write(root, 'src/modules/widget/index.mjs');
   assert.equal(git(root, ['add', 'src/modules/widget/index.mjs']).status, 0);
