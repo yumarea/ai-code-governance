@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import { changedFileDigest } from './file-digest.mjs';
+import { withIndexSnapshot } from './index-snapshot.mjs';
 import { memoryIssues } from '../memory/index.mjs';
 import { readWorkUnit, workUnitPath, workUnitPlanDigest, workUnitPlanProjection, checkWorkUnit, parseWorkUnitResults, workUnitVerificationBinding, recordWorkUnitVerification, replayWorkUnitVerification, changedWorkUnitBehaviorPaths } from '../work-units/index.mjs';
-import os from 'node:os';
 import path from 'node:path';
 import { applicableRiskSignals, assertManagedArchitectureConfigTrusted, checkProject, evaluateCompletionTaskRoute, evaluateTaskApproval, readBoundedTaskFile, readCanonicalPath, trustedProfessionalTaskContext, validateConfig, validateReviewMode, validateTaskLevel } from '../governance/index.mjs';
 import { executeVerificationProcess, runGit, runNpmScript } from '../../adapters/process/index.mjs';
@@ -420,22 +420,6 @@ function verificationInputSnapshot(scan, knownPaths = [], evidencePaths = []) {
     return { paths, fingerprint: digest({ head: git(scan.root, ['rev-parse', 'HEAD']), sources, index, diff }) };
   } catch {
     return unavailable;
-  }
-}
-
-function withIndexSnapshot(root, action) {
-  const snapshot = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-index-snapshot-'));
-  try {
-    // Git parses backslashes in pathspecs as escapes, so the prefix must use forward slashes on
-    // every platform; a Windows path here left the snapshot empty.
-    const prefix = `${snapshot.replace(/\\/g, '/')}/`;
-    // Keep approval evidence in its staged line ending form instead of applying the host's
-    // automatic Windows text conversion when writing the temporary checkout.
-    const result = runGit(root, ['-c', 'core.autocrlf=false', '-c', 'core.eol=lf', 'checkout-index', '--all', `--prefix=${prefix}`], { timeout: 30000, maxBuffer: 4 * 1024 * 1024 });
-    if (result.error || result.status !== 0) throw usageError('Cannot materialize the Git index for the pre-commit completion gate.');
-    return action(snapshot);
-  } finally {
-    fs.rmSync(snapshot, { recursive: true, force: true });
   }
 }
 
