@@ -83,6 +83,8 @@ Everything not on that list stays at a safe default. The exact plan, with every 
 
 Set `AICG_NO_AUTO_OPEN=1` before installation to suppress any best-effort browser launch.
 
+Task meaning comes from the installed host AI interpreting the original request, including Chinese, English, Japanese, Korean and French, through one [semantic assessment contract](assets/task-semantics/host-prompt.md). The host automatically supplies `--assessment` to task routing, flow, handoff and delivery commands; users do not select a request language or write JSON. Missing or uncertain interpretation blocks implementation. AICG adds deterministic policy and changed-path floors without calling a new model provider. This is model judgment, not authorization or independent review; generated artifact languages remain `en` / `zh-CN`. CLI task examples assume the host first follows that assessment protocol.
+
 <!-- sync:why-aicg -->
 ## Why AICG
 

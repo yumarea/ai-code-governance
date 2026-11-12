@@ -2,7 +2,7 @@
 
 > 本文件是本项目唯一的交付流程文档。先运行动态路由，只加载本次需要的能力；以下章节不是必经流水线。
 
-先使用 `aicg route . --text "任务"` 查看条件能力。L0 无产物；L1 定向验证；L1.5 复现、根因与回归；L2 默认 BA、plan 和模块用例；页面增加产品设计；L3 或新项目增加技术设计。执行方使用 `aicg delivery prepare . --text "任务" --scope MODULE --yes` 创建缺失草稿，然后依据证据补全。
+先按 `docs/ai/routing/task-semantics.md` 自动理解原文并生成语义评估，不要求用户选语言或编写 JSON。再使用 `aicg route . --text "任务" --assessment <relative-json>` 查看条件能力。L0 无产物；L1 定向验证；L1.5 复现、根因与回归；L2 默认 BA、plan 和模块用例；页面增加产品设计；L3 或新项目增加技术设计。执行方使用 `aicg delivery prepare . --text "任务" --assessment <relative-json> --scope MODULE --yes` 创建缺失草稿，然后依据证据补全。
 不默认创建 worktree、提交、并发 Agent 或逐任务双评审；TDD 和评审深度按改动风险选择。已有 OpenSpec/原生规格、计划和设计只引用唯一权威。
 
 草稿补全后，用相同 text、scope 和 paths 执行 `aicg delivery assess` 只读检查占位符、重复正文、关键章节和用例引用。结构就绪不代表业务正确、测试已执行或负责人已验收。

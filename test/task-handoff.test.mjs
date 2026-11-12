@@ -9,6 +9,8 @@ import { scanProject } from '../src/scanner.mjs';
 import { applyArtifactPlan, planArtifacts } from '../src/managed-files.mjs';
 import { defaultTestCaseManifest } from '../src/modules/testing/index.mjs';
 
+import { semanticAssessment, readOnlyAssessment } from './helpers/task-assessment.mjs';
+
 const bin = path.resolve('bin/aicg.js');
 function fixture(t, configured = true) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-task-guide-'));
@@ -23,7 +25,20 @@ function fixture(t, configured = true) {
   return root;
 }
 function invoke(root, ...args) {
-  return spawnSync(process.execPath, [bin, 'handoff', root, ...args], { encoding: 'utf8' });
+  const index = args.indexOf('--text');
+  let relative;
+  if (index !== -1) {
+    const text = args[index + 1];
+    const labels = text === 'Explain only the inventory module' ? readOnlyAssessment(text)
+      : semanticAssessment(text, text === 'Correct spelling' ? { mutation: 'non-production', scope: 'single-file' }
+        : text === 'Add inventory page' ? { uiImpact: 'yes', roleCategories: ['frontend'] } : {});
+    relative = '.task-assessment.json';
+    fs.writeFileSync(path.join(root, relative), JSON.stringify(labels));
+    args.push('--assessment', relative);
+  }
+  const result = spawnSync(process.execPath, [bin, 'handoff', root, ...args], { encoding: 'utf8' });
+  if (relative) fs.unlinkSync(path.join(root, relative));
+  return result;
 }
 function guide(root, text, ...args) {
   const result = invoke(root, '--text', text, '--scope', 'STOCK', '--json', ...args);
@@ -168,7 +183,7 @@ test('corrected scoped content prepares a guide but cannot upgrade execution or 
   manifest.cases = [{ id: 'STOCK-TC-001', title: 'Reject zero quantity', priority: 'P1', layer: 'unit', tags: ['smoke', 'negative_input'], sourceIds: ['STOCK-001'], ctx: { actor: 'operator', environment: 'mac', data: [] }, pre: [], steps: [{ do: 'input', target: 'quantity', see: ['Error shown, stock unchanged'] }], final: [], evidence: [], cleanup: [], automation: { kind: 'agent', runPolicy: 'manual-confirmation', driver: 'terminal' } }];
   manifest.coverageDimensions.smoke = { status: 'COVERED', caseIds: ['STOCK-TC-001'], rationale: 'Zero quantity is the scoped smoke case.' };
   write('docs/ai/testing/STOCK-test-cases.json', JSON.stringify(manifest));
-  const result = guide(root, 'Add inventory business rules');
+  const result = guide(root, 'Add inventory business rules', '--paths', 'src/inventory.mjs');
   assert.equal(result.status, 'prepared-for-agent', JSON.stringify(result.assessment));
   assert.equal(result.assessment.readiness, 'structurally-ready');
   assert.equal(result.assessment.acceptance, 'not-assessed');

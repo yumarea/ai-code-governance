@@ -120,6 +120,8 @@ const KNOWN_MANAGED_RELATIONSHIPS = new Set([...[
   'full\0release-policy\0asset:release-acceptance-policy',
   'full\0surface-verification-profiles\0asset:surface-verification-contract',
   'full\0task-routing-policy\0template:task-routing-policy',
+  'full\0task-semantic-guide\0asset:task-semantics',
+  'full\0task-semantic-schema\0asset:task-semantics',
   'full\0technical-standard-manifest\0technical-standard-registry',
   'full\0skill-management-skill\0approved-skill-governance-plan',
   'full\0skill-management-index\0approved-skill-governance-plan',
@@ -267,6 +269,8 @@ const FIXED_MANAGED_PATHS = Object.freeze({
   'release-policy': ['docs/ai/release-acceptance-policy.json'],
   'surface-verification-profiles': ['docs/ai/surface-verification-profiles.json'],
   'task-routing-policy': ['docs/ai/task-routing-policy.json'],
+  'task-semantic-guide': ['docs/ai/routing/task-semantics.md'],
+  'task-semantic-schema': ['docs/ai/routing/task-assessment.schema.json'],
   'technical-standard-manifest': ['docs/ai/technical-standards.json'],
   // `team-orchestrator` is retired but stays listed so an older manifest remains trusted.
   'skill-management-skill': ['docs/ai/skills/skill-discovery/SKILL.md', 'docs/ai/skills/team-orchestrator/SKILL.md'],

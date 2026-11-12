@@ -1,4 +1,4 @@
-export const VALUE_FLAGS = new Set(['client', 'canonical', 'projection', 'surface', 'config', 'assist', 'text', 'paths', 'approve', 'id', 'entrypoint', 'verify', 'consumer', 'type', 'evidence', 'clients', 'locale', 'task-level', 'review-mode', 'approval-evidence', 'work-unit', 'scope', 'format', 'output', 'manifest', 'cases', 'priorities', 'tags', 'drivers', 'packet', 'results', 'ledger', 'report', 'task-kind', 'bugfix', 'session', 'agent', 'profile', 'requirement', 'architecture', 'matrix', 'probes', 'pack']);
+export const VALUE_FLAGS = new Set(['client', 'canonical', 'projection', 'surface', 'config', 'assist', 'text', 'assessment', 'paths', 'approve', 'id', 'entrypoint', 'verify', 'consumer', 'type', 'evidence', 'clients', 'locale', 'task-level', 'review-mode', 'approval-evidence', 'work-unit', 'scope', 'format', 'output', 'manifest', 'cases', 'priorities', 'tags', 'drivers', 'packet', 'results', 'ledger', 'report', 'task-kind', 'bugfix', 'session', 'agent', 'profile', 'requirement', 'architecture', 'matrix', 'probes', 'pack']);
 
 export const BOOLEAN_FLAGS = new Set(['yes', 'dry-run', 'force', 'json', 'guide', 'guided', 'family', 'no-family', 'no-assist', 'review', 'migrate-links', 'adopt-foreign-governance', 'prune', 'from-git-hook', 'replay', 'no-open', 'auto-exit', 'enforce', 'regenerate', 'help', 'version', 'live-agent']);
 
@@ -9,10 +9,10 @@ export const BOOLEAN_FLAGS = new Set(['yes', 'dry-run', 'force', 'json', 'guide'
 // the surviving commands, not on the retired ones.
 export const COMMAND_FLAGS = Object.freeze({
   init: new Set(['config', 'assist', 'yes', 'dry-run', 'force', 'guided', 'family', 'no-family', 'no-assist', 'review', 'migrate-links', 'adopt-foreign-governance', 'approve', 'clients', 'locale', 'help']),
-  handoff: new Set(['config', 'text', 'scope', 'paths', 'task-kind', 'bugfix', 'json', 'locale', 'approval-evidence', 'approve', 'help']),
+  handoff: new Set(['config', 'text', 'assessment', 'scope', 'paths', 'task-kind', 'bugfix', 'json', 'locale', 'approval-evidence', 'approve', 'help']),
   config: new Set(['config', 'output', 'yes', 'json', 'locale', 'no-open', 'auto-exit', 'enforce', 'help']),
   studio: new Set(['no-open', 'json', 'help']),
-  delivery: new Set(['paths', 'task-kind', 'bugfix', 'work-unit', 'json', 'enforce', 'help', 'scope', 'format', 'output', 'manifest', 'cases', 'priorities', 'tags', 'drivers', 'packet', 'results', 'ledger', 'report', 'yes', 'verify', 'task-level', 'review-mode', 'approval-evidence', 'approve', 'from-git-hook', 'type', 'evidence', 'replay', 'session', 'agent', 'profile', 'requirement', 'text']),
+  delivery: new Set(['paths', 'task-kind', 'bugfix', 'work-unit', 'json', 'enforce', 'help', 'scope', 'format', 'output', 'manifest', 'cases', 'priorities', 'tags', 'drivers', 'packet', 'results', 'ledger', 'report', 'yes', 'verify', 'task-level', 'review-mode', 'approval-evidence', 'approve', 'from-git-hook', 'type', 'evidence', 'replay', 'session', 'agent', 'profile', 'requirement', 'text', 'assessment']),
   evaluation: new Set(['golden-path', 'held-out', 'pack', 'requirement', 'architecture', 'matrix', 'probes', 'agent', 'live-agent', 'output', 'json', 'help']),
   candidate: new Set(['review', 'observe', 'text', 'id', 'project', 'json', 'help']),
   review: new Set(['evidence', 'session', 'json', 'help']),
@@ -33,8 +33,8 @@ export const COMMAND_FLAGS = Object.freeze({
   hook: new Set(['yes', 'json', 'help']),
   'release-check': new Set(['type', 'evidence', 'replay', 'approve', 'json', 'enforce', 'help']),
   request: new Set(['text', 'config', 'approve', 'dry-run', 'json', 'clients', 'locale', 'enforce', 'help']),
-  route: new Set(['text', 'paths', 'task-kind', 'bugfix', 'json', 'help']),
-  flow: new Set(['text', 'paths', 'task-kind', 'json', 'help']),
+  route: new Set(['text', 'assessment', 'paths', 'task-kind', 'bugfix', 'json', 'help']),
+  flow: new Set(['text', 'assessment', 'paths', 'task-kind', 'json', 'help']),
   telemetry: new Set(['task-level', 'json', 'help']),
   client: new Set(['client', 'evidence', 'canonical', 'projection', 'surface', 'json', 'yes', 'dry-run', 'help']),
   help: new Set(['locale', 'help']),

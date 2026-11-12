@@ -1,3 +1,4 @@
+import { semanticAssessment } from './helpers/task-assessment.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -33,7 +34,8 @@ test('flow requires an explicit start or status action', () => {
 
 test('flow start records the routed level and required evidence without binding it', (context) => {
   const root = fixture(context, 'start');
-  const started = flowCommand(root, 'start', { text: '实现合同包分解与导出功能', paths: 'src/modules/a.mjs,src/modules/b.mjs', json: true });
+  fs.writeFileSync(path.join(root, 'assessment.json'), JSON.stringify(semanticAssessment('实现合同包分解与导出功能')));
+  const started = flowCommand(root, 'start', { assessment: 'assessment.json', text: '实现合同包分解与导出功能', paths: 'src/modules/a.mjs,src/modules/b.mjs', json: true });
   assert.ok(['L0', 'L1', 'L1.5', 'L2', 'L3'].includes(started.route.level));
   assert.equal(started.phase, 'requirements');
   if (['L2', 'L3'].includes(started.route.level)) assert.deepEqual(started.requiredDecisions, ['requirements', 'plan', 'report']);

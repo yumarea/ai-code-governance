@@ -1,3 +1,4 @@
+import { semanticAssessment } from './helpers/task-assessment.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -77,7 +78,7 @@ test('new-project work always prepares architecture and diagrams without creatin
 test('existing architecture authority is reused and light routes do not acquire design work', () => {
   const config = { initialization: { lifecycle: 'existing' }, features: { architectureDocumentation: true } };
   const scan = { files: [{ type: 'file', relative: 'docs/architecture.md' }] };
-  const delivery = buildDeliveryCapabilityPlan({ route: { level: 'L2' }, text: 'Update architecture diagram', config, scan });
+  const delivery = buildDeliveryCapabilityPlan({ route: { level: 'L2', semanticAssessment: semanticAssessment('Update architecture diagram', { architectureImpact: 'yes' }) }, text: 'Update architecture diagram', config, scan });
   assert.equal(delivery.artifacts.find((a) => a.id === 'architecture')?.path, 'docs/architecture.md');
   assert.equal(delivery.artifacts.find((a) => a.id === 'architecture')?.mode, 'reference');
   assert.equal(buildDeliveryCapabilityPlan({ route: { level: 'L0' }, config, scan }).artifacts.length, 0);
@@ -106,7 +107,7 @@ test('new-project handoff waits for customer review even with structurally compl
   const delivery = { level: 'L2', lifecycle: 'greenfield', artifacts: [{ id: 'development-plan', mode: 'create-or-update' }] };
   fs.mkdirSync(path.join(root, 'docs/changes/MEMBERS'), { recursive: true });
   fs.writeFileSync(path.join(root, 'docs/changes/MEMBERS/development-plan.md'), '# Plan\n## Module responsibilities\nMember service validates names.\n## Verification\nRun the selected registration cases.\n');
-  const result = buildTaskHandoff({ root, config, phase: 'applied', task: { route: { level: 'L2' }, delivery }, text: 'Implement member registration', scope: 'MEMBERS' });
+  const result = buildTaskHandoff({ root, config, phase: 'applied', task: { assessment: semanticAssessment('Implement member registration'), route: { level: 'L2', readiness: 'ready-for-owner-confirmation' }, delivery }, text: 'Implement member registration', scope: 'MEMBERS' });
   assert.equal(result.assessment.readiness, 'structurally-ready');
   assert.equal(result.status, 'awaiting-customer-confirmation');
   assert.equal(result.nextAction.id, 'confirm-design-before-implementation');
@@ -135,7 +136,7 @@ test('customer confirmation reuses the existing digest-bound approval and become
   const save = () => fs.writeFileSync(path.join(root, 'customer-approval.json'), JSON.stringify(evidence));
   save();
   const options = { root, config: { initialization: { lifecycle: 'greenfield' } }, phase: 'applied',
-    task: { route: { level: 'L2' }, delivery: { lifecycle: 'greenfield', level: 'L2', artifacts: [{ id: 'development-plan', mode: 'create-or-update' }] } },
+    task: { assessment: semanticAssessment('Implement member registration'), route: { level: 'L2', readiness: 'ready-for-owner-confirmation' }, delivery: { lifecycle: 'greenfield', level: 'L2', artifacts: [{ id: 'development-plan', mode: 'create-or-update' }] } },
     text: 'Implement member registration', scope: 'MEMBERS', approvalEvidence: 'customer-approval.json' };
   const preview = buildTaskHandoff(options);
   assert.ok(preview.approval.plan, 'use the established approval plan instead of a boolean confirmation');
@@ -172,7 +173,8 @@ test('CLI creates the review package, blocks without confirmation and reuses a c
     initialization: { lifecycle: 'greenfield', existingCodeStrategy: null, source: 'config' } };
   applyArtifactPlan(root, planArtifacts(root, buildArtifacts(config, scan)));
   const text = 'Implement member registration';
-  const common = [root, '--text', text, '--scope', 'MEMBERS'];
+  fs.writeFileSync(path.join(root, 'assessment.json'), JSON.stringify(semanticAssessment(text)));
+  const common = [root, '--text', text, '--assessment', 'assessment.json', '--scope', 'MEMBERS', '--paths', 'src/member.mjs'];
   const invoke = (command, args = []) => {
     const result = spawnSync(process.execPath, [path.resolve('bin/aicg.js'), ...command, ...common, ...args], { encoding: 'utf8' });
     assert.ok(result.stdout.trim(), result.stderr);

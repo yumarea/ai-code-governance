@@ -24,14 +24,14 @@ For AI coding agents (drive these from the chat, not by hand):
                   [--assist codex|claude-code|cursor|deepseek] [--review] [--migrate-links] [--force] [--adopt-foreign-governance]
   aicg check [path] [--json] [--enforce]
   aicg handoff [path] [--config aicg.config.json] [--locale zh-CN|en] [--json]
-  aicg handoff [path] --text "task" --scope MODULE [--paths src/module.js] [--locale zh-CN|en] [--json]
+  aicg handoff [path] --text "task" [--assessment <relative-json>] --scope MODULE [--paths src/module.js] [--locale zh-CN|en] [--json]
     Read-only next step: reuse authoritative documents and show scoped content gaps; no execution or approval.
   aicg sync [path] [--dry-run] [--force] [--migrate-links] [--prune] [--approve planHash]
   aicg doctor [path] [--locale zh-CN|en] [--json] [--enforce]
   aicg team [path] --config <relative-json> [--evidence <relative-json> [--enforce]] [--json]
   aicg team --guide [--locale <en|zh-CN>]
-  aicg route [path] --text <task> [--paths <relative-path,...>] [--json]
-  aicg flow <start|status> [path] [--text <task>] [--paths <relative-path,...>] [--json]
+  aicg route [path] --text <task> [--assessment <relative-json>] [--paths <relative-path,...>] [--json]
+  aicg flow <start|status> [path] [--text <task>] [--assessment <relative-json>] [--paths <relative-path,...>] [--json]
   aicg telemetry <record|status> [path] [--task-level L0|L1|L2|L3] [--json]
   aicg client verify [path] --client <id> --evidence <relative-json> [--projection <relative> | --canonical <relative>] [--surface <id>] [--yes|--dry-run] [--json]
   aicg delivery <name> ...   Governed delivery loop; names: session, inspect, work-unit, test-case, complete, hook, release-check.
@@ -44,6 +44,7 @@ For AI coding agents (drive these from the chat, not by hand):
   sync    Regenerate managed adapters from canonical governance sources; --prune removes obsolete managed files when paired with --approve.
   doctor  Inspect the local environment and report; also covers the read-only classifications that used to live in assess / architecture / standards.
   team    Validate task roles and reviewed answers.
+  --assessment is a host-generated, original-text-bound JSON file; omission requests host interpretation and blocks implementation.
   route   Plan task depth and recommend approved project Agent roles without launching an Agent or editing code.
   flow    Start or inspect the project flow ledger: record the routed task level and the requirement/plan/report evidence an L2/L3 delivery must bind.
   telemetry  Record one gate observation in the evidence plane and report hysteresis-gated promote / tighten / widen recommendations; it never changes a rule by itself.
@@ -53,8 +54,8 @@ Advanced delivery (agent runtime, optional; each name keeps its full reference b
   aicg delivery session <start|status|step|resume|cancel> [path] --session <id> [--agent <id>] [--profile advisory|production] [--requirement <relative-json> | --text <request>] [--json]
   aicg delivery inspect [path] [--session <id>] [--json]
   aicg delivery work-unit <plan|status> [path] --work-unit <relative-json> [--json] [--enforce]
-  aicg delivery prepare [path] --text <task> --scope <MODULE> [--paths <csv>] [--yes]
-  aicg delivery assess [path] --text <task> --scope <MODULE> [--paths <csv>] [--enforce]
+  aicg delivery prepare [path] --text <task> [--assessment <relative-json>] --scope <MODULE> [--paths <csv>] [--yes]
+  aicg delivery assess [path] --text <task> [--assessment <relative-json>] --scope <MODULE> [--paths <csv>] [--enforce]
           Read selected artifacts for placeholders, copied content, missing sections and case references; structural readiness is not acceptance.
   aicg delivery test-case <init|validate|select|record> [path] [--manifest <relative-json>] [--scope <id>] [--output <relative-path>]
   aicg delivery complete [path] [--task-level L0|L1|L2|L3] [--review-mode <mode>] [--approval-evidence <relative-json>] [--work-unit <relative-json>] [--approve <planHash>] [--verify <discovered-command>] [--json] [--enforce]
@@ -120,14 +121,14 @@ export const HELP_ZH = `AI 代码治理 CLI
                   [--yes] [--approve planHash] [--dry-run] [--family|--no-family] [--no-assist] [--review] [--adopt-foreign-governance]
   aicg check [路径] [--json] [--enforce]
   aicg handoff [路径] [--config aicg.config.json] [--locale zh-CN|en] [--json]
-  aicg handoff [路径] --text "任务" --scope MODULE [--paths src/module.js] [--locale zh-CN|en] [--json]
+  aicg handoff [路径] --text "任务" [--assessment <relative-json>] --scope MODULE [--paths src/module.js] [--locale zh-CN|en] [--json]
     只读给出下一步，复用权威资料并指出模块内容缺口；不执行、不代替批准。
   aicg sync [路径] [--dry-run] [--prune] [--approve planHash]
   aicg doctor [路径] [--locale zh-CN|en] [--json] [--enforce]
   aicg team [路径] --config <相对路径.json> [--evidence <相对路径.json> [--enforce]] [--json]
   aicg team --guide [--locale <en|zh-CN>]
-  aicg route [路径] --text <任务> [--paths <相对路径,...>] [--json]
-  aicg flow <start|status> [路径] [--text <任务>] [--paths <相对路径,...>] [--json]
+  aicg route [路径] --text <任务> [--assessment <relative-json>] [--paths <相对路径,...>] [--json]
+  aicg flow <start|status> [路径] [--text <任务>] [--assessment <relative-json>] [--paths <相对路径,...>] [--json]
   aicg telemetry <record|status> [路径] [--task-level L0|L1|L2|L3] [--json]
   aicg client verify [路径] --client <id> --evidence <相对路径.json> [--projection <相对路径> | --canonical <相对路径>] [--surface <id>] [--yes|--dry-run] [--json]
   aicg delivery <任务> ...   受治理交付闭环；任务：session、inspect、work-unit、test-case、complete、hook、release-check。
@@ -138,6 +139,7 @@ export const HELP_ZH = `AI 代码治理 CLI
   sync          从治理正典重新生成客户端适配器；--prune 与 --approve 配合可清掉过期受管文件。
   doctor        检查本地环境并输出报告；同时覆盖原 assess / architecture / standards 的只读分类。
   team          检查任务分工与审核后的答案。
+  --assessment 由宿主 AI 自动理解原文并生成；缺失时要求宿主补充解读，禁止实施，无需用户选择语言或手写 JSON。
   route         按任务证据规划流程并建议已审批的项目 Agent 角色，不启动 Agent 或修改代码。
   flow          启动或查看项目流程账本：记录任务分级，以及 L2/L3 交付必须绑定的需求 / plan / 测试报告证据。
   client        按单个投影记录自报 JSON 观察及当前内容哈希；不执行提交的命令。--yes 保存回执；check 报告 selfReportedCoverage，实际运行仍未独立验证。
@@ -147,7 +149,7 @@ export const HELP_ZH = `AI 代码治理 CLI
   aicg delivery session <start|status|step|resume|cancel> [路径] --session <标识> [--agent <标识>] [--profile advisory|production] [--requirement <相对路径.json> | --text <需求>] [--json]
   aicg delivery inspect [路径] [--session <标识>] [--json]
   aicg delivery work-unit <plan|status> [路径] --work-unit <相对路径.json> [--json] [--enforce]
-  aicg delivery prepare [路径] --text <任务> --scope <模块标识> [--paths <csv>] [--yes]
+  aicg delivery prepare [路径] --text <任务> [--assessment <relative-json>] --scope <模块标识> [--paths <csv>] [--yes]
   aicg delivery test-case <init|validate|select|record> [路径] [--manifest <相对路径.json>] [--scope <标识>] [--output <相对路径>]
   aicg delivery complete [路径] --work-unit <相对路径.json> --task-level L2 --approval-evidence <相对路径.json> --approve <planHash> [--verify <已发现命令>] [--json] [--enforce]
   aicg delivery hook <install|status> [路径] [--yes] [--json]

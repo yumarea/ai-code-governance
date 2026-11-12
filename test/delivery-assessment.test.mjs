@@ -1,3 +1,4 @@
+import { semanticAssessment } from './helpers/task-assessment.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -83,8 +84,9 @@ test('CLI assessment stays report-only by default and enforce returns failure fo
   const root = fixture(t);
   const scan = scanProject(root);
   applyArtifactPlan(root, planArtifacts(root, buildArtifacts(defaultConfig(scan), scan)));
+  fs.writeFileSync(path.join(root, 'assessment.json'), JSON.stringify(semanticAssessment('Add member business workflow')));
   const before = fs.readdirSync(root);
-  const args = [path.resolve('bin/aicg.js'), 'delivery', 'assess', root, '--scope', 'MEMBERS', '--text', 'Add member business workflow'];
+  const args = [path.resolve('bin/aicg.js'), 'delivery', 'assess', root, '--assessment', 'assessment.json', '--scope', 'MEMBERS', '--text', 'Add member business workflow'];
   const result = spawnSync(process.execPath, args, { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(JSON.parse(result.stdout).readiness, 'needs-content');

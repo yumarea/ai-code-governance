@@ -387,7 +387,7 @@ function rootInstructions(config) {
 - 交付流程见 \`docs/WORKFLOW.md\`：需求分析、页面设计、架构师 PK 与 plan、任务拆分与开发、测试、修复都在这一份文档里。
 - 工作流需要的 AICG 命令不可用时，暂停该步骤并请用户明确安装。日常工作不得临时下载包。
 - ${taskRoutingSummary(config)}
-- 编辑前用 \`${governanceCommand(config, 'route . --text "<task>"')}\` 选角色与开发 Skill。建议不代表已分派。
+- 任务路由前按 \`docs/ai/routing/task-semantics.md\` 自动理解原文并生成语义评估，带 \`--assessment\` 路由；无需用户选语言或写 JSON。
 - 每轮首条实质回复和最终答复的首行写“当前角色：role-id（原因）”，列出实际角色。角色变化时在继续回复前同样写明。一词短答、拒绝和恢复也适用。角色称谓不代表真人审核或授权。
 - 只有负责人决策确实缺失时才向其确认；用业务语言说明改什么、影响什么、有什么风险，并给出 2-3 个选项；不要暴露 planHash、manifest、adaptiveDecisions 等内部字段名或证据哈希。
 - “更新治理框架”已授权当前仓库内常规、非破坏性更新。检查源码和决策，预览后更新相关开发文档、Skill 和受管文件，运行测试并保存报告。删除、迁移、覆盖非受管文件或新增外部访问须另行确认。
@@ -402,7 +402,7 @@ This block is managed by \`aicg\`. Project-specific content outside this block i
 - Follow \`docs/WORKFLOW.md\` for delivery.
 - If the required AICG command is unavailable, stop that step and request an explicit install. Never fetch it during daily work.
 - ${taskRoutingSummary(config)}
-- Before editing, use \`${governanceCommand(config, 'route . --text "<task>"')}\` for roles and required development Skills. Recommendations launch nobody.
+- Before every route, follow \`docs/ai/routing/task-semantics.md\`: interpret original text and generate \`--assessment\` automatically. Never ask users for language selection or JSON.
 - Start each turn's first substantive reply and final answer with "Active roles: role-id (reason)". Keep it for one-word requests. Repeat after role changes. Roles convey no human review or authority.
 - Ask only for missing owner decisions. Explain the impact and give 2-3 options in business terms. Keep internal fields and digests out of the conversation.
 - "Update the governance framework" authorizes routine, non-destructive updates here. Inspect source and decisions, preview and update affected docs, Skills and managed files, then test and save the report. Confirm deletion, migration, foreign-file overwrites or new external access separately.
@@ -431,7 +431,7 @@ function checkedRule(content, id) {
 }
 
 function alwaysRule(config) {
-  const routeCommand = governanceCommand(config, 'route . --text "<task>"');
+  const routeCommand = governanceCommand(config, 'route . --text "<task>" --assessment <relative-json>');
   const completeCommand = governanceCommand(config, 'complete .');
   if (config.artifactLanguage === 'zh-CN') return `---
 alwaysApply: true
@@ -441,7 +441,7 @@ alwaysApply: true
 
 1. 每轮首条实质回复和最终答复的首行写“当前角色：role-id（原因）”，列出实际角色。角色变化时在继续回复前同格式。一词短答也适用。角色称谓不代表真人审核或授权。
 2. 保留无关的用户修改，将工作限制在请求范围内。
-3. 修改前先用 \`${routeCommand}\` 判定任务等级，并遵守其级别与角色建议。
+3. 按 \`docs/ai/routing/task-semantics.md\` 自动生成评估，修改前先用 \`${routeCommand}\` 判定任务等级，并遵守其级别与角色建议。
 4. L2/L3 任务：先产出需求文档与开发 plan，逐项获得负责人确认并写入流程账本，之后才写业务代码。
 5. 每个新增或修改的代码单元只有一个主要职责，并归属于一个明确模块或组件；模块内保持高内聚，只通过公共契约协作，依赖装配集中在组合根。
 6. 将代码和测试视为当前行为的证据，保持受影响的治理声明准确。
@@ -457,7 +457,7 @@ alwaysApply: true
 
 1. Start each turn's first substantive reply and final answer with "Active roles: role-id (reason)". Keep it for one-word requests. Repeat after role changes. Roles convey no human review or authority.
 2. Preserve unrelated user changes and keep work inside the requested scope.
-3. Classify the task before editing with \`${routeCommand}\`; honor its level and role recommendations.
+3. Generate the assessment via \`docs/ai/routing/task-semantics.md\`, then route with \`${routeCommand}\`; honor its level and role recommendations.
 4. For L2/L3 work, produce a requirement document and a development plan first, ask the owner to confirm every open question, bind both in the flow ledger, and only then write business code.
 5. Give each new or changed code unit one primary responsibility and one owning module or component; keep internals cohesive, collaborate only through public contracts, and centralize dependency wiring in a composition root.
 6. Treat code and tests as current behavior evidence; keep affected governance claims accurate.
@@ -969,6 +969,8 @@ export function artifactDefinitions(config, scan) {
   add('docs/ai/rules/00_always.mdc', 'core', () => checkedRule(alwaysRule(config), '00_always'), { ...core, source: 'template:always-rule' });
   add('docs/ai/verification-profiles.yaml', 'routing', () => verificationProfiles(config), { source: 'template:runtime-verification' });
   add('docs/ai/task-routing-policy.json', 'routing', () => stableJson(taskRoutingPolicy(config)), { ownership: 'full', kind: 'task-routing-policy', source: 'template:task-routing-policy' });
+  add('docs/ai/routing/task-semantics.md', 'routing', () => readText(path.join(PACKAGE_ROOT, 'assets/task-semantics/host-prompt.md')).replaceAll('assets/task-semantics/assessment.schema.json', 'docs/ai/routing/task-assessment.schema.json').replaceAll('`assessment.schema.json`', '`docs/ai/routing/task-assessment.schema.json`').replaceAll('(assessment.schema.json)', '(task-assessment.schema.json)').replaceAll('aicg route', governanceCommand(config, 'route')), { ownership: 'full', kind: 'task-semantic-guide', source: 'asset:task-semantics' });
+  add('docs/ai/routing/task-assessment.schema.json', 'routing', () => readText(path.join(PACKAGE_ROOT, 'assets/task-semantics/assessment.schema.json')), { ownership: 'full', kind: 'task-semantic-schema', source: 'asset:task-semantics' });
   // Role routing ships at Standard and Complete when the approved discovery decision and
   // project team are both enabled (the `skill-management` capability gate). The roster and
   // the skill-discovery surface stay tied to that same gate, and skill-discovery plus the

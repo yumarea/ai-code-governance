@@ -83,6 +83,20 @@ try {
   const installedBin = path.join(installDirectory, 'node_modules', 'ai-code-governance', 'bin', 'aicg.js');
   assert.ok(fs.statSync(installedBin).isFile());
   const installedRoot = path.dirname(path.dirname(installedBin));
+  // The first semantic handoff precedes governance generation and must resolve assets
+  // inside the installed package, independently of the process working directory.
+  const semanticHandoff = JSON.parse(run(process.execPath, [installedBin, 'handoff', projectDirectory,
+    '--text', 'Explain the current status', '--scope', 'SEMANTIC_ASSETS', '--json'], { cwd: fixture }).stdout);
+  assert.equal(semanticHandoff.semanticRequest.text, 'Explain the current status');
+  assert.equal(fs.existsSync(path.join(projectDirectory, 'docs')), false);
+  for (const [field, relative] of [['schemaPath', 'assets/task-semantics/assessment.schema.json'], ['promptPath', 'assets/task-semantics/host-prompt.md']]) {
+    const asset = semanticHandoff.semanticRequest[field];
+    assert.equal(asset, fs.realpathSync(path.join(installedRoot, relative)));
+    assert.ok(path.isAbsolute(asset));
+    assert.ok(fs.statSync(asset).isFile());
+    assert.ok(fs.readFileSync(asset, 'utf8').length > 0);
+  }
+
   for (const relative of ['assets/config-ui/index.html', 'assets/config-ui/app.js', 'assets/config-ui/style.css', 'assets/config-ui/selector.css', 'scripts/postinstall-open-config.mjs']) {
     assert.ok(fs.statSync(path.join(installedRoot, relative)).isFile(), `missing installed configuration UI asset: ${relative}`);
   }

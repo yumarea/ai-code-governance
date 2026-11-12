@@ -1,0 +1,178 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Host task semantic assessment",
+  "description": "Structural contract only. Runtime additionally verifies exact request/digest, original quotes, per-field evidence, and consistency. Neither validates semantic correctness or authorization.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "request",
+    "intent",
+    "mutation",
+    "scope",
+    "risk",
+    "clarity",
+    "riskDomains",
+    "roleCategories",
+    "uiImpact",
+    "architectureImpact",
+    "evidence",
+    "uncertainties"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "digest"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    "intent": {
+      "enum": [
+        "read-only",
+        "write",
+        "mixed",
+        "unknown"
+      ]
+    },
+    "mutation": {
+      "enum": [
+        "none",
+        "governance-only",
+        "non-production",
+        "product-behavior",
+        "external-action",
+        "unknown"
+      ]
+    },
+    "scope": {
+      "enum": [
+        "single-file",
+        "single-module",
+        "multi-module",
+        "multi-surface",
+        "unknown"
+      ]
+    },
+    "risk": {
+      "enum": [
+        "low",
+        "business",
+        "high-consequence",
+        "unknown"
+      ]
+    },
+    "clarity": {
+      "enum": [
+        "clear",
+        "locally-ambiguous",
+        "exploratory",
+        "unknown"
+      ]
+    },
+    "riskDomains": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 5,
+      "items": {
+        "enum": [
+          "security",
+          "payments",
+          "migration",
+          "deployment",
+          "legal"
+        ]
+      }
+    },
+    "roleCategories": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 4,
+      "items": {
+        "enum": [
+          "frontend",
+          "backend",
+          "businessAnalysis",
+          "legalContract"
+        ]
+      }
+    },
+    "uiImpact": {
+      "enum": [
+        "yes",
+        "no",
+        "unknown"
+      ]
+    },
+    "architectureImpact": {
+      "enum": [
+        "yes",
+        "no",
+        "unknown"
+      ]
+    },
+    "evidence": {
+      "type": "array",
+      "minItems": 7,
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "field",
+          "quote",
+          "rationale"
+        ],
+        "properties": {
+          "field": {
+            "enum": [
+              "intent",
+              "mutation",
+              "scope",
+              "risk",
+              "clarity",
+              "riskDomains",
+              "roleCategories",
+              "uiImpact",
+              "architectureImpact"
+            ]
+          },
+          "quote": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        }
+      }
+    },
+    "uncertainties": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      }
+    }
+  }
+}
