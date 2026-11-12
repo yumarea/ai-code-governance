@@ -17,14 +17,15 @@ function checkedGit(root, args, options = {}) {
 }
 
 function indexEntries(root) {
-  const bytes = checkedGit(root, ['ls-files', '--stage', '-z'], { encoding: 'buffer' });
+  const bytes = checkedGit(root, ['ls-files', '--stage', '-t', '-z'], { encoding: 'buffer' });
   const decoded = bytes.toString('utf8');
   if (!Buffer.from(decoded).equals(bytes)) throw usageError('The staged Git index contains a path that is not valid UTF-8.');
   const records = decoded.split('\0').filter(Boolean);
   const entries = [];
   for (const record of records) {
     const tab = record.indexOf('\t');
-    const meta = /^(100644|100755|120000|160000) ([0-9a-f]{40}|[0-9a-f]{64}) 0$/.exec(record.slice(0, tab));
+    if (record.startsWith('S ')) continue; // checkout-index --all omits skip-worktree paths.
+    const meta = /^H (100644|100755|120000|160000) ([0-9a-f]{40}|[0-9a-f]{64}) 0$/.exec(record.slice(0, tab));
     const relative = record.slice(tab + 1);
     const unsafePath = relative.split('/').some((part) => part.toLowerCase() === '.git' || (
       process.platform === 'win32' && (/[:<>"|?*]|[ .]$/.test(part) || WINDOWS_RESERVED_NAME.test(part) || /^git~1$/i.test(part))
@@ -33,8 +34,7 @@ function indexEntries(root) {
       throw usageError('The staged Git index contains an unresolved or unsupported path.');
     }
     const [, mode, object] = meta;
-    // A gitlink records another repository's commit. Its content is outside this index.
-    if (mode !== '160000') entries.push({ relative, mode, object });
+    entries.push({ relative, mode, object });
   }
   return entries;
 }
@@ -64,7 +64,7 @@ function blobInput(entries) {
 }
 
 function blobMetadata(root, entries, symlinks) {
-  const metadata = checkedGit(root, ['cat-file', '--batch-check'], { input: blobInput(entries) }).trimEnd().split('\n');
+  const metadata = checkedGit(root, ['--no-replace-objects', 'cat-file', '--batch-check'], { input: blobInput(entries) }).trimEnd().split('\n');
   if (metadata.length !== entries.length) throw usageError('Git returned incomplete staged blob metadata.');
   return metadata.map((record, index) => {
     const entry = entries[index];
@@ -81,7 +81,7 @@ function blobMetadata(root, entries, symlinks) {
 
 function writeBatch(root, tree, entries, outputBytes, symlinks) {
   // Raw blobs bypass autocrlf, explicit eol attributes and configured checkout filters.
-  const output = checkedGit(root, ['cat-file', '--batch'], { input: blobInput(entries), encoding: 'buffer', maxBuffer: BATCH_BYTES });
+  const output = checkedGit(root, ['--no-replace-objects', 'cat-file', '--batch'], { input: blobInput(entries), encoding: 'buffer', maxBuffer: BATCH_BYTES });
   if (output.length !== outputBytes) throw usageError('Git returned an unexpected staged blob size.');
   let offset = 0;
   for (const entry of entries) {
@@ -104,7 +104,7 @@ function writeLargeBlob(root, tree, entry) {
   const target = path.join(tree, entry.relative);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   withRegularBlob(target, entry.mode === '100755' ? 0o755 : 0o644, (descriptor) => {
-    checkedGit(root, ['cat-file', 'blob', entry.object], { stdio: ['ignore', descriptor, 'pipe'] });
+    checkedGit(root, ['--no-replace-objects', 'cat-file', 'blob', entry.object], { stdio: ['ignore', descriptor, 'pipe'] });
     if (fs.fstatSync(descriptor).size !== entry.size) throw usageError('Git returned an unexpected staged blob size.');
   });
 }
@@ -136,7 +136,19 @@ export function withIndexSnapshot(root, action) {
   try {
     const tree = path.join(directory, 'tree');
     fs.mkdirSync(tree);
-    const entries = indexEntries(root);
+    const index = indexEntries(root);
+    // Gitlinks are empty directory boundaries in checkout-index. Their contents
+    // belong to a different repository and are never read by this snapshot.
+    const pathKey = (relative) => process.platform === 'win32' ? relative.toLowerCase() : relative;
+    const gitlinks = new Set(index.filter((entry) => entry.mode === '160000').map((entry) => pathKey(entry.relative)));
+    for (const entry of index) {
+      const parts = pathKey(entry.relative).split('/');
+      for (let length = 1; length < parts.length; length++) {
+        if (gitlinks.has(parts.slice(0, length).join('/'))) throw usageError('The staged Git index contains content beneath a Gitlink.');
+      }
+      if (entry.mode === '160000') fs.mkdirSync(path.join(tree, entry.relative), { recursive: true });
+    }
+    const entries = index.filter((entry) => entry.mode !== '160000');
     const realLinks = entries.some((entry) => entry.mode === '120000') && gitUsesSymlinks(root);
     // Match Git's literal target-text checkout when symlinks are disabled. With real links,
     // create them after every regular file so regular-file writes cannot traverse a link.

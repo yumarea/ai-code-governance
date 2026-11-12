@@ -344,7 +344,7 @@ test('trusted professional roster rejects conflicting singular and plural bounda
   assert.equal(result.taskApproval.status, 'professional-review-gap');
 });
 
-test('the staged snapshot keeps raw binary data, executable metadata and symbolic links', (context) => {
+test('the staged snapshot preserves raw bytes, link modes and sparse checkout boundaries', (context) => {
   const root = fixture('raw-index-snapshot');
   context.after(() => fs.rmSync(root, { recursive: true, force: true }));
   assert.equal(git(root, ['init']).status, 0);
@@ -354,7 +354,11 @@ test('the staged snapshot keeps raw binary data, executable metadata and symboli
   const large = Buffer.alloc(8 * 1024 * 1024 + 1, 0x80);
   fs.writeFileSync(path.join(root, 'large-fixture.bin'), large);
   fs.symlinkSync('fixture.bin', path.join(root, 'fixture-link'), 'file');
-  assert.equal(git(root, ['add', 'fixture.bin', 'large-fixture.bin', 'fixture-link']).status, 0);
+  fs.writeFileSync(path.join(root, 'omitted.bin'), 'skip-worktree fixture');
+  assert.equal(git(root, ['add', 'fixture.bin', 'large-fixture.bin', 'fixture-link', 'omitted.bin']).status, 0);
+  assert.equal(git(root, ['update-index', '--skip-worktree', 'omitted.bin']).status, 0);
+  const hashLength = git(root, ['rev-parse', '--show-object-format']).stdout.trim() === 'sha256' ? 64 : 40;
+  assert.equal(git(root, ['update-index', '--add', '--cacheinfo', `160000,${'1'.repeat(hashLength)},linked-project`]).status, 0);
   assert.equal(git(root, ['update-index', '--chmod=+x', 'fixture.bin']).status, 0);
   fs.writeFileSync(path.join(root, 'fixture.bin'), 'unstaged change');
   withIndexSnapshot(root, (snapshot) => {
@@ -365,6 +369,8 @@ test('the staged snapshot keeps raw binary data, executable metadata and symboli
     if (process.platform !== 'win32') assert.equal(fs.statSync(binary).mode & 0o111, 0o111);
     assert.equal(fs.lstatSync(link).isSymbolicLink(), true);
     assert.equal(fs.readlinkSync(link), 'fixture.bin');
+    assert.equal(fs.existsSync(path.join(snapshot, 'omitted.bin')), false);
+    assert.deepEqual(fs.readdirSync(path.join(snapshot, 'linked-project')), []);
   });
   assert.equal(git(root, ['config', 'core.symlinks', 'false']).status, 0);
   withIndexSnapshot(root, (snapshot) => {
