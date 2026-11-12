@@ -2,52 +2,50 @@
 
 # AI Code Governance
 
-**Adaptive governance for AI coding agents — fast for small fixes, deliberate for business-critical changes.**
+**One set of project rules for your AI coding agents.**
 
 <p>
-  <strong>English</strong> · <a href="docs/zh-CN/README.md">简体中文</a>
+  <strong>English</strong> · <a href="docs/zh-CN/README.md">简体中文</a> · <a href="docs/ja/README.md">日本語</a> · <a href="docs/ko/README.md">한국어</a> · <a href="docs/fr/README.md">Français</a>
 </p>
 
-[![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-[![CI: Manual](https://img.shields.io/badge/CI-manual-6f42c1?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
-[![Agents](https://img.shields.io/badge/Agents-Codex%20%7C%20Claude%20Code%20%7C%20Cursor-111827)](SKILL.md)
+Set up shared instructions for Codex, Claude Code, Cursor, GitHub Copilot, and DeepSeek Harness. AICG scans your repository, previews the files it will generate, and adds approvals and verification for changes with wider impact.
 
-One canonical rule source · Small context by default · Evidence before claims · No automatic over-governance
+[Quick start](#quick-start) · [Task routing](#adaptive-task-routing) · [Task teams](#automatic-task-teams) · [Safe updates](#safe-maintenance-and-explicit-release)
+
+Requires Node.js 22+ · [Apache-2.0](LICENSE)
 
 </div>
-
-> [!IMPORTANT]
-> This checkout is the `0.10.1` source version. Source version, npm publication, platform certification, and real-client execution are separate evidence states.
 
 <!-- sync:quick-start -->
 ## Quick start
 
 Every path reaches the same end state — one canonical governance source plus thin Agent adapters — and differs only in who answers and who applies. Pick the one that fits how you work.
 
-**Path A — guided setup on a local page, then hand the finish to your AI (recommended first run):**
+### Path A · Guided setup in your browser
 
 ```bash
 npm install --global ai-code-governance
 aicg config open
 ```
 
-The page opens on `127.0.0.1`, runs only on your machine, and starts with a project picker. Type an absolute path, pick from **Recent**, or browse to the folder; selecting a project only scans it and writes nothing. A guided first run is four steps:
+Use this path for your first setup. If installation opens the page automatically, start there. The page runs locally on `127.0.0.1`. Enter an absolute path, pick from **Recent projects**, or browse to a folder. Selecting a project scans it without writing to the project.
 
-1. **Confirm a few choices** — which AI tools you use, whether the project is new or already has code, how large the governance set should be, and any project convention you can state yourself. Everything else is preselected from the scan, and the page shows the detected basis.
-2. **Preview** — press **看起来没问题，去预览** ('Looks good, preview'). The page saves `aicg.config.json` and prints the exact plan: every file it would write, before anything touches disk.
-3. **Apply** — press **应用到项目** ('Apply to project') and confirm. AICG writes the governance scaffold and validates it.
-4. **Copy the prompt to your AI assistant** — once applied, the page replaces the preview with a ready-to-copy prompt under **交给 AI 助手继续** ('Hand off to your AI assistant'). Paste it into your AI coding assistant. It tells the assistant to read `AGENTS.md` and `docs/WORKFLOW.md`, change only the governance layer, replace the generated skeleton with content backed by real code and tests, ask you only the decisions you must own, and report honestly after `aicg check . --enforce`.
+1. **Confirm project choices.** Review the scan and confirm the AI tools, project stage, technology stack, and any conventions you already know.
+2. **Select Save and preview.** The page saves `aicg.config.json` and lists every governance file the plan would create or change.
+3. **Select Apply to project** and confirm the previewed plan. AICG writes and checks the governance files.
+4. **Continue with an AI assistant.** Copy the prompt from the page into your coding assistant. The prompt asks it to read `AGENTS.md` and `docs/WORKFLOW.md`, limit changes to governance, complete the docs using actual code and test evidence, ask you for decisions that require your approval, and report the result of `aicg check . --enforce`.
 
-Applying from the page is optional. Before you apply, the page also offers a prompt that asks your AI assistant to preview and apply the saved plan for you. Both orders are valid, bind the same plan, and nothing is written without an explicit confirmation.
+The page also provides a prompt before you apply. It lets your AI assistant preview the saved plan and apply it after your confirmation. Governance files are written only after you confirm the exact plan.
 
-**Path B — chat (no configuration file at all):** open your AI coding assistant in the project folder and tell it:
+### Path B · Setup with your coding assistant
+
+Open the assistant in the project folder and give it this prompt. You can start without creating a configuration file.
 
 > Use the installed `aicg` CLI to set up AI code governance for this project. Run `aicg` so it scans first and asks me only the questions that require an owner decision. Preview changes before writing anything.
 
 `aicg` reads the terminal language, detects the project type and stack, then asks the few questions that need your sign-off — supported Agents, governance language, project stage, and what to do with existing code. Everything else uses scan-backed defaults. The exact plan is previewed before any file is written.
 
-**Path C — one CLI command in the terminal:**
+### Path C · Guided terminal setup
 
 ```bash
 npm install --global ai-code-governance
@@ -57,7 +55,7 @@ aicg
 
 Same default as Path B — guided prompts in the detected terminal language, scan-first, preview-before-write.
 
-**Path D — scripted or non-interactive (for automation):**
+### Path D · Scripted setup
 
 ```bash
 aicg init . --yes
@@ -67,7 +65,7 @@ aicg init . --yes
 
 **No global install?** Use `npx ai-code-governance` instead. Same behavior.
 
-**What `aicg` will ask you (and what it will not):**
+### Setup defaults
 
 | Asked | Default if you press Enter |
 | --- | --- |
@@ -79,7 +77,7 @@ aicg init . --yes
 | Complete governance framework | Development Skills, roles and routing always generated; no depth choice |
 | Optional integrations (hooks, CI, runtime) | Off unless explicitly turned on |
 
-Everything not on that list stays at a safe default. The exact plan, with every file the run would write, is shown before anything touches disk.
+The interactive CLI shows the exact file plan before applying it.
 
 Set `AICG_NO_AUTO_OPEN=1` before installation to suppress any best-effort browser launch.
 
@@ -323,6 +321,8 @@ Deterministic fixtures enforce file and byte budgets. Ordinary context is exactl
 
 <!-- sync:validation -->
 ## Contributor validation
+
+Check `package.json` for the source version. npm publication, platform verification, and real-client execution each require their own evidence.
 
 Use the smallest command that proves the change locally. GitHub Actions is manual-only: choose `fast` for routine validation or `full` for the cross-platform matrix after local checks are green.
 
