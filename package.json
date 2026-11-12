@@ -1,6 +1,6 @@
 {
   "name": "ai-code-governance",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "description": "Adaptive, cross-platform governance for Codex, Claude Code, Cursor, and other AI coding agents.",
   "type": "module",
   "bin": {

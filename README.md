@@ -5,7 +5,7 @@
 **One set of project rules for your AI coding agents.**
 
 <p>
-  <strong>English</strong> · <a href="docs/zh-CN/README.md">简体中文</a> · <a href="docs/ja/README.md">日本語</a> · <a href="docs/ko/README.md">한국어</a> · <a href="docs/fr/README.md">Français</a>
+  <strong>English</strong> · <a href="https://github.com/YangYuHai-7/ai-code-governance/blob/main/docs/zh-CN/README.md">简体中文</a> · <a href="https://github.com/YangYuHai-7/ai-code-governance/blob/main/docs/ja/README.md">日本語</a> · <a href="https://github.com/YangYuHai-7/ai-code-governance/blob/main/docs/ko/README.md">한국어</a> · <a href="https://github.com/YangYuHai-7/ai-code-governance/blob/main/docs/fr/README.md">Français</a>
 </p>
 
 Set up shared instructions for Codex, Claude Code, Cursor, GitHub Copilot, and DeepSeek Harness. AICG scans your repository, previews the files it will generate, and adds approvals and verification for changes with wider impact.

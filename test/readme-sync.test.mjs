@@ -3,6 +3,7 @@ import { access, readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
 
 const ROOT_URL = new URL('../', import.meta.url);
+const PUBLIC_DOCS_URL = new URL('https://github.com/YangYuHai-7/ai-code-governance/blob/main/');
 const ENGLISH_URL = new URL('README.md', ROOT_URL);
 const CHINESE_URL = new URL('docs/zh-CN/README.md', ROOT_URL);
 const PROJECT_HOMES = [
@@ -99,8 +100,10 @@ test('each project home links to the other four languages and is allowlisted for
     const markdown = await readFile(url, 'utf8');
     const switcher = markdown.match(/<p>\s*(.+)\s*<\/p>/)?.[1];
     assert.ok(switcher?.includes(`<strong>${home.label}</strong>`), home.path);
+    // npm renders the English README outside the repository's URL space.
+    const linkBase = url.href === ENGLISH_URL.href ? PUBLIC_DOCS_URL : ROOT_URL;
     assert.deepEqual(htmlLinks(switcher).map(({ target, label }) => [label, new URL(target, url).href]), (
-      PROJECT_HOMES.filter((other) => other !== home).map((other) => [other.label, new URL(other.path, ROOT_URL).href])
+      PROJECT_HOMES.filter((other) => other !== home).map((other) => [other.label, new URL(other.path, linkBase).href])
     ), home.path);
     assert.ok(files.includes(home.path), `${home.path} must be included explicitly in the npm package`);
     assert.ok(shellBlocks(markdown).includes('npm install --global ai-code-governance\naicg config open'), home.path);
