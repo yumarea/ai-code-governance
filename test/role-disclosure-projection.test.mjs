@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { buildArtifacts, defaultConfig } from '../src/generator.mjs';
+import { buildGovernanceHandoff } from '../src/modules/governance/handoff-prompt.mjs';
+import { validateConfig } from '../src/modules/governance/compiler.mjs';
 import { scanProject } from '../src/scanner.mjs';
 
 test('every generated governance depth projects role disclosure into the ordinary conversation context', (context) => {
@@ -48,4 +50,34 @@ test('the AICG Skill instructs the assistant to disclose actual roles on each tu
   assert.match(skill, /role changes.*before continuing/i);
   assert.match(skill, /does not mean.*human review/i);
   assert.match(skill, /even if.*only.*must not omit the role line/i);
+});
+
+test('roleAnnouncement off removes the enforced role line from entrypoints and handoff prompt', (context) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-role-off-'));
+  context.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const scan = scanProject(root);
+
+  for (const artifactLanguage of ['en', 'zh-CN']) {
+    for (const governanceDepth of ['minimal', 'standard', 'complete']) {
+      const config = { ...defaultConfig(scan), artifactLanguage, governanceDepth, clients: ['codex'], roleAnnouncement: 'off' };
+      const artifacts = buildArtifacts(config, scan);
+      const entry = artifacts.find((artifact) => artifact.path === 'AGENTS.md')?.content;
+      const always = artifacts.find((artifact) => artifact.path.endsWith('00_always.mdc'))?.content;
+      assert.ok(entry && always, `${artifactLanguage}/${governanceDepth}: generated entrypoints are present`);
+      const rolePattern = artifactLanguage === 'zh-CN' ? /当前角色|角色首行/ : /Active roles|role line/i;
+      for (const prose of [entry, always]) assert.doesNotMatch(prose, rolePattern);
+      const handoff = buildGovernanceHandoff({ root, config, scan, phase: 'applied', locale: artifactLanguage === 'zh-CN' ? 'zh-CN' : 'en' });
+      assert.doesNotMatch(handoff.prompt, rolePattern);
+    }
+  }
+});
+
+test('roleAnnouncement defaults to required and rejects unsupported values', (context) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-role-validate-'));
+  context.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const scan = scanProject(root);
+  const accepted = validateConfig({ ...defaultConfig(scan), roleAnnouncement: 'off' });
+  assert.equal(accepted.roleAnnouncement, 'off');
+  assert.equal(validateConfig({ ...defaultConfig(scan) }).roleAnnouncement, 'required');
+  assert.throws(() => validateConfig({ ...defaultConfig(scan), roleAnnouncement: 'optional' }), /config\.roleAnnouncement must be one of/);
 });

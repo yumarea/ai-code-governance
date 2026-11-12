@@ -69,7 +69,7 @@ function chinesePrompt({ root, config, phase, configPath, technologies, clients 
   return [
     `请在真实仓库 ${root} 中使用 AICG 技能和脚本完善项目治理框架。`,
     '当前状态只能称为 handoff-ready；基础配置和固定模板只用于启动，不能称为“治理框架已完成”，也不能把模板内容当成项目最佳实践。',
-    '从本轮开始，每次面向我的首条实质回复都在第一行写“当前角色：role-id（原因）”，列出本轮实际使用的所有角色并逐个说明原因；角色池不代表真人审核。',
+    ...((config.roleAnnouncement ?? 'required') === 'required' ? ['从本轮开始，每次面向我的首条实质回复都在第一行写“当前角色：role-id（原因）”，列出本轮实际使用的所有角色并逐个说明原因；角色池不代表真人审核。'] : []),
     '先读 AGENTS.md、docs/WORKFLOW.md、现有治理文件、源码、构建清单和测试，按项目自己的约束执行。不要修改业务代码，不要删除历史种子或用户文件。',
     ...setup,
     ...completionGuidance(config, true),
@@ -105,7 +105,7 @@ function englishPrompt({ root, config, phase, configPath, technologies, clients 
   return [
     `Use the AICG Skill and scripts to complete project-specific governance in the real repository at ${root}.`,
     'The current status is handoff-ready only. The base configuration and fixed templates are bootstrap material, not a completed governance framework or project best practice.',
-    'On the first substantive reply of every turn, state each active role and its reason. A role pool is not evidence of human review.',
+    ...((config.roleAnnouncement ?? 'required') === 'required' ? ['On the first substantive reply of every turn, state each active role and its reason. A role pool is not evidence of human review.'] : []),
     'Read AGENTS.md, docs/WORKFLOW.md, existing governance, source, manifests, and tests first. Follow repository rules. Do not change product code or delete historical seeds or user files.',
     ...setup,
     ...completionGuidance(config, false),

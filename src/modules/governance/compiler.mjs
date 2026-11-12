@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { CLIENT_SUPPORT_MODES, CLIENT_SUPPORT_SOURCES, CONFIG_PATH, CONFIG_SCHEMA_VERSION, GENERATED_MARKER, INVOCATION_MODES, PACKAGE_ROOT, SUPPORTED_CODE_DOCUMENTATION_POLICIES, SUPPORTED_CONFIRMED_RISK_SIGNALS, SUPPORTED_DEPTHS, SUPPORTED_GOVERNANCE_FOOTPRINTS, SUPPORTED_INTERACTION_LANGUAGES, SUPPORTED_LANGUAGES, SUPPORTED_OSES, SUPPORTED_TEST_CASE_FORMATS, TOOL_NAME, TOOL_VERSION } from '../../constants.mjs';
+import { CLIENT_SUPPORT_MODES, CLIENT_SUPPORT_SOURCES, CONFIG_PATH, CONFIG_SCHEMA_VERSION, GENERATED_MARKER, INVOCATION_MODES, PACKAGE_ROOT, SUPPORTED_CODE_DOCUMENTATION_POLICIES, SUPPORTED_CONFIRMED_RISK_SIGNALS, SUPPORTED_DEPTHS, SUPPORTED_GOVERNANCE_FOOTPRINTS, SUPPORTED_INTERACTION_LANGUAGES, SUPPORTED_LANGUAGES, SUPPORTED_ROLE_ANNOUNCEMENTS, SUPPORTED_OSES, SUPPORTED_TEST_CASE_FORMATS, TOOL_NAME, TOOL_VERSION } from '../../constants.mjs';
 import { allBuiltInClientIds, clientGovernanceHomeDirectories, resolveAgents, resolvePacks, selectedSkillDirectories, skillDirectoryOwners } from '../../catalogs/index.mjs';
 import { bundledSkillFiles } from '../../catalogs/bundled-skill-imports.mjs';
 import { architectureProfileDocument, architectureRule, moduleGraphDeclaration, validateArchitectureDecision } from '../architecture/index.mjs';
@@ -124,6 +124,7 @@ export function defaultConfig(scan) {
     toolVersion: TOOL_VERSION,
     invocationMode: projectLocalAvailable(scan.root) ? 'project-local' : 'npm-exec-pinned',
     interactionLanguage: 'en',
+    roleAnnouncement: 'required',
     projectName: scan.projectName,
     projectMode: scan.projectMode,
     initialClassification: {
@@ -280,6 +281,7 @@ export function validateConfig(config) {
   if (config.governanceDepth !== undefined && !SUPPORTED_DEPTHS.includes(config.governanceDepth)) throw usageError(`Unsupported governance depth: ${config.governanceDepth}`);
   if (!SUPPORTED_LANGUAGES.includes(config.artifactLanguage)) throw usageError(`Unsupported artifact language: ${config.artifactLanguage}`);
   if (config.interactionLanguage !== undefined && !SUPPORTED_INTERACTION_LANGUAGES.includes(config.interactionLanguage)) throw usageError(`Unsupported interaction language: ${config.interactionLanguage}`);
+  if (config.roleAnnouncement !== undefined && !SUPPORTED_ROLE_ANNOUNCEMENTS.includes(config.roleAnnouncement)) throw usageError(`config.roleAnnouncement must be one of: ${SUPPORTED_ROLE_ANNOUNCEMENTS.join(', ')}.`);
   if (!SUPPORTED_CODE_DOCUMENTATION_POLICIES.includes(config.codeDocumentationPolicy)) throw usageError(`Unsupported code documentation policy: ${config.codeDocumentationPolicy}`);
   const testing = config.testing ?? {
     schemaVersion: 1,
@@ -375,6 +377,9 @@ export function validateConfig(config) {
 function rootInstructions(config) {
   const completeCommand = governanceCommand(config, 'complete .');
   const syncCommand = governanceCommand(config, 'sync .');
+  const roleLineZh = (config.roleAnnouncement ?? 'required') === 'required'
+    ? '- 每轮对话的首条实质回复首行写“当前角色：role-id（原因）”，列出实际角色及原因；角色变化时在继续回复前同样写明。即使要求只输出一个词，也保留角色首行；短答、拒绝和恢复同样适用；称谓不代表真人审核或授权。'
+    : '';
   if (config.artifactLanguage === 'zh-CN') return `## AI 编码治理
 
 本区块由 \`aicg\` 管理，区块外的项目专属内容会保留。
@@ -385,11 +390,14 @@ function rootInstructions(config) {
 - 如果配置的 AICG 命令不可用，停止并请求明确安装；日常工作不得临时下载包。${config.invocationMode === 'npm-exec-pinned' || !config.invocationMode ? ` 固定版本引导需要全局安装 ai-code-governance@${config.toolVersion ?? TOOL_VERSION}，或本地安装后明确选择 project-local 配置。` : ''}
 - ${taskRoutingSummary(config)}
 - 任务开始时运行 \`${governanceCommand(config, 'route . --text "<task>"')}\` 选择角色与开发 Skill；产品改动前读取并应用规范，角色建议不代表已分派。
-- 每轮对话的首条实质回复首行写“当前角色：role-id（原因）”，列出实际角色及原因；角色变化时在继续回复前同样写明。即使要求只输出一个词，也保留角色首行；短答、拒绝和恢复同样适用；称谓不代表真人审核或授权。
+${roleLineZh}
 - 只有负责人决策确实缺失时才向其确认；用业务语言说明改什么、影响什么、有什么风险，并给出 2-3 个选项；不要暴露 planHash、manifest、adaptiveDecisions 等内部字段名或证据哈希。
 - 用户说“更新治理框架”已授权当前仓库内常规、非破坏性治理更新。先检查源码与既有决策、预览变更，再在同一轮更新受影响的开发文档、技术栈及项目 Skill、受管文件并复查；不要要求用户再确认相同范围。删除、迁移、覆盖非受管文件或新增外部访问时，说明具体影响并另行确认。改动后运行适用测试并保存测试结果报告。
 - 客户端适配器由工具生成。修改正典后运行 \`${syncCommand}\`，不要直接编辑适配器。
 `;
+  const roleLineEn = (config.roleAnnouncement ?? 'required') === 'required'
+    ? '- Every turn\'s first substantive reply starts with "Active roles: role-id (reason)", even for one-word requests. Repeat before continuing after role changes. Roles imply no human review or authority.'
+    : '';
   return `## ${languageTitle(config, 'AI 编码治理', 'AI coding governance')}
 
 This block is managed by \`aicg\`. Project-specific content outside this block is preserved.
@@ -400,7 +408,7 @@ This block is managed by \`aicg\`. Project-specific content outside this block i
 - If the configured AICG command is unavailable, stop and request an explicit install; never fetch a package during daily work.${config.invocationMode === 'npm-exec-pinned' || !config.invocationMode ? ` Pinned bootstrap requires a global installation of ai-code-governance@${config.toolVersion ?? TOOL_VERSION}, or a local installation followed by an explicit project-local configuration choice.` : ''}
 - ${taskRoutingSummary(config)}
 - Use \`${governanceCommand(config, 'route . --text "<task>"')}\` for roles and required development Skills; read and apply them before edits. Recommendations launch nobody.
-- Every turn's first substantive reply starts with "Active roles: role-id (reason)", even for one-word requests. Repeat before continuing after role changes. Roles imply no human review or authority.
+${roleLineEn}
 - Ask the owner only when a material decision is missing. In that case, state what changes, what it affects, and the risk in business language with 2-3 options; never expose internal field names or evidence digests such as planHash, manifest, or adaptiveDecisions.
 - "Update the governance framework" authorizes routine, non-destructive changes here. Inspect source and decisions, preview, update affected development docs, stack/project Skills and managed files, and recheck in the same turn without repeat approval. Confirm deletion, migration, foreign-file overwrites or new external access separately. Run applicable tests and save the report.
 - Client adapters are generated. Change the canonical source and run \`${syncCommand}\`; do not edit adapters directly.
@@ -430,14 +438,16 @@ function checkedRule(content, id) {
 function alwaysRule(config) {
   const routeCommand = governanceCommand(config, 'route . --text "<task>"');
   const completeCommand = governanceCommand(config, 'complete .');
+  const roleEnabled = (config.roleAnnouncement ?? 'required') === 'required';
+  const zhRoleRule = roleEnabled ? '1. 每轮对话的首条实质回复首行写“当前角色：role-id（原因）”，列出实际角色及原因；角色变化时在继续回复前同格式。即使要求只输出一个词，也保留角色首行；不代表真人审核或授权。\n' : '';
+  const enRoleRule = roleEnabled ? '1. Every turn\'s first substantive reply starts with "Active roles: role-id (reason)", even for one-word requests. Repeat before continuing after role changes. Roles imply no human review or authority.\n' : '';
   if (config.artifactLanguage === 'zh-CN') return `---
 alwaysApply: true
 ---
 
 # 常驻治理规则
 
-1. 每轮对话的首条实质回复首行写“当前角色：role-id（原因）”，列出实际角色及原因；角色变化时在继续回复前同格式。即使要求只输出一个词，也保留角色首行；不代表真人审核或授权。
-2. 保留无关的用户修改，将工作限制在请求范围内。
+${zhRoleRule}2. 保留无关的用户修改，将工作限制在请求范围内。
 3. 修改前先用 \`${routeCommand}\` 判定任务等级，并遵守其级别与角色建议。
 4. L2/L3 任务：先产出需求文档与开发 plan，逐项获得负责人确认并写入流程账本，之后才写业务代码。
 5. 每个新增或修改的代码单元只有一个主要职责，并归属于一个明确模块或组件；模块内保持高内聚，只通过公共契约协作，依赖装配集中在组合根。
@@ -452,8 +462,7 @@ alwaysApply: true
 
 # ${languageTitle(config, '常驻治理规则', 'Always-on governance')}
 
-1. Every turn's first substantive reply starts with "Active roles: role-id (reason)", even for one-word requests. Repeat before continuing after role changes. Roles imply no human review or authority.
-2. Preserve unrelated user changes and keep work inside the requested scope.
+${enRoleRule}2. Preserve unrelated user changes and keep work inside the requested scope.
 3. Classify the task before editing with \`${routeCommand}\`; honor its level and role recommendations.
 4. For L2/L3 work, produce a requirement document and a development plan first, ask the owner to confirm every open question, bind both in the flow ledger, and only then write business code.
 5. Give each new or changed code unit one primary responsibility and one owning module or component; keep internals cohesive, collaborate only through public contracts, and centralize dependency wiring in a composition root.
