@@ -7,10 +7,12 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { shouldAutoOpen } from '../scripts/postinstall-open-config.mjs';
-import { detectInstalledClients, locateDroppedDirectory, nativePickerCommand } from '../src/cli/commands/configuration-web.mjs';
+import { resolveConfigurationLanguage, translateConfiguration } from '../assets/config-ui/locale.mjs';
+import { configurationSystemLocale, detectInstalledClients, locateDroppedDirectory, nativePickerCommand } from '../src/cli/commands/configuration-web.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bin = path.join(packageRoot, 'bin/aicg.js');
+const systemLocale = configurationSystemLocale();
 
 function start(root, stateHome, cwd = packageRoot, extraEnv = {}) {
   const args = [bin, 'config', 'open', ...(root === null ? [] : [root]), '--no-open', '--json'];
@@ -38,7 +40,8 @@ test('visual editor serves loopback UI and enforces save, preview, exact approva
     const url = await ready;
     assert.match(url, /^http:\/\/127\.0\.0\.1:/);
     const page = await (await fetch(url, { headers: { 'accept-language': 'zh-CN' } })).text();
-    assert.match(page, /上传配置 JSON/);
+    const pageLanguage = resolveConfigurationLanguage('zh-CN', systemLocale);
+    assert.ok(page.includes(translateConfiguration(pageLanguage, 'upload-configuration-json')));
     const token = page.match(/name="aicg-session" content="([a-f0-9]+)"/)[1];
     const request = async (route, body, session = token, origin = url.slice(0, -1)) => {
       const response = await fetch(new URL(`api/${route}`, url), { method: body === undefined ? 'GET' : 'POST', headers: {
@@ -73,7 +76,8 @@ test('visual editor serves loopback UI and enforces save, preview, exact approva
     assert.match(preview.value.planHash, /^[a-f0-9]{64}$/);
     assert.equal(preview.value.handoff.status, 'handoff-ready');
     assert.equal(preview.value.handoff.phase, 'configured');
-    assert.match(preview.value.handoff.prompt, /所有已选择和实际发现的技术/);
+    assert.match(preview.value.handoff.prompt, pageLanguage === 'zh-CN'
+      ? /所有已选择和实际发现的技术/ : /Research every selected and actually detected technology/);
     assert.equal((await request('apply', { planHash: 'wrong' })).status, 409);
     fs.appendFileSync(path.join(root, 'aicg.config.json'), '\n');
     assert.equal((await request('apply', { planHash: preview.value.planHash })).status, 409);
@@ -83,7 +87,8 @@ test('visual editor serves loopback UI and enforces save, preview, exact approva
     assert.equal(applied.status, 200, JSON.stringify(applied.value));
     assert.equal(applied.value.handoff.status, 'handoff-ready');
     assert.equal(applied.value.handoff.phase, 'applied');
-    assert.match(applied.value.handoff.prompt, /不要重新运行 aicg init/);
+    assert.match(applied.value.handoff.prompt, pageLanguage === 'zh-CN'
+      ? /不要重新运行 aicg init/ : /do not run aicg init again/);
     assert.ok(fs.existsSync(path.join(root, '.ai-governance/config.json')));
     assert.equal((await request('apply', { planHash: freshPreview.value.planHash })).status, 409);
     assert.equal((await request('close', {})).status, 200);
@@ -94,21 +99,61 @@ test('visual editor serves loopback UI and enforces save, preview, exact approva
   }
 });
 
+test('native display language takes precedence over regional format and browser language', () => {
+  const runtimeLocale = 'en-US';
+  for (const [platform, command, stdout] of [
+    ['darwin', 'defaults', '(\n    "fr-CA",\n    "en-US"\n)\n'],
+    ['win32', 'powershell.exe', 'fr-CA\r\n'],
+  ]) {
+    const locale = configurationSystemLocale({
+      platform, runtimeLocale,
+      run: (actual, args, options) => {
+        assert.equal(actual, command);
+        assert.ok(args.includes(platform === 'darwin' ? 'AppleLanguages' : '(Get-UICulture).Name'));
+        assert.ok(options.timeout > 0 && options.timeout <= 2000);
+        return { status: 0, stdout };
+      },
+    });
+    assert.equal(locale, 'fr-CA');
+    assert.equal(resolveConfigurationLanguage('ja-JP', locale), 'fr');
+    assert.equal(resolveConfigurationLanguage(undefined, locale), 'fr');
+  }
+  assert.equal(configurationSystemLocale({ platform: 'linux', runtimeLocale, env: {
+    LANGUAGE: 'ko_KR:en_US', LANG: 'en_US.UTF-8',
+  } }), 'ko-KR');
+  assert.equal(configurationSystemLocale({
+    platform: 'win32', runtimeLocale, run: () => ({ status: null }),
+  }), runtimeLocale);
+});
+
+test('the system language takes precedence and unsupported locales use browser preferences', () => {
+  const cases = [
+    [undefined, 'fr-CA', 'fr'],
+    ['ja-JP,zh;q=0.9', 'en-US', 'en'],
+    ['en-US', 'zh-Hans-CN', 'zh-CN'],
+    ['fr;q=0,ja-JP', 'fr-FR', 'fr'],
+    ['en-US;q=0.4,fr;q=invalid,ja-JP;q=0.9', 'de-DE', 'ja'],
+    ['ko-KR,en;q=0.9', 'es-ES', 'ko'],
+    ['fr-CA', undefined, 'fr'],
+    ['de-DE,fr;q=0', 'es-ES', 'en'],
+    [undefined, 'de-DE', 'en'],
+  ];
+  for (const [browser, system, expected] of cases) {
+    assert.equal(resolveConfigurationLanguage(browser, system), expected, JSON.stringify({ browser, system }));
+  }
+});
+
 test('the configuration page negotiates its language independently of project configuration', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-localized-config-'));
   const stateHome = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-localized-state-'));
   const { child, ready, closed } = start(root, stateHome);
   try {
     const url = await ready;
-    for (const [acceptLanguage, locale, title] of [
-      ['zh-Hans-CN', 'zh-CN', '选项目，预览并应用治理框架'],
-      ['en-GB', 'en', 'Select a project, preview and apply governance'],
-      ['en-US;q=0.4,fr;q=invalid,ja-JP;q=0.9', 'ja', 'プロジェクトを選択し、ガバナンスをプレビューして適用'],
-      ['ko-KR,en;q=0.9', 'ko', '프로젝트를 선택하고 거버넌스 미리보기 및 적용'],
-      ['fr-CA', 'fr', 'Sélectionner un projet, prévisualiser et appliquer la gouvernance'],
-      ['de-DE,fr;q=0', 'en', 'Select a project, preview and apply governance'],
-    ]) {
-      const response = await fetch(url, { headers: { 'accept-language': acceptLanguage } });
+    for (const acceptLanguage of [undefined, 'zh-Hans-CN', 'en-GB', 'ja-JP', 'ko-KR', 'fr-CA', 'de-DE,fr;q=0']) {
+      const headers = acceptLanguage ? { 'accept-language': acceptLanguage } : {};
+      const locale = resolveConfigurationLanguage(acceptLanguage, systemLocale);
+      const title = translateConfiguration(locale, 'select-a-project-preview-and-apply-governance');
+      const response = await fetch(url, { headers });
       assert.equal(response.headers.get('content-language'), locale);
       assert.equal(response.headers.get('vary'), 'Accept-Language');
       const page = await response.text();
@@ -117,7 +162,7 @@ test('the configuration page negotiates its language independently of project co
       assert.doesNotMatch(page, /\{\{[a-z0-9-]+\}\}/);
       const token = page.match(/name="aicg-session" content="([a-f0-9]+)"/)[1];
       const config = await (await fetch(new URL('api/bootstrap', url), { headers: {
-        'x-aicg-session': token, 'accept-language': acceptLanguage,
+        'x-aicg-session': token, ...headers,
       } })).json();
       assert.equal(config.template.interactionLanguage, 'zh-CN');
     }
@@ -588,8 +633,9 @@ test('pathless launch selects projects visually, remembers recent roots, and inv
   try {
     const url = await ready;
     const page = await (await fetch(url, { headers: { 'accept-language': 'zh-CN' } })).text();
-    assert.match(page, /浏览文件夹/);
-    assert.match(page, /最近使用/);
+    const pageLanguage = resolveConfigurationLanguage('zh-CN', systemLocale);
+    assert.ok(page.includes(translateConfiguration(pageLanguage, 'browse-folders')));
+    assert.ok(page.includes(translateConfiguration(pageLanguage, 'recent-projects')));
     const token = page.match(/name="aicg-session" content="([a-f0-9]+)"/)[1];
     const request = async (route, body) => {
       const response = await fetch(new URL(`api/${route}`, url), { method: body === undefined ? 'GET' : 'POST',

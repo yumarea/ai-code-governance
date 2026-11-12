@@ -770,7 +770,10 @@ export async function initCommand(target, options) {
     console.log(`governance_review=${governanceReview.independentReview.status} score=${governanceReview.score.score} report=${governanceReview.reportPath} check_report=${checkReportPath}`);
   }
   if (options.guided) printHumanGuidance(initSuccessGuidance(config));
-  const handoff = buildGovernanceHandoff({ root: scan.root, config, scan: scanProject(scan.root, { probeEnvironment: false }), phase: 'applied', configPath: '.ai-governance/config.json' });
+  const handoff = buildGovernanceHandoff({
+    root: scan.root, config, scan: scanProject(scan.root, { probeEnvironment: false }),
+    phase: 'applied', configPath: '.ai-governance/config.json', locale: options.handoffLocale,
+  });
   if (!options.skipCompletionAssist) console.log(`handoff_status=${handoff.status} framework_status=${handoff.frameworkStatus}\n${handoff.prompt}`);
   return { applied, check: result, governanceReview, handoff };
 }

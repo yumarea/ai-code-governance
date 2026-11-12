@@ -238,8 +238,41 @@ function execution(preview) {
   });
 }
 
+function normalizedLocale(value) {
+  const tag = String(value ?? '').trim().split(/[.@]/)[0].replaceAll('_', '-');
+  return /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(tag) && tag.toLowerCase() !== 'posix' ? tag : null;
+}
+
+/** The UI locale is a display preference, separate from the runtime's regional format. */
+export function configurationSystemLocale({
+  platform = process.platform,
+  env = process.env,
+  run = runCommand,
+  runtimeLocale = new Intl.DateTimeFormat().resolvedOptions().locale,
+} = {}) {
+  const commandOptions = { env, encoding: 'utf8', timeout: 1500 };
+  if (platform === 'win32') {
+    const result = run('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', '(Get-UICulture).Name'], commandOptions);
+    if (result.status === 0) return normalizedLocale(result.stdout) ?? runtimeLocale;
+  } else if (platform === 'darwin') {
+    const result = run('defaults', ['read', '-g', 'AppleLanguages'], commandOptions);
+    if (result.status === 0) {
+      const first = /^\s*\(\s*"?([a-z0-9-]+)"?\s*(?:,|\))/i.exec(result.stdout)?.[1];
+      return normalizedLocale(first) ?? runtimeLocale;
+    }
+  } else if (platform === 'linux') {
+    const languages = [env.LANGUAGE?.split(':')[0], env.LC_ALL, env.LC_MESSAGES, env.LANG];
+    for (const language of languages) {
+      const locale = normalizedLocale(language);
+      if (locale) return locale;
+    }
+  }
+  return runtimeLocale;
+}
+
 export async function openConfigurationPage(root, options = {}) {
   const { renderConfigurationPage, resolveConfigurationLanguage } = await import('../../../assets/config-ui/locale.mjs');
+  const systemLocale = configurationSystemLocale();
   let scan = null;
   let file = null;
   if (root !== null) {
@@ -319,7 +352,7 @@ export async function openConfigurationPage(root, options = {}) {
       const host = `127.0.0.1:${server.address().port}`;
       if (request.headers.host !== host) return send(response, 403, { error: 'Invalid local host.' });
       const url = new URL(request.url, `http://${host}`);
-      const uiLanguage = resolveConfigurationLanguage(request.headers['accept-language']);
+      const uiLanguage = resolveConfigurationLanguage(request.headers['accept-language'], systemLocale);
       const handoffLocale = uiLanguage === 'zh-CN' ? 'zh-CN' : 'en';
       if (url.pathname.startsWith('/api/')) {
         if (request.headers['x-aicg-session'] !== token) return send(response, 403, { error: 'Invalid session.' });
@@ -433,7 +466,9 @@ export async function openConfigurationPage(root, options = {}) {
                 handoff: buildGovernanceHandoff({ root: result.scan.root, config: result.config, scan: result.scan, phase: 'applied', configPath: CONFIG_PATH, locale: handoffLocale }) });
             }
             lastPreview = null;
-            const applied = await initCommand(scan.root, { config: file, yes: true, approve: planHash, skipCompletionAssist: true, review: true, replaceExisting: true });
+            const applied = await initCommand(scan.root, {
+              config: file, yes: true, approve: planHash, skipCompletionAssist: true, review: true, replaceExisting: true, handoffLocale,
+            });
             return send(response, 200, { applied: true, planHash,
               handoff: applied.handoff,
               governanceReview: applied.governanceReview ? {

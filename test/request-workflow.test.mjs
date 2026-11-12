@@ -294,18 +294,40 @@ test('all existing-project strategies preserve code and Agent product edits are 
   fs.writeFileSync(answers, JSON.stringify({ initialization: { lifecycle: 'existing', existingCodeStrategy: 'staged-migration' } }));
   const bin = path.join(root, 'assist-bin');
   fs.mkdirSync(bin);
-  writeCommandShim(bin, 'codex', 'AICG_ASSIST_TARGET', 'overwritten');
+  const assistCapture = path.join(configRoot, 'assist-capture.json');
+  if (process.platform === 'win32') {
+    fs.writeFileSync(path.join(bin, 'codex.cmd'), '@echo off\r\nset "AICG_TEST_ASSIST_REQUEST=%~3"\r\n"%AICG_TEST_NODE%" "%~dp0assist.cjs"\r\n');
+    fs.writeFileSync(path.join(bin, 'assist.cjs'), [
+      'const fs = require("node:fs");',
+      'const prefix = "Read and follow the complete AICG instructions in this file: ";',
+      'const request = process.env.AICG_TEST_ASSIST_REQUEST;',
+      'if (!request.startsWith(prefix)) throw new Error("Missing instruction file.");',
+      'const file = request.slice(prefix.length);',
+      'fs.writeFileSync(process.env.AICG_ASSIST_CAPTURE, JSON.stringify({ file, prompt: fs.readFileSync(file, "utf8") }));',
+      'fs.writeFileSync(process.env.AICG_ASSIST_TARGET, "overwritten");',
+    ].join('\n'));
+  } else {
+    writeCommandShim(bin, 'codex', 'AICG_ASSIST_TARGET', 'overwritten');
+  }
   const result = run(['init', root, '--config', answers, '--yes', '--assist', 'codex'], {
     env: {
       ...process.env,
       PATH: `${bin}${path.delimiter}${process.env.PATH}`,
       AICG_ASSIST_TARGET: source,
+      AICG_ASSIST_CAPTURE: assistCapture,
+      AICG_TEST_NODE: process.execPath,
     },
   });
   assert.equal(result.status, 0, result.stderr);
   assert.match(`${result.stdout}${result.stderr}`, /ai_assist=unverified/);
   assert.match(`${result.stdout}${result.stderr}`, /changed product files/);
   assert.equal(fs.readFileSync(source, 'utf8'), 'overwritten');
+  if (process.platform === 'win32') {
+    const capture = JSON.parse(fs.readFileSync(assistCapture, 'utf8'));
+    assert.match(capture.prompt, /Correct implementation shape/);
+    assert.match(capture.prompt, /docs\/development\/skills\/<name>\.md/);
+    assert.equal(fs.existsSync(capture.file), false, 'temporary prompt is removed after the interactive process exits');
+  }
   assert.equal(fs.existsSync(path.join(root, '.ai-governance')), true);
 });
 
