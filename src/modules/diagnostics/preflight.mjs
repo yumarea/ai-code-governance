@@ -10,7 +10,7 @@ function baseline(scan) {
   if (scan.git?.availability !== 'detected') return { status: 'command-required', relationship: 'unknown' };
   if (!scan.gitRoot) return { status: 'repository-required', relationship: 'none' };
   let member;
-  try { member = path.relative(fs.realpathSync(scan.gitRoot), fs.realpathSync(scan.root)).split(path.sep).join('/'); }
+  try { member = path.relative(fs.realpathSync.native(scan.gitRoot), fs.realpathSync.native(scan.root)).split(path.sep).join('/'); }
   catch { return { status: 'unverified', relationship: 'unknown' }; }
   let relationship = 'own';
   if (member) {

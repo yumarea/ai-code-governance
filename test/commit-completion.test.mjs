@@ -34,7 +34,7 @@ test('completion does not inherit ancestor Git changes for an ignored extracted 
   const result = runCompletion(nested, { taskLevel: 'L2' });
   assert.equal(result.preflight.status, 'blocked');
   assert.equal(result.preflight.code, 'git-project-boundary-required');
-  assert.equal(fs.realpathSync(result.preflight.gitRoot), fs.realpathSync(root));
+  assert.equal(fs.realpathSync.native(result.preflight.gitRoot), fs.realpathSync.native(root));
   assert.equal(result.projectVerification.status, 'blocked-by-preflight');
   assert.equal(result.taskRoute, undefined);
   assert.equal(fs.existsSync(path.join(nested, '.git')), false);
@@ -52,7 +52,7 @@ test('completion still recognizes a tracked monorepo member inside ancestor Git'
   baseline(root);
   const result = runCompletion(nested, { taskLevel: 'L1' });
   assert.equal(result.preflight.status, 'ready');
-  assert.equal(fs.realpathSync(result.preflight.gitRoot), fs.realpathSync(root));
+  assert.equal(fs.realpathSync.native(result.preflight.gitRoot), fs.realpathSync.native(root));
 });
 // Verification fixtures intentionally start nested `node --test` processes.
 // The parent harness marker would otherwise make Node skip those child files.

@@ -53,7 +53,8 @@ export function sha256File(file) {
 }
 
 function artifactIdentity(file) {
-  const stat = fs.statSync(file);
+  // Native file IDs can exceed Number precision, causing distinct files to compare equal.
+  const stat = fs.statSync(file, { bigint: true });
   return {
     inode: stat.ino ? `${stat.dev}:${stat.ino}` : null,
     sha256: sha256File(file),

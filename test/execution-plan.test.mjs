@@ -51,8 +51,16 @@ for (const change of ['add-empty-directory', 'remove-empty-directory', 'director
     const plan = buildExecutionPlan({ intent: pruneIntent, scan: scanProject(root) });
     if (change === 'add-empty-directory') fs.mkdirSync(path.join(root, 'new-empty'));
     if (change === 'remove-empty-directory') fs.rmdirSync(entry);
-    if (change === 'directory-mode') fs.chmodSync(entry, 0o700);
-    if (change === 'root-mode') fs.chmodSync(root, 0o755);
+    if (change === 'directory-mode' || change === 'root-mode') {
+      const target = change === 'root-mode' ? root : entry;
+      const original = fs.statSync(target).mode & 0o777;
+      context.after(() => { if (fs.existsSync(target)) fs.chmodSync(target, original); });
+      fs.chmodSync(target, process.platform === 'win32' ? original & ~0o222 : original ^ 0o040);
+      if ((fs.statSync(target).mode & 0o777) === original) {
+        context.skip('This filesystem did not report a directory mode change.');
+        return;
+      }
+    }
     if (change === 'file-to-directory') { fs.unlinkSync(entry); fs.mkdirSync(entry); }
     if (change === 'directory-to-file') { fs.rmdirSync(entry); fs.writeFileSync(entry, 'content'); }
     if (change === 'directory-to-symlink') { fs.rmdirSync(entry); fs.symlinkSync(root, entry, process.platform === 'win32' ? 'junction' : 'dir'); }

@@ -253,15 +253,21 @@ for (const changedInput of ['config', 'manifest', 'managed', 'source', 'mode', '
     if (changedInput === 'manifest') fs.appendFileSync(path.join(root, '.ai-governance/manifest.json'), '\n');
     if (changedInput === 'managed') fs.appendFileSync(path.join(root, relative), 'user edit\n');
     if (changedInput === 'source') fs.writeFileSync(path.join(root, 'source.js'), 'export const value = 1;\n');
-    if (changedInput === 'mode') fs.chmodSync(path.join(root, relative), 0o600);
+    const modeTarget = path.join(root, relative);
+    const originalMode = changedInput === 'mode' ? fs.statSync(modeTarget).mode & 0o777 : null;
+    if (originalMode !== null) fs.chmodSync(modeTarget, process.platform === 'win32' ? 0o444 : 0o600);
     if (changedInput === 'deep-source') {
       fs.mkdirSync(path.join(root, 'a/b/c/d/e/f'), { recursive: true });
       fs.writeFileSync(path.join(root, 'a/b/c/d/e/f/source.js'), 'export const value = 1;\n');
     }
-    const before = snapshotTree(root);
-    const result = run(['sync', root, '--prune', '--force', '--approve', planHash]);
-    assert.equal(result.status, 2, result.stderr || result.stdout);
-    assert.deepEqual(snapshotTree(root), before);
+    try {
+      const before = snapshotTree(root);
+      const result = run(['sync', root, '--prune', '--force', '--approve', planHash]);
+      assert.equal(result.status, 2, result.stderr || result.stdout);
+      assert.deepEqual(snapshotTree(root), before);
+    } finally {
+      if (originalMode !== null && fs.existsSync(modeTarget)) fs.chmodSync(modeTarget, originalMode);
+    }
   });
 }
 

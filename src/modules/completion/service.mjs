@@ -60,7 +60,7 @@ function completionPreflight(target) {
   const gitRoot = path.resolve(repository.stdout.trim());
   // Extracted projects under ignored local directories must not borrow their host's baseline.
   // Tracked workspace members retain the existing ancestor-repository support.
-  const memberPath = normalizeRelative(path.relative(fs.realpathSync(gitRoot), fs.realpathSync(targetRoot)));
+  const memberPath = normalizeRelative(path.relative(fs.realpathSync.native(gitRoot), fs.realpathSync.native(targetRoot)));
   if (memberPath && memberPath !== '.') {
     const ignored = runGit(gitRoot, ['check-ignore', '--', memberPath], { timeout: 5000, maxBuffer: 256 * 1024 });
     if (ignored.status === 0) {

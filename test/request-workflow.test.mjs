@@ -11,6 +11,15 @@ function fixture(name) {
   return fs.mkdtempSync(path.join(os.tmpdir(), `aicg-request-${name}-`));
 }
 
+function writeCommandShim(directory, command, destinationVariable, value) {
+  const windows = process.platform === 'win32';
+  const filename = path.join(directory, windows ? command + '.cmd' : command);
+  const contents = windows
+    ? `@echo off\r\n>"%${destinationVariable}%" <nul set /p "=${value}"\r\nexit /b 0\r\n`
+    : `#!/bin/sh\nprintf ${value} > "$${destinationVariable}"\n`;
+  fs.writeFileSync(filename, contents, { mode: 0o755 });
+}
+
 function run(args, options = {}) {
   let explicit = args[0] === 'init' && !args.includes('--clients')
     ? [args[0], args[1], '--clients', 'all', ...args.slice(2)]
@@ -27,7 +36,7 @@ function treeSnapshot(root) {
   function walk(current) {
     for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
       const absolute = path.join(current, entry.name);
-      const relative = path.relative(root, absolute);
+      const relative = path.relative(root, absolute).split(path.sep).join('/');
       const stat = fs.lstatSync(absolute);
       if (stat.isDirectory()) walk(absolute);
       else if (stat.isSymbolicLink()) entries.push({ relative, type: 'link', target: fs.readlinkSync(absolute), mode: stat.mode & 0o777 });
@@ -285,8 +294,7 @@ test('all existing-project strategies preserve code and Agent product edits are 
   fs.writeFileSync(answers, JSON.stringify({ initialization: { lifecycle: 'existing', existingCodeStrategy: 'staged-migration' } }));
   const bin = path.join(root, 'assist-bin');
   fs.mkdirSync(bin);
-  fs.writeFileSync(path.join(bin, 'codex'), '#!/bin/sh\nprintf overwritten > "$AICG_ASSIST_TARGET"\n');
-  fs.chmodSync(path.join(bin, 'codex'), 0o755);
+  writeCommandShim(bin, 'codex', 'AICG_ASSIST_TARGET', 'overwritten');
   const result = run(['init', root, '--config', answers, '--yes', '--assist', 'codex'], {
     env: {
       ...process.env,
@@ -429,9 +437,7 @@ test('the requested repair phrase keeps safe no-probe diagnostics and permits no
   const marker = path.join(root, 'doctor-side-effect');
   fs.mkdirSync(bin);
   for (const executable of ['codex', 'claude', 'cursor', 'git']) {
-    const shim = path.join(bin, executable);
-    fs.writeFileSync(shim, '#!/bin/sh\nprintf side-effect > "$AICG_DOCTOR_MARKER"\n');
-    fs.chmodSync(shim, 0o755);
+    writeCommandShim(bin, executable, 'AICG_DOCTOR_MARKER', 'side-effect');
   }
   const before = treeSnapshot(root);
   const env = {

@@ -28,11 +28,15 @@ function parseSession(text, label, expectedId = null) {
 }
 
 function syncFile(target) {
-  const descriptor = fs.openSync(target, 'r');
+  // Windows FlushFileBuffers requires write access even when the bytes are unchanged.
+  const descriptor = fs.openSync(target, process.platform === 'win32' ? 'r+' : 'r');
   try { fs.fsyncSync(descriptor); } finally { fs.closeSync(descriptor); }
 }
 
 function syncDirectory(target) {
+  // Node cannot flush directory handles on Windows. Keep the file flushes and
+  // exclusive marker publication there without claiming directory crash durability.
+  if (process.platform === 'win32') return;
   const descriptor = fs.openSync(target, 'r');
   try { fs.fsyncSync(descriptor); } finally { fs.closeSync(descriptor); }
 }

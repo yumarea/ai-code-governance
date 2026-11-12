@@ -108,9 +108,15 @@ test('recorded verification replays only exact current inputs, command, approved
   assert.equal(checkWorkUnit(root, unit, { ...evidence(unit), changedPaths: unit.scope[0].paths, verification: replay() }).ok, false);
   unit.qa.results = verification.qaResults = qaMarkers(unit);
   unit.verification.evidence = recordWorkUnitVerification(root, scanProject(root), unit, verification);
-  fs.chmodSync(path.join(root, 'test/feature.test.mjs'), 0o755);
-  assert.equal(replay().status, 'recorded-evidence-invalid');
-  fs.chmodSync(path.join(root, 'test/feature.test.mjs'), 0o644);
+  const modeTarget = path.join(root, 'test/feature.test.mjs');
+  const originalMode = fs.statSync(modeTarget).mode & 0o777;
+  // Windows chmod only changes the writable bit.
+  fs.chmodSync(modeTarget, process.platform === 'win32' ? 0o444 : 0o755);
+  try {
+    assert.equal(replay().status, 'recorded-evidence-invalid');
+  } finally {
+    fs.chmodSync(modeTarget, originalMode);
+  }
   fs.symlinkSync('feature.test.mjs', path.join(root, 'test/link.mjs'));
   assert.equal(replay().status, 'recorded-evidence-invalid');
   fs.unlinkSync(path.join(root, 'test/link.mjs'));

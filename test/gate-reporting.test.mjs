@@ -17,7 +17,7 @@ function fixture(context) {
   return root;
 }
 
-test('governance check reports failures to a private file without blocking by default', (context) => {
+test('governance check reports failures to a local file without blocking by default', (context) => {
   const root = fixture(context);
   const reportPath = path.join(root, 'reports/aicg/latest-check.json');
   const advisory = run(['check', root, '--json']);
@@ -26,7 +26,7 @@ test('governance check reports failures to a private file without blocking by de
   const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
   assert.equal(report.passed, false);
   assert.equal(report.result.ok, false);
-  assert.equal(fs.statSync(reportPath).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(reportPath).mode & 0o777, 0o600);
   const enforced = run(['check', root, '--json', '--enforce']);
   assert.equal(enforced.status, 1);
   assert.equal(JSON.parse(enforced.stdout).gateMode, 'enforce');

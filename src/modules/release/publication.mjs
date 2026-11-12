@@ -109,7 +109,7 @@ export function runEngineeringPublicationGate(target) {
         const stripped = value.startsWith(String.fromCharCode(92, 92, 63, 92)) ? value.slice(4) : value;
         return process.platform === 'win32' ? stripped.toLowerCase() : stripped;
       };
-      if (normalize(fs.realpathSync(repositoryRoot)) !== normalize(fs.realpathSync(root))) {
+      if (normalize(fs.realpathSync.native(repositoryRoot)) !== normalize(fs.realpathSync.native(root))) {
         errors.push('Engineering publication must run from the package repository root.');
       }
     } catch {
