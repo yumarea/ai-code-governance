@@ -91,7 +91,7 @@ try {
   assert.equal(fs.existsSync(path.join(projectDirectory, 'docs')), false);
   for (const [field, relative] of [['schemaPath', 'assets/task-semantics/assessment.schema.json'], ['promptPath', 'assets/task-semantics/host-prompt.md']]) {
     const asset = semanticHandoff.semanticRequest[field];
-    assert.equal(asset, fs.realpathSync(path.join(installedRoot, relative)));
+    assert.equal(fs.realpathSync.native(asset), fs.realpathSync.native(path.join(installedRoot, relative)));
     assert.ok(path.isAbsolute(asset));
     assert.ok(fs.statSync(asset).isFile());
     assert.ok(fs.readFileSync(asset, 'utf8').length > 0);

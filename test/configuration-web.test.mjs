@@ -26,7 +26,8 @@ function start(root, stateHome, cwd = packageRoot, extraEnv = {}) {
     });
     child.once('exit', (code) => { clearTimeout(timeout); reject(new Error(`Server exited ${code}: ${output}`)); });
   });
-  return { child, ready };
+  const closed = new Promise((resolve) => child.once('close', resolve));
+  return { child, ready, closed };
 }
 
 test('visual editor serves loopback UI and enforces save, preview, exact approval', async () => {
@@ -145,7 +146,11 @@ test('the page defaults the tool selection to locally installed clients in curat
   const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-home-detect-'));
   fs.mkdirSync(path.join(fakeHome, '.cursor'));
   fs.mkdirSync(path.join(fakeHome, '.dsh'));
-  const { child, ready } = start(root, stateHome, packageRoot, { HOME: fakeHome, PATH: '/usr/bin:/bin' });
+  // os.homedir() uses USERPROFILE on Windows and HOME on Unix.
+  const { child, ready, closed } = start(root, stateHome, packageRoot, {
+    HOME: fakeHome, USERPROFILE: fakeHome, APPDATA: fakeHome, LOCALAPPDATA: fakeHome,
+    PATH: path.join(fakeHome, 'bin'),
+  });
   try {
     const url = await ready;
     const page = await (await fetch(url)).text();
@@ -165,6 +170,7 @@ test('the page defaults the tool selection to locally installed clients in curat
     assert.equal((await request('close', {})).status, 200);
   } finally {
     child.kill();
+    await closed;
     fs.rmSync(root, { recursive: true, force: true });
     fs.rmSync(stateHome, { recursive: true, force: true });
     fs.rmSync(fakeHome, { recursive: true, force: true });
@@ -537,7 +543,7 @@ test('pathless launch selects projects visually, remembers recent roots, and inv
   fs.mkdirSync(second);
   const canonicalFirst = fs.realpathSync(first);
   const canonicalSecond = fs.realpathSync(second);
-  const { child, ready } = start(null, stateHome, fixture);
+  const { child, ready, closed } = start(null, stateHome, fixture);
   try {
     const url = await ready;
     const page = await (await fetch(url)).text();
@@ -577,7 +583,7 @@ test('pathless launch selects projects visually, remembers recent roots, and inv
     assert.equal((await request('apply', { planHash: preview.value.planHash })).status, 409);
     assert.equal(fs.existsSync(path.join(second, 'aicg.config.json')), false);
     assert.equal((await request('close', {})).status, 200);
-  } finally { child.kill(); }
+  } finally { child.kill(); await closed; }
   const restarted = start(null, stateHome, fixture);
   try {
     const url = await restarted.ready;
@@ -588,6 +594,7 @@ test('pathless launch selects projects visually, remembers recent roots, and inv
     await fetch(new URL('api/close', url), { method: 'POST', headers: { 'x-aicg-session': token, origin: url.slice(0, -1) } });
   } finally {
     restarted.child.kill();
+    await restarted.closed;
     fs.rmSync(fixture, { recursive: true, force: true });
   }
 });
@@ -692,35 +699,37 @@ test('the native folder picker uses the dialog each platform ships', () => {
 });
 
 test('a dropped directory is located by name and child fingerprint', () => {
+  const home = path.join(os.tmpdir(), 'owner');
   const tree = {
-    '/home/owner': [{ name: 'Desktop', dir: true }, { name: 'notes.txt', dir: false }],
-    '/home/owner/Desktop': [{ name: 'code', dir: true }],
-    '/home/owner/Desktop/code': [{ name: 'memora', dir: true }, { name: 'other', dir: true }],
-    '/home/owner/Desktop/code/memora': [{ name: 'package.json', dir: false }, { name: 'src', dir: true }],
-    '/home/owner/Desktop/code/other': [{ name: 'readme.md', dir: false }],
+    [home]: [{ name: 'Desktop', dir: true }, { name: 'notes.txt', dir: false }],
+    [path.join(home, 'Desktop')]: [{ name: 'code', dir: true }],
+    [path.join(home, 'Desktop', 'code')]: [{ name: 'memora', dir: true }, { name: 'other', dir: true }],
+    [path.join(home, 'Desktop', 'code', 'memora')]: [{ name: 'package.json', dir: false }, { name: 'src', dir: true }],
+    [path.join(home, 'Desktop', 'code', 'other')]: [{ name: 'readme.md', dir: false }],
   };
   const list = (directory) => tree[directory] ?? [];
   const matches = locateDroppedDirectory(
     { name: 'memora', entries: [{ name: 'package.json', dir: false }, { name: 'src', dir: true }] },
-    { home: '/home/owner', list },
+    { home, list },
   );
-  assert.deepEqual(matches, ['/home/owner/Desktop/code/memora']);
+  assert.deepEqual(matches, [path.join(home, 'Desktop', 'code', 'memora')]);
 });
 
 test('a same-name directory with a different fingerprint is rejected', () => {
+  const home = path.join(os.tmpdir(), 'owner');
   const tree = {
-    '/home/owner': [{ name: 'a', dir: true }, { name: 'b', dir: true }],
-    '/home/owner/a': [{ name: 'memora', dir: true }],
-    '/home/owner/a/memora': [{ name: 'one.txt', dir: false }],
-    '/home/owner/b': [{ name: 'memora', dir: true }],
-    '/home/owner/b/memora': [{ name: 'two.txt', dir: false }],
+    [home]: [{ name: 'a', dir: true }, { name: 'b', dir: true }],
+    [path.join(home, 'a')]: [{ name: 'memora', dir: true }],
+    [path.join(home, 'a', 'memora')]: [{ name: 'one.txt', dir: false }],
+    [path.join(home, 'b')]: [{ name: 'memora', dir: true }],
+    [path.join(home, 'b', 'memora')]: [{ name: 'two.txt', dir: false }],
   };
   const list = (directory) => tree[directory] ?? [];
   const matches = locateDroppedDirectory(
     { name: 'memora', entries: [{ name: 'two.txt', dir: false }] },
-    { home: '/home/owner', list },
+    { home, list },
   );
-  assert.deepEqual(matches, ['/home/owner/b/memora']);
+  assert.deepEqual(matches, [path.join(home, 'b', 'memora')]);
 });
 
 test('a recent project matches even when the browser returned no children', () => {
