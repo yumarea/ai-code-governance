@@ -3,11 +3,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { spawnSync } from 'node:child_process';
 import { assertArtifactPlanMatches, assertPlanFresh, buildExecutionPlan } from '../src/execution-plan.mjs';
 import { defaultConfig, buildArtifacts } from '../src/generator.mjs';
 import { planArtifacts } from '../src/managed-files.mjs';
 import { scanProject } from '../src/scanner.mjs';
-import { scanInputDescriptor } from '../src/modules/repository/input-fingerprint.mjs';
+import { scanInputDescriptor, scanInputFingerprint } from '../src/modules/repository/input-fingerprint.mjs';
 import { sha256 } from '../src/shared/index.mjs';
 
 function fixture(name) {
@@ -189,4 +190,68 @@ test('execution plans bind the exact user content remaining after managed block 
   const plan = buildExecutionPlan({ intent: { id: 'governance.prune', handler: 'sync', mode: 'write' }, scan, artifactPlan });
   artifactPlan.operations[0].desired = '# Lost user content\n';
   assert.throws(() => assertArtifactPlanMatches(plan, root, artifactPlan), (error) => error.exitCode === 2 && /approved artifact plan/.test(error.message));
+});
+
+
+test('content identity survives checkout copies but approval binds the target root', (context) => {
+  const first = fixture('first-checkout');
+  const second = fixture('second-checkout');
+  const configRoot = fixture('checkout-config');
+  context.after(() => {
+    fs.rmSync(first, { recursive: true, force: true });
+    fs.rmSync(second, { recursive: true, force: true });
+    fs.rmSync(configRoot, { recursive: true, force: true });
+  });
+  fs.writeFileSync(path.join(first, 'package.json'), JSON.stringify({ name: 'sample-web-stack' }));
+  fs.writeFileSync(path.join(first, 'source.mjs'), 'export const value = 1;\n');
+  fs.cpSync(first, second, { recursive: true });
+  const firstScan = scanProject(first);
+  const secondScan = scanProject(second);
+  assert.equal(firstScan.projectName, 'sample-web-stack');
+  assert.equal(secondScan.projectName, firstScan.projectName);
+  assert.equal(scanInputFingerprint(firstScan), scanInputFingerprint(secondScan));
+  const firstPlan = buildExecutionPlan({ intent: initializeIntent, scan: firstScan });
+  const secondPlan = buildExecutionPlan({ intent: initializeIntent, scan: secondScan });
+  assert.notEqual(firstPlan.planHash, secondPlan.planHash);
+  assert.equal(assertPlanFresh(firstPlan), true);
+  assert.equal(assertPlanFresh(secondPlan), true);
+  assert.throws(() => assertPlanFresh({ ...firstPlan, targetRoot: second }), /digest is invalid/);
+  const firstArtifacts = planArtifacts(first, buildArtifacts(defaultConfig(firstScan), firstScan));
+  const artifactExecution = buildExecutionPlan({ intent: initializeIntent, scan: firstScan, artifactPlan: firstArtifacts });
+  assert.throws(() => assertArtifactPlanMatches(artifactExecution, second, firstArtifacts), /target root.*apply target/);
+
+  const before = (root) => fs.readdirSync(root, { recursive: true }).sort().map((relative) => {
+    const absolute = path.join(root, relative);
+    const stat = fs.lstatSync(absolute);
+    return { relative, mode: stat.mode, mtimeMs: stat.mtimeMs, content: stat.isFile() ? fs.readFileSync(absolute, 'utf8') : null };
+  });
+  const firstBefore = before(first);
+  const secondBefore = before(second);
+  const answers = path.join(configRoot, 'answers.json');
+  fs.writeFileSync(answers, JSON.stringify({ initialization: { lifecycle: 'existing', existingCodeStrategy: 'keep-existing' } }));
+  const initialize = (root, extra) => spawnSync(process.execPath, [path.resolve('bin/aicg.js'), 'init', root,
+    '--yes', '--clients', 'all', '--config', answers, '--no-assist', ...extra], { encoding: 'utf8' });
+  const preview = initialize(first, ['--dry-run']);
+  assert.equal(preview.status, 0, preview.stderr);
+  const approvedHash = JSON.parse(preview.stdout.slice(preview.stdout.indexOf('{\n  \"dryRun\"'))).planHash;
+  const rejected = initialize(second, ['--approve', approvedHash]);
+  assert.equal(rejected.status, 2, rejected.stderr);
+  assert.match(rejected.stderr + rejected.stdout, /approv|planHash/i);
+  assert.deepEqual(before(first), firstBefore);
+  assert.deepEqual(before(second), secondBefore);
+});
+
+test('touching unchanged content preserves the scan fingerprint and current-root approval', (context) => {
+  const root = fixture('timestamp-only');
+  context.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const source = path.join(root, 'source.mjs');
+  fs.writeFileSync(source, 'export const value = 1;\n');
+  const initialScan = scanProject(root);
+  const initialFingerprint = scanInputFingerprint(initialScan);
+  const plan = buildExecutionPlan({ intent: initializeIntent, scan: initialScan });
+  const changedTime = new Date(Date.now() - 60_000);
+  fs.utimesSync(source, changedTime, changedTime);
+  assert.equal(scanInputFingerprint(scanProject(root)), initialFingerprint);
+  assert.equal(buildExecutionPlan({ intent: initializeIntent, scan: scanProject(root) }).planHash, plan.planHash);
+  assert.equal(assertPlanFresh(plan), true);
 });

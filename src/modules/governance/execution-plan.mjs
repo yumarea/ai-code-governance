@@ -1,7 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { CONFIG_PATH, MANIFEST_PATH, TOOL_VERSION } from '../../constants.mjs';
-import { assertNoLinkAncestor, repositoryFingerprint, sameSnapshot, snapshotPath } from '../../preconditions.mjs';
+import { assertNoLinkAncestor, sameSnapshot, snapshotPath } from '../../preconditions.mjs';
 import { buildDecisionLedger, classifyProject, scanInputFingerprint, scanProject } from '../repository/index.mjs';
 import { usageError } from '../../kernel/index.mjs';
 import { normalizeRelative, sha256, stableJson } from '../../shared/index.mjs';
@@ -72,7 +72,14 @@ function executionOperations(root, artifactPlan) {
 }
 
 function planDigest(value) {
-  return sha256(stableJson(value));
+  const normalized = structuredClone(value);
+  // Content fingerprints may survive relocation, but approval is for writes to this
+  // specific target directory. Keep targetRoot in the digest to prevent approval reuse.
+  const candidates = normalized.adaptiveGovernance?.skills?.candidates;
+  if (Array.isArray(candidates)) for (const candidate of candidates) {
+    if (candidate && typeof candidate === 'object' && candidate.location && typeof candidate.location === 'object') candidate.location = { relative: candidate.location.relative ?? null };
+  }
+  return sha256(stableJson(normalized));
 }
 
 export function buildExecutionPlan({ intent, scan, artifactPlan = null, config = null }) {
@@ -118,6 +125,8 @@ export function assertPlanFresh(plan) {
   if (!plan || plan.schemaVersion !== 1 || typeof plan.targetRoot !== 'string' || typeof plan.planHash !== 'string') {
     throw usageError('Execution plan has an invalid schema.');
   }
+  const { planHash, ...base } = plan;
+  if (planHash !== planDigest(base)) throw usageError('Execution plan digest is invalid.');
   const root = plan.targetRoot;
   try {
     if (executionFingerprint(root, plan.intent) !== plan.repositoryFingerprint) {
@@ -151,12 +160,11 @@ export function assertPlanFresh(plan) {
   if (!sameSnapshot(snapshotPath(path.join(root, MANIFEST_PATH)), plan.manifestFile)) {
     throw usageError('Execution plan is stale because the governance manifest changed; generate a new plan.');
   }
-  const { planHash, ...base } = plan;
-  if (planHash !== planDigest(base)) throw usageError('Execution plan digest is invalid.');
   return true;
 }
 
 export function assertArtifactPlanMatches(plan, root, artifactPlan) {
+  if (path.resolve(root) !== plan.targetRoot) throw usageError('Execution plan target root does not match the apply target; generate a new plan.');
   const operations = executionOperations(root, artifactPlan);
   const linksToMigrate = artifactPlan.links
     .map((link) => ({ path: normalizeRelative(path.relative(root, link)), before: snapshotPath(link) }))

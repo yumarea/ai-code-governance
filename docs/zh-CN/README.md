@@ -214,7 +214,7 @@ aicg test-case record . --manifest docs/ai/testing/ACCOUNT-test-cases.json --pac
 
 `governanceFootprint` 记录布局。新项目默认 `compact`：`docs/ai/` 只保留 `README.md` 和 `context-map.yaml`，机器账本移入 `.ai-governance/state/`，策略、路由、证据与集成材料各归其主题目录。上表中的扁平路径是既有项目保留的 `preserve` 布局。普通 `sync` 不会移动、覆盖或删除任何被保留的文件。要收敛既有项目，先用 `aicg sync . --prune --dry-run` 预览，逐项查看旧路径、新路径、来源、哈希、引用与分类（`required`、`reachable`、`dormant-managed`、`historical-or-user`），再批准该精确计划。链接、漂移文件、用户修改和未知内容永远不会被自动处理，而是保留为人工清理候选。
 
-`aicg check` 分别报告每个客户端的 `declared`、`projected`、`checked` 和 `runtime-verified`，它们彼此独立。`checked` 只代表受管投影与正典在结构上一致，绝不代表客户端已经加载或模型必然遵守。`runtime-verified` 必须有 `.ai-governance/state/client-runtime-verifications.json` 中匹配的真实探针回执；没有记录探针就保持未验证，`aicg check` 也绝不会为制造验证而启动客户端。
+`aicg check` 将结构状态 `declared`、`projected`、`checked` 与自报证据覆盖 `selfReportedCoverage` 分开报告。`aicg client verify` 按单个正典/投影路径记录用户提供的观察及当前内容哈希，不执行提交的命令，也不独立观察客户端运行。即使全部投影都有自报证据，仍保持 `runtimeVerified: false` (`runtime-verified=unverified`)、`realClientVerified: unverified`；旧的手写回执也不能证明实际运行。参见[客户端证据工作流](../internal/reference/client-evidence.zh-CN.md)。
 
 <!-- sync:onboarding -->
 ## 项目接入

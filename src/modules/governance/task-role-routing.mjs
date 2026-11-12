@@ -85,7 +85,7 @@ function matchingRole(roles, category) {
 }
 
 /** Returns bounded advice only. The caller must separately approve and launch any Agent. */
-export function recommendTaskRoles({ taskText, changedPaths = [], route, availableRoles = [], taskKind = 'feature', bugfix } = {}) {
+export function recommendTaskRoles({ taskText, changedPaths = [], route, availableRoles = [], taskKind = 'feature', bugfix, config = {} } = {}) {
   if (typeof taskText !== 'string' || taskText.length > 4000 || !taskText.trim()) throw usageError('taskText must be non-empty text of at most 4000 characters.');
   const paths = normalizePaths(changedPaths);
   if (!route || !LEVELS.includes(route.level)) throw usageError('route.level must be one of ' + LEVELS.join(', ') + '.');
@@ -93,7 +93,7 @@ export function recommendTaskRoles({ taskText, changedPaths = [], route, availab
     throw usageError('route.reasonCodes must be an array of at most 16 short strings.');
   }
   const roles = normalizeRoles(availableRoles);
-  const minimumLevel = paths.length ? minimumTaskLevelFromPaths(paths, {}, { taskKind, bugfix }) : 'L0';
+  const minimumLevel = paths.length ? minimumTaskLevelFromPaths(paths, config, { taskKind, bugfix }) : 'L0';
   const effectiveLevel = LEVELS[Math.max(LEVELS.indexOf(route.level), LEVELS.indexOf(minimumLevel))];
   const signals = signalsFor(taskText, paths);
   const requestedCategories = ['frontend', 'backend', 'businessAnalysis'].filter((category) => signals.some((signal) => signal.category === category));

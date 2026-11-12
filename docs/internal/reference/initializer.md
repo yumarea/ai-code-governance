@@ -82,7 +82,7 @@ The visible order is:
 
 `governanceFootprint` records the layout. A new project is `compact`: `docs/ai/` keeps only `README.md` and `context-map.yaml`, machine ledgers live in `.ai-governance/state/`, and policy, routing, evidence and integration material lives in its topic directory. An existing project is `preserve` and keeps its flat historical paths; an ordinary `sync` never moves, overwrites or deletes one. Converging a preserve tree is an explicitly approved migration: `aicg sync . --prune --dry-run` classifies every candidate as `required`, `reachable`, `dormant-managed`, or `historical-or-user`, and only the exact `--approve <planHash>` plan may migrate, archive or delete a trusted, unedited artifact. Links, drift, owner edits and unknown content are never automatic targets.
 
-`aicg check` reports each client as `declared`, `projected`, `checked`, and `runtime-verified`. `checked` is structural consistency with the canon only and never implies a client loaded the files or obeyed them. `runtime-verified` requires a matching real probe receipt in `.ai-governance/state/client-runtime-verifications.json`, and check never launches a client to manufacture one.
+`aicg check` reports structural `declared`, `projected`, and `checked` states separately from per-projection `selfReportedCoverage`. Imported observations never establish runtime verification: `runtimeVerified` stays false, and `realClientVerified` stays unverified. See [client evidence workflow](client-evidence.md) for recording current observations without claiming independent client execution.
 
 ## Commands and authority
 
@@ -173,7 +173,7 @@ Exit codes: `0` success, `1` check/execution failure, `2` usage, missing input, 
 
 For `init`, `--config <json>` supplies reproducible decisions; without `--yes` its required inputs must be complete. With `--yes`, permitted defaults can fill missing values, but client scope and required lifecycle/existing-code decisions remain explicit. No TTY means writes require `--yes`, even with configuration. `--dry-run` writes nothing. `--no-assist` disables assistance; `--assist <agent>` selects only a supported/available Agent and is rejected for existing or ambiguous source evidence. `--force` only restores tool-owned content. `--migrate-links` explicitly permits removal of the link object at a known adapter boundary, never its target tree.
 
-`request` matches exact registered aliases, not arbitrary shell or prose. Zero/multiple matches stop with exit 2. Writes require `--dry-run` plan inspection and a matching `--approve <planHash>`; configuration is not approval. Read-only completion can select `verificationCommand` in config, and the project script's effects remain explicit. Release replay and hooks retain their separate permission boundaries.
+`request` matches exact registered aliases, not arbitrary shell or prose. Zero/multiple matches stop with exit 2. Writes require `--dry-run` plan inspection and a matching `--approve <planHash>`; configuration is not approval. The exact plan binds its target directory: copying or moving a checkout requires a new approval even when the declared project identity and content fingerprint remain unchanged. Read-only completion can select `verificationCommand` in config, and the project script's effects remain explicit. Release replay and hooks retain their separate permission boundaries.
 
 ## Daily invocation
 

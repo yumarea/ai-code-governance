@@ -20,6 +20,7 @@ export const COMMAND_HANDLERS = Object.freeze({
   route: handler('./commands/task-plan.mjs', 'taskPlanCommand'),
   flow: handler('./commands/flow.mjs', 'flowCommand', ['target', 'action', 'options']),
   telemetry: handler('./commands/telemetry.mjs', 'telemetryCommand', ['target', 'action', 'options']),
+  client: handler('./commands/client.mjs', 'clientCommand', ['target', 'action', 'options']),
   init: handler('./commands/init.mjs', 'initCommand'),
   handoff: handler('./commands/handoff.mjs', 'handoffCommand'),
   config: handler('./commands/configuration.mjs', 'configurationCommand', ['target', 'action', 'options']),

@@ -1,6 +1,6 @@
 import { scanProject } from '../repository/index.mjs';
 import { scanProjectMemoryFacts } from '../memory/index.mjs';
-import { classifyReviewMode, minimumTaskLevelFromPaths, validateConfig } from '../governance/index.mjs';
+import { assertManagedArchitectureConfigTrusted, classifyReviewMode, minimumTaskLevelFromPaths, validateConfig } from '../governance/index.mjs';
 import { validateApprovedProjectAgentTeam } from '../agent-team/index.mjs';
 import { readMemoryFile } from '../memory/index.mjs';
 import { matchSimpleGlob } from '../../shared/index.mjs';
@@ -38,6 +38,7 @@ export function planWorkUnit(root, unit, { scan = null, config = null } = {}) {
   validateWorkUnit(unit);
   scan ??= scanProject(root, { probeEnvironment: false });
   if (!config) try { config = validateConfig(JSON.parse(readMemoryFile(root, '.ai-governance/config.json'))); } catch (error) { if (error.code !== 'ENOENT') throw error; config = {}; }
+  if (config.taskRouting?.securityPathLevel === 'L2') assertManagedArchitectureConfigTrusted(root, config);
   const paths = unit.scope.flatMap((group) => group.paths);
   const roles = selectWorkUnitRoles(config, unit);
   const coverage = workUnitCoverage(scan, paths);

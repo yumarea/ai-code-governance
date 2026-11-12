@@ -4,7 +4,7 @@ import path from 'node:path';
 import { loadAgentRegistry, loadCapabilityRegistry } from '../../catalogs/index.mjs';
 import { LOCAL_OUTPUT_PREFIXES } from '../../constants.mjs';
 import { commandExists, commandVersion, resolveGitRoot } from '../../adapters/process/index.mjs';
-import { assertNoLinkAncestor, exists, readJson, readText, walkFilesDetailed } from '../../adapters/filesystem/index.mjs';
+import { assertNoLinkAncestor, exists, readBoundedRepositoryFile, readText, walkFilesDetailed } from '../../adapters/filesystem/index.mjs';
 import { isSafeRelative, matchSimpleGlob, normalizeRelative, sha256, stableJson } from '../../shared/index.mjs';
 import { dependencyFacts } from './dependencies.mjs';
 import { loadAicgIgnore, scanExclusionEvidenceHash } from './aicg-ignore.mjs';
@@ -85,17 +85,9 @@ function isOversizedFileRelevantToCodeScan(file) {
   return !isGeneratedJavaScriptBundle(file);
 }
 
-function detectProjectMode(root, files, repositoryFamily = null) {
+function detectProjectMode(files, repositoryFamily = null, packageJson = null) {
   if ((repositoryFamily?.members.length ?? 0) > 0) return 'repository-family';
   const names = new Set(files.map((file) => file.relative));
-  let packageJson = null;
-  if (exists(path.join(root, 'package.json'))) {
-    try {
-      packageJson = readJson(path.join(root, 'package.json'));
-    } catch {
-      packageJson = null;
-    }
-  }
   if (
     names.has('pnpm-workspace.yaml') ||
     names.has('lerna.json') ||
@@ -109,14 +101,16 @@ function detectProjectMode(root, files, repositoryFamily = null) {
   return files.some((file) => manifestNames.some((name) => file.relative.endsWith(name))) ? 'brownfield' : 'greenfield';
 }
 
-function manifestText(files, patterns) {
+function manifestText(files, patterns, packageManifests) {
   const matched = files.filter(
     (file) => file.type === 'file' && file.contentScannable !== false && patterns.some((pattern) => matchSimpleGlob(file.relative, pattern)),
   );
   const text = matched
     .map((file) => {
       try {
-        return readText(file.absolute);
+        return path.basename(file.relative) === 'package.json'
+          ? packageManifests.get(file.relative)?.text ?? ''
+          : readText(file.absolute);
       } catch {
         return '';
       }
@@ -125,13 +119,13 @@ function manifestText(files, patterns) {
   return { matched, text };
 }
 
-function detectStacks(files, registry, facts) {
+function detectStacks(files, registry, facts, packageManifests) {
   const detected = [];
   for (const pack of registry.packs) {
     if (pack.id === 'generic-unknown') continue;
     const patterns = pack.detect?.manifest_any ?? [];
     if (patterns.length === 0) continue;
-    const { matched, text } = manifestText(files, patterns);
+    const { matched, text } = manifestText(files, patterns, packageManifests);
     if (matched.length === 0) continue;
     const dependencies = pack.detect?.dependency_any ?? [];
     if (dependencies.length > 0 && !dependencies.some((dependency) => facts.some((fact) => matched.some((file) => file.relative === fact.sourcePath)
@@ -211,7 +205,7 @@ function mavenModelEvidence(root, pomText) {
   };
 }
 
-function detectCommands(root, unitId = 'root', cwd = '.') {
+function detectCommands(root, unitId = 'root', cwd = '.', rootPackage = null) {
   const commands = [];
   // Discovery never runs MSBuild or treats an unevaluated build closure as trusted.
   // Explicit targets avoid dotnet choosing an ambiguous solution implicitly.
@@ -228,11 +222,10 @@ function detectCommands(root, unitId = 'root', cwd = '.') {
       }, {}, { name: `dotnet-${operation}:${target}`, command: `dotnet ${operation} ${/\s/.test(target) ? JSON.stringify(target) : target}`, source: target }));
     }
   }
-  const packagePath = path.join(root, 'package.json');
-  if (exists(packagePath)) {
+  if (rootPackage) {
     try {
-      const pkg = readJson(packagePath);
-      const digest = sha256(readText(packagePath));
+      const pkg = rootPackage.manifest;
+      const digest = sha256(rootPackage.text);
       for (const [name, command] of Object.entries(pkg.scripts ?? {})) {
         if (!/^[A-Za-z0-9][A-Za-z0-9._:@/-]*$/.test(name)) continue;
         commands.push(trustedCommand({
@@ -406,19 +399,33 @@ function governanceUnitSummary(member, memberScan, unitId) {
   return result;
 }
 
-function detectPackageDependencies(files) {
-  const packages = new Map();
+// Package metadata must come from the accepted inventory, never a second unchecked path.
+function acceptedPackageManifests(root, files, limit) {
+  const manifests = new Map();
   for (const file of files) {
     if (file.type !== 'file' || file.contentScannable === false || path.basename(file.relative) !== 'package.json') continue;
     try {
-      const manifest = readJson(file.absolute);
+      const { bytes } = readBoundedRepositoryFile(root, file.relative, limit);
+      const text = bytes.toString('utf8');
+      manifests.set(file.relative, { text, manifest: JSON.parse(text) });
+    } catch {
+      // Invalid, linked or changed manifests provide no parsed project metadata.
+    }
+  }
+  return manifests;
+}
+
+function detectPackageDependencies(packageManifests) {
+  const packages = new Map();
+  for (const [relative, { manifest }] of packageManifests) {
+    try {
       const sections = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
       for (const section of sections) {
         for (const [name, version] of Object.entries(manifest[section] ?? {})) {
           if (typeof name !== 'string' || typeof version !== 'string') continue;
           const current = packages.get(name) ?? { versions: new Set(), paths: new Set(), sections: new Set() };
           current.versions.add(version);
-          current.paths.add(file.relative);
+          current.paths.add(relative);
           current.sections.add(section);
           packages.set(name, current);
         }
@@ -516,6 +523,7 @@ export function scanProject(target, options = {}) {
     && !LOCAL_OUTPUT_PREFIXES.some((prefix) => file.relative.startsWith(prefix)));
   const capabilityRegistry = loadCapabilityRegistry();
   const dependencies = dependencyFacts(root, factFiles, scanBudget.maxFileBytes);
+  const packageManifests = acceptedPackageManifests(root, factFiles, scanBudget.maxFileBytes);
   const agentRegistry = loadAgentRegistry();
   const gitCommand = probeEnvironment && commandExists('git');
   const detectedGitRoot = gitCommand ? resolveGitRoot(root) : null;
@@ -538,6 +546,11 @@ export function scanProject(target, options = {}) {
     externalWorkflows.push('openspec-change-governance');
   }
 
+  const rootPackage = packageManifests.get('package.json');
+  const rootManifest = rootPackage?.manifest;
+  // Declared project identity survives checkout relocation. Approval still binds the
+  // execution target separately, even for otherwise identical projects.
+  const declaredProjectName = typeof rootManifest?.name === 'string' && rootManifest.name.trim() ? rootManifest.name.trim() : null;
   const result = {
     root,
     gitRoot: detectedGitRoot,
@@ -547,8 +560,8 @@ export function scanProject(target, options = {}) {
       root: detectedGitRoot,
     },
     environmentProbe: probeEnvironment ? 'executed' : 'not-probed',
-    projectName: path.basename(root),
-    projectMode: detectProjectMode(root, factFiles, repositoryFamily),
+    projectName: declaredProjectName ?? path.basename(root),
+    projectMode: detectProjectMode(factFiles, repositoryFamily, rootManifest),
     repositoryFamily,
     currentOs: platformId(),
     architecture: os.arch(),
@@ -566,10 +579,10 @@ export function scanProject(target, options = {}) {
       unverifiedExclusionsTruncated: unverifiedExclusionCount > 32,
       unverifiedExclusions: unverifiedExclusions.slice(0, 32),
     },
-    stacks: detectStacks(factFiles, capabilityRegistry, dependencies),
+    stacks: detectStacks(factFiles, capabilityRegistry, dependencies, packageManifests),
     dependencyFacts: dependencies,
-    packageDependencies: detectPackageDependencies(factFiles),
-    commands: detectCommands(root, options.unitId ?? 'root', options.commandCwd ?? '.'),
+    packageDependencies: detectPackageDependencies(packageManifests),
+    commands: detectCommands(root, options.unitId ?? 'root', options.commandCwd ?? '.', rootPackage),
     agents,
     existingGovernance,
     links,

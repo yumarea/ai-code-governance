@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { sha256, stableJson } from '../../shared/index.mjs';
 
-const POLICY_VERSION = 'effective-scan-input-v3';
+const POLICY_VERSION = 'effective-scan-input-v4';
 const HASH_BUFFER_BYTES = 64 * 1024;
 
 // Runtime output directories: produced by the tool itself between two consecutive CLI
@@ -70,8 +70,8 @@ function fileSnapshot(file) {
     type: file.type,
     mode: stat.mode & 0o7777,
     size: stat.size,
-    mtimeMs: stat.mtimeMs,
-    ctimeMs: stat.ctimeMs,
+    // Timestamps are filesystem metadata, not scan input: including them made the
+    // fingerprint (and therefore every exact plan hash) change on touch/copy/save.
   };
   if (stat.isSymbolicLink()) {
     try {
@@ -82,6 +82,14 @@ function fileSnapshot(file) {
   }
   if (stat.isFile()) return { ...base, sha256: regularFileSha256(file.absolute, stat) };
   return base;
+}
+
+function scanIgnorePolicy(scanIgnore) {
+  if (!scanIgnore) return null;
+  // Matched ignored content (for example gitignored build outputs) is environment state: it
+  // differs between a clean clone and a machine that has already built. The rule set itself is
+  // policy and remains bound.
+  return { path: scanIgnore.path ?? null, sha256: scanIgnore.sha256 ?? null, ruleCount: scanIgnore.ruleCount ?? null, policy: scanIgnore.policy ?? null };
 }
 
 function scanPolicy(scan) {
@@ -101,10 +109,11 @@ export function scanInputDescriptor(scan) {
   return {
     schemaVersion: 1,
     policyVersion: POLICY_VERSION,
-    root: fs.realpathSync(scan.root),
+    // Content identity survives checkout relocation. Execution-plan approval separately
+    // binds its target root, so a relocated checkout still requires its own approval.
     projectMode: scan.projectMode,
     repositoryFamily: scan.repositoryFamily ?? null,
-    scanIgnore: scan.scanIgnore ?? null,
+    scanIgnore: scanIgnorePolicy(scan.scanIgnore),
     scanPolicy: scanPolicy(scan),
     governanceUnits: (scan.governanceUnits ?? []).map((unit) => ({
       id: unit.id,
@@ -115,7 +124,7 @@ export function scanInputDescriptor(scan) {
       stacks: unit.stacks ?? [],
       commands: unit.commands ?? [],
       manifests: unit.manifests ?? [],
-      scanIgnore: unit.scanIgnore ?? null,
+      scanIgnore: scanIgnorePolicy(unit.scanIgnore),
       scanPolicy: scanPolicy({ scanBudget: unit.scanBudget }),
       files: filterRuntimeOutputs(unit.inventory ?? []).map(fileSnapshot).sort((left, right) => left.path.localeCompare(right.path)),
     })),

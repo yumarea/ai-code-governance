@@ -419,3 +419,121 @@ test('scanner bounds directories and total entries even when directories contain
   assert.equal(entryLimited.scanBudget.truncation.entryLimitReached, true);
   assert.equal(entryLimited.scanBudget.observedEntries, 2);
 });
+
+
+for (const excluded of ['oversized', 'ignored', 'symlink', 'file-budget']) {
+  test(`package metadata respects the ${excluded} scan boundary`, (context) => {
+    const root = fixture(`package-${excluded}`);
+    const outside = fixture(`package-${excluded}-outside`);
+    context.after(() => {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    });
+    const manifest = JSON.stringify({ name: 'excluded-member-app', workspaces: ['packages/*'],
+      scripts: { test: 'node --test' }, dependencies: { react: '19.0.0' },
+      ...(excluded === 'oversized' ? { padding: 'x'.repeat(3 * 1024 * 1024) } : {}),
+    });
+    const packagePath = path.join(root, 'package.json');
+    if (excluded === 'symlink') {
+      const externalPackage = path.join(outside, 'package.json');
+      fs.writeFileSync(externalPackage, manifest);
+      fs.symlinkSync(externalPackage, packagePath);
+    } else fs.writeFileSync(packagePath, manifest);
+    if (excluded === 'ignored') fs.writeFileSync(path.join(root, '.aicgignore'), 'package.json\n');
+
+    const parsed = [];
+    const parse = JSON.parse;
+    context.mock.method(JSON, 'parse', (text, ...args) => {
+      if (text === manifest) parsed.push(text.length);
+      return parse(text, ...args);
+    });
+    const opened = [];
+    const open = fs.openSync;
+    context.mock.method(fs, 'openSync', (file, ...args) => {
+      if (file === packagePath) opened.push(file);
+      return open(file, ...args);
+    });
+    const scan = scanProject(root, excluded === 'file-budget' ? { scanBudget: { maxFiles: 0 } } : {});
+    assert.equal(scan.projectName, path.basename(root));
+    assert.notEqual(scan.projectMode, 'monorepo');
+    assert.deepEqual(scan.commands.filter((command) => command.source === 'package.json'), []);
+    assert.deepEqual(scan.packageDependencies, {});
+    assert.deepEqual(scan.dependencyFacts, []);
+    assert.equal(parsed.length, 0, 'excluded package bytes must never supply parsed metadata');
+    // Ignored entries retain their independently bounded exclusion-evidence snapshot.
+    if (excluded !== 'ignored') assert.equal(opened.length, 0, 'rejected inventory entries must not be opened');
+    if (excluded === 'oversized') assert.equal(scan.files.find((file) => file.relative === 'package.json').contentScannable, false);
+  });
+}
+
+test('package metadata rejects a file that grows after the inventory size check', (context) => {
+  const root = fixture('package-growth');
+  context.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const packagePath = path.join(root, 'package.json');
+  fs.writeFileSync(packagePath, JSON.stringify({ name: 'sample-web-stack' }));
+  const open = fs.openSync;
+  let replaced = false;
+  context.mock.method(fs, 'openSync', (file, ...args) => {
+    if (file === packagePath && !replaced) {
+      replaced = true;
+      fs.writeFileSync(packagePath, JSON.stringify({ name: 'oversized-member-app', padding: 'x'.repeat(4096) }));
+    }
+    return open(file, ...args);
+  });
+  const scan = scanProject(root, { scanBudget: { maxFileBytes: 1024 } });
+  assert.equal(replaced, true);
+  assert.equal(scan.projectName, path.basename(root));
+  assert.deepEqual(scan.packageDependencies, {});
+  assert.deepEqual(scan.commands, []);
+});
+
+
+for (const change of ['same-size-modification', 'path-replacement']) {
+  test(`package metadata rejects ${change} during its bounded read`, (context) => {
+    const root = fixture(`package-${change}`);
+    const outside = fixture(`package-${change}-outside`);
+    context.after(() => {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    });
+    const packagePath = path.join(root, 'package.json');
+    const before = JSON.stringify({ name: 'before-app', workspaces: ['packages/*'], scripts: { test: 'node --test' } });
+    const after = before.replace('before-app', 'after--app');
+    assert.equal(Buffer.byteLength(before), Buffer.byteLength(after));
+    fs.writeFileSync(packagePath, before);
+    const replacement = path.join(outside, 'replacement.json');
+    fs.writeFileSync(replacement, after);
+    const stat = fs.statSync(packagePath);
+    fs.chmodSync(replacement, stat.mode & 0o777);
+    fs.utimesSync(replacement, stat.atime, stat.mtime);
+
+    const read = fs.readSync;
+    let packageReads = 0;
+    let mutated = false;
+    context.mock.method(fs, 'readSync', (descriptor, bytes, offset, length, position) => {
+      const count = read(descriptor, bytes, offset, length, position);
+      if (count && bytes.subarray(offset, offset + count).toString('utf8') === before) {
+        packageReads += 1;
+        // The first read collects dependency facts. Change the file while the shared
+        // package metadata snapshot is being read, before its post-read validation.
+        if (packageReads === 2) {
+          if (change === 'path-replacement') fs.renameSync(replacement, packagePath);
+          else {
+            fs.writeFileSync(packagePath, after);
+            const changedTime = new Date(stat.mtimeMs - 60_000);
+            fs.utimesSync(packagePath, changedTime, changedTime);
+          }
+          mutated = true;
+        }
+      }
+      return count;
+    });
+    const scan = scanProject(root);
+    assert.equal(mutated, true, 'the mutation must happen during the metadata snapshot read');
+    assert.equal(fs.readFileSync(packagePath, 'utf8'), after);
+    assert.equal(scan.projectName, path.basename(root));
+    assert.notEqual(scan.projectMode, 'monorepo');
+    assert.deepEqual(scan.commands, []);
+    assert.deepEqual(scan.packageDependencies, {});
+  });
+}

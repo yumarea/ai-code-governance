@@ -49,6 +49,9 @@ export function adaptiveDecisionEvidenceHash(item) {
     : structuredClone(item);
   // Discovery's transient state is not source evidence; all other metadata participates.
   delete snapshot.decision;
+  // A discovered Skill's absolute root is the checkout location, not evidence: two identical
+  // trees at different paths must yield the same evidence-bound decision hash.
+  if (snapshot.location && typeof snapshot.location === 'object') snapshot.location = { relative: snapshot.location.relative ?? null };
   return sha256(stableJson(snapshot));
 }
 

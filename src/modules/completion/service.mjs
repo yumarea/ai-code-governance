@@ -4,7 +4,7 @@ import { memoryIssues } from '../memory/index.mjs';
 import { readWorkUnit, workUnitPath, workUnitPlanDigest, workUnitPlanProjection, checkWorkUnit, parseWorkUnitResults, workUnitVerificationBinding, recordWorkUnitVerification, replayWorkUnitVerification, changedWorkUnitBehaviorPaths } from '../work-units/index.mjs';
 import os from 'node:os';
 import path from 'node:path';
-import { applicableRiskSignals, checkProject, evaluateCompletionTaskRoute, evaluateTaskApproval, readBoundedTaskFile, readCanonicalPath, trustedProfessionalTaskContext, validateConfig, validateReviewMode, validateTaskLevel } from '../governance/index.mjs';
+import { applicableRiskSignals, assertManagedArchitectureConfigTrusted, checkProject, evaluateCompletionTaskRoute, evaluateTaskApproval, readBoundedTaskFile, readCanonicalPath, trustedProfessionalTaskContext, validateConfig, validateReviewMode, validateTaskLevel } from '../governance/index.mjs';
 import { executeVerificationProcess, runGit, runNpmScript } from '../../adapters/process/index.mjs';
 import { assertNoLinkAncestor, readJson, sameSnapshot, snapshotPath } from '../../adapters/filesystem/index.mjs';
 import { CONFIG_PATH, PACKAGE_ROOT, TOOL_VERSION } from '../../constants.mjs';
@@ -302,6 +302,7 @@ function completionTaskRoute(scan, paths, taskLevel, gitRoot = scan.root) {
   try {
     assertNoLinkAncestor(scan.root, CONFIG_PATH);
     config = validateConfig(readJson(path.join(scan.root, CONFIG_PATH)));
+    if (config.taskRouting?.securityPathLevel === 'L2') assertManagedArchitectureConfigTrusted(scan.root, config);
   } catch (error) {
     throw usageError(`Cannot read task routing configuration for the completion gate: ${error.message}`);
   }

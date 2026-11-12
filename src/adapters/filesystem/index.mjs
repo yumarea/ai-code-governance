@@ -6,3 +6,5 @@ export * from './launcher.mjs';
 export * from './repository-state.mjs';
 export * from './delivery-session-store.mjs';
 export * from './workspace-transaction.mjs';
+
+export { writeClientEvidenceReceipt } from "./client-evidence-store.mjs";

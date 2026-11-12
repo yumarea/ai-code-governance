@@ -19,7 +19,7 @@ import {
 } from './managed-files.mjs';
 import { validateManifestRemovalAuthority } from './manifest-trust.mjs';
 import { isFirstPartyGeneratedSkill } from './retired.mjs';
-import { assertNoLinkAncestor, lstatSafe, readJson, readText } from '../../adapters/filesystem/index.mjs';
+import { assertNoLinkAncestor, lstatSafe, readBoundedRepositoryFile, readJson, readText } from '../../adapters/filesystem/index.mjs';
 import { adapterSkillSuffix, escapeRegExp, isSafeRelative, sha256, stableJson } from '../../shared/index.mjs';
 import { declaredSkillDirectories, selectedSkillDirectories } from '../../catalogs/index.mjs';
 import { brownfieldProgress, isRepositoryFamilyBoundary, repositoryTopologyMigrationRequired } from '../repository/index.mjs';
@@ -27,7 +27,7 @@ import { brownfieldProgress, isRepositoryFamilyBoundary, repositoryTopologyMigra
 const ACCEPTANCE_CONTRACT_PATH = 'docs/ai/acceptance-contract.json';
 const ACCEPTANCE_RESULTS_PATH = 'docs/ai/acceptance-results.json';
 const ACCEPTANCE_STATUSES = new Set(['pass', 'fail', 'not-applicable', 'unverified']);
-const RUNTIME_VERIFICATIONS_PATH = '.ai-governance/state/client-runtime-verifications.json';
+export const RUNTIME_VERIFICATIONS_PATH = '.ai-governance/state/client-runtime-verifications.json';
 const RUNTIME_RECEIPT_MAX_AGE_DAYS = 90;
 const BASELINE_APPLICABLE_PROBES = new Set([
   'broken-exact-path',
@@ -350,6 +350,17 @@ function estimateTokens(text) {
 // Measure the actual closure cost so the declared budget is both a gate and an observable
 // sensor. The dynamic-equilibrium loop needs this number per run; nothing is written here,
 // because a check must stay read-only.
+function profileConditionalClosure(structure, profileName) {
+  const paths = new Set();
+  const profile = structure.profiles.get(profileName);
+  for (const line of profile?.lines ?? []) {
+    const condition = line.match(/^      ([A-Za-z0-9_-]+):\s*$/);
+    if (!condition) continue;
+    for (const relative of profileConditionalPaths(structure, profileName, condition[1])) paths.add(relative);
+  }
+  return paths;
+}
+
 function contextBudgetUsage(root, structure, contextMapContent) {
   const values = structure.budget?.values ?? {};
   const read = (relative) => { try { return readText(path.join(root, relative)) ?? ''; } catch { return ''; } };
@@ -360,6 +371,12 @@ function contextBudgetUsage(root, structure, contextMapContent) {
     return total;
   };
   const profiles = Object.fromEntries([...structure.profiles.keys()].map((name) => [name, tokens(name)]));
+  // Conditional routes are loaded on demand, so they never appear in the required closure. The
+  // declared ceilings therefore under-report a realistic behavior-change session; measure them
+  // separately and expose the number instead of pretending the closure bounds the load.
+  const conditionalPaths = profileConditionalClosure(structure, 'behavior_change');
+  let conditionalTokens = 0;
+  for (const relative of conditionalPaths) conditionalTokens += estimateTokens(read(relative));
   return {
     startup: tokens('base'),
     profiles,
@@ -367,6 +384,12 @@ function contextBudgetUsage(root, structure, contextMapContent) {
       startup: values.startup_max_tokens ?? null,
       profile: values.profile_max_tokens ?? null,
       maxRequiredFiles: values.max_required_files ?? null,
+    },
+    conditional: {
+      profile: 'behavior_change',
+      files: conditionalPaths.size,
+      tokens: conditionalTokens,
+      effectiveBehaviorChangeTokens: (profiles.behavior_change ?? 0) + conditionalTokens,
     },
   };
 }
@@ -624,26 +647,75 @@ function runtimeReceiptEvidencePath(receipt) {
   return null;
 }
 
-/**
- * A receipt only proves the exact canon + projection bytes it names, at the surface it was
- * probed on, while it is fresh and backed by a repository-local regular evidence file. This
- * reader never spawns a client: a missing, stale or mismatched receipt keeps the client
- * unverified instead of claiming a real client loaded anything.
- */
-function runtimeReceiptMatches(receipt, clientId, projection, root, actualContent) {
-  if (!receipt || typeof receipt !== 'object') return false;
+/** Imported receipts are self-reported observations, never independent runtime proof. */
+function runtimeReceiptMatches(receipt, clientId, artifact, root, actualContent) {
+  const projection = artifact.projection;
+  if (!receipt || typeof receipt !== 'object' || receipt.evidenceKind !== 'self-reported') return false;
+  if (receipt.canonicalPath !== projection.canonicalPath || receipt.projectionPath !== artifact.path) return false;
+  try {
+    const canonicalBytes = readBoundedRepositoryFile(root, projection.canonicalPath).bytes;
+    if (receipt.canonicalFileSha256 !== sha256(canonicalBytes)) return false;
+  } catch { return false; }
   if (receipt.clientId !== clientId || receipt.surface !== projection.surfaceId) return false;
   if (typeof receipt.canonicalSha256 !== 'string' || receipt.canonicalSha256 !== sha256(projection.canonicalContent ?? '')) return false;
   if (typeof actualContent !== 'string' || typeof receipt.projectionSha256 !== 'string' || receipt.projectionSha256 !== sha256(actualContent)) return false;
   if (typeof receipt.timestamp !== 'string' || !Number.isFinite(Date.parse(receipt.timestamp))) return false;
+  if (Date.parse(receipt.timestamp) > Date.now()) return false;
   if (Date.now() - Date.parse(receipt.timestamp) > RUNTIME_RECEIPT_MAX_AGE_DAYS * 24 * 60 * 60 * 1000) return false;
-  if (receipt.templateVersion !== undefined && receipt.templateVersion !== projection.templateVersion) return false;
+  if (receipt.templateVersion !== projection.templateVersion) return false;
   const evidence = runtimeReceiptEvidencePath(receipt);
   if (typeof evidence !== 'string' || evidence.length === 0 || !isSafeRelative(evidence)
     || evidence.split('/').some((part) => part.toLowerCase() === '.git')) return false;
   if (linkInPath(root, evidence)) return false;
   const stat = lstatSafe(path.join(root, evidence));
-  return Boolean(stat?.isFile()) && !stat.isSymbolicLink();
+  if (!stat?.isFile() || stat.isSymbolicLink()) return false;
+  {
+    if (typeof receipt.evidenceSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(receipt.evidenceSha256)) return false;
+    let evidenceBytes;
+    try {
+      evidenceBytes = readBoundedRepositoryFile(root, evidence).bytes;
+    } catch {
+      return false;
+    }
+    if (sha256(evidenceBytes) !== receipt.evidenceSha256) return false;
+  }
+  return true;
+}
+
+/**
+ * Explains why a structurally matching receipt stopped verifying, so the operator gets the
+ * actionable command instead of a silent unverified client.
+ */
+function runtimeReceiptEvidenceProblem(receipt, clientId, projections, root, actualContentByPath) {
+  if (!receipt || typeof receipt !== 'object' || receipt.clientId !== clientId) return null;
+  if (typeof receipt.evidenceSha256 !== 'string') return null;
+  const evidence = runtimeReceiptEvidencePath(receipt);
+  for (const artifact of projections) {
+    const projection = artifact.projection;
+    if (receipt.surface !== projection.surfaceId || receipt.projectionPath !== artifact.path || receipt.canonicalPath !== projection.canonicalPath) continue;
+    if (receipt.canonicalSha256 !== sha256(projection.canonicalContent ?? '')) continue;
+    const actualContent = actualContentByPath.get(artifact.path);
+    if (typeof actualContent !== 'string' || receipt.projectionSha256 !== sha256(actualContent)) continue;
+    if (typeof evidence !== 'string' || evidence.length === 0 || !isSafeRelative(evidence)) {
+      return `runtime verification evidence path is missing or unsafe; rerun aicg client verify . --client ${clientId} --evidence <relative-json>`;
+    }
+    if (linkInPath(root, evidence)) return `self-reported evidence ${evidence} traverses a link; use a repository-local regular file`;
+    const stat = lstatSafe(path.join(root, evidence));
+    if (!stat?.isFile() || stat.isSymbolicLink()) {
+      return `runtime verification evidence ${evidence} is missing; rerun aicg client verify . --client ${clientId} --evidence ${evidence}`;
+    }
+    let evidenceBytes;
+    try {
+      evidenceBytes = readBoundedRepositoryFile(root, evidence).bytes;
+    } catch {
+      return `runtime verification evidence ${evidence} cannot be read; rerun aicg client verify . --client ${clientId} --evidence ${evidence}`;
+    }
+    if (sha256(evidenceBytes) !== receipt.evidenceSha256) {
+      return `runtime verification evidence ${evidence} changed after the receipt was written; rerun aicg client verify . --client ${clientId} --evidence ${evidence}`;
+    }
+    return null;
+  }
+  return null;
 }
 
 function readRuntimeVerificationReceipts(root, structureErrors, warnings) {
@@ -670,18 +742,19 @@ function readRuntimeVerificationReceipts(root, structureErrors, warnings) {
     warnings.push(`${RUNTIME_VERIFICATIONS_PATH}: ${error.message}; runtime verification stays unverified`);
     return [];
   }
-  if (!Array.isArray(parsed?.receipts)) {
-    warnings.push(`${RUNTIME_VERIFICATIONS_PATH}: receipts must be an array; runtime verification stays unverified`);
+  if (parsed?.schemaVersion !== 1 || !Array.isArray(parsed?.receipts)) {
+    warnings.push(`${RUNTIME_VERIFICATIONS_PATH}: schemaVersion must be 1 and receipts must be an array; runtime verification stays unverified`);
     return [];
   }
   return parsed.receipts;
 }
 
-/**
- * Per-client projection evidence. declared/projected/checked are structural; runtimeVerified is
- * only ever true from a matching runtime receipt. checked never implies runtimeVerified.
- */
-function clientCoverageReport({ root, clients, expected, manifestProjections, managedCanonicalPaths, projectionLayerRecorded, runtimeReceipts, structureErrors }) {
+/** No trusted client execution observer is implemented; JSON never establishes runtime proof. */
+function deriveRealClientVerification() {
+  return 'unverified';
+}
+
+function clientCoverageReport({ root, clients, expected, manifestProjections, managedCanonicalPaths, projectionLayerRecorded, runtimeReceipts, structureErrors, warnings }) {
   const coverage = [];
   for (const clientId of clients) {
     if (!projectionLayerRecorded) {
@@ -752,14 +825,25 @@ function clientCoverageReport({ root, clients, expected, manifestProjections, ma
         structural.push(`${clientId}: unknown projection record ${record.path}; remove it from ${MANIFEST_PATH} or run aicg sync .`);
       }
     }
-    const runtimeVerified = projections.some((artifact) => runtimeReceipts.some((receipt) => runtimeReceiptMatches(receipt, clientId, artifact.projection, root, actualContentByPath.get(artifact.path))));
-    if (!runtimeVerified && projections.length > 0) {
-      for (const surface of [...new Set(projections.map((artifact) => artifact.projection.surfaceId))]) {
-        runtimeNotes.push(`${clientId}: runtime verification is not recorded for surface ${surface}`);
-      }
+    const projectionEvidence = projections.map((artifact) => ({
+      projectionPath: artifact.path,
+      canonicalPath: artifact.projection.canonicalPath,
+      surface: artifact.projection.surfaceId,
+      evidenceRecorded: runtimeReceipts.some((receipt) => runtimeReceiptMatches(receipt, clientId, artifact, root, actualContentByPath.get(artifact.path))),
+    }));
+    const recorded = projectionEvidence.filter((entry) => entry.evidenceRecorded).length;
+    const selfReportedCoverage = {
+      status: recorded === 0 ? 'none' : recorded === projections.length ? 'complete' : 'partial',
+      recorded, total: projections.length, projections: projectionEvidence,
+    };
+    const runtimeVerified = false;
+    for (const receipt of runtimeReceipts) {
+      const problem = runtimeReceiptEvidenceProblem(receipt, clientId, projections, root, actualContentByPath);
+      if (problem) warnings.push(`${clientId}: ${problem}`);
     }
+    runtimeNotes.push(`${clientId}: runtime verification is not recorded by an independent observer; ${recorded}/${projections.length} projections have current self-reported evidence`);
     structureErrors.push(...structural);
-    coverage.push({ clientId, declared: true, projected, checked: projected && structural.length === 0, runtimeVerified, findings: [...structural, ...runtimeNotes] });
+    coverage.push({ clientId, declared: true, projected, checked: projected && structural.length === 0, runtimeVerified, selfReportedCoverage, findings: [...structural, ...runtimeNotes] });
   }
   return coverage;
 }
@@ -907,6 +991,34 @@ export function checkProject(scan, options = {}) {
         }
       }
     }
+    const manifestSeeds = Array.isArray(manifest.seeds) ? manifest.seeds : [];
+    if (manifest.seeds !== undefined && !Array.isArray(manifest.seeds)) {
+      structureErrors.push(`${MANIFEST_PATH}: seeds must be an array`);
+    }
+    for (const entry of manifestSeeds) {
+      if (!entry || typeof entry.path !== 'string') {
+        structureErrors.push(`${MANIFEST_PATH}: every seed entry must contain a string path`);
+        continue;
+      }
+      if (!isSafeRelative(entry.path)) {
+        structureErrors.push(`${entry.path}: manifest seed path is not a safe repository-relative path`);
+        continue;
+      }
+      if (!/^[a-f0-9]{64}$/.test(entry.sha256 ?? '')) {
+        warnings.push(`${entry.path}: manifest seed entry has no valid SHA-256; run aicg sync . to regenerate the baseline`);
+        continue;
+      }
+      let content;
+      try {
+        content = readBoundedRepositoryFile(scan.root, entry.path).bytes;
+      } catch (error) {
+        warnings.push(`${entry.path}: seed recorded in the manifest cannot be read safely (${error.message}); seeds are user-owned and are not recreated by sync`);
+        continue;
+      }
+      if (sha256(content) !== entry.sha256) {
+        warnings.push(`${entry.path}: seed content changed since the last governance generation; seeds are user-owned, so review the change and run aicg sync . to accept it as the new baseline`);
+      }
+    }
     for (const artifact of managedExpected) {
       const entry = manifestFiles.find((candidate) => candidate?.path === artifact.path);
       if (!entry) continue;
@@ -945,7 +1057,7 @@ export function checkProject(scan, options = {}) {
       }
       try {
         const actual = actualManagedHash(content, entry.ownership);
-        if (actual !== entry.sha256) structureErrors.push(`${entry.path}: managed content drifted; run aicg sync .`);
+        if (actual !== entry.sha256) structureErrors.push(`${entry.path}: managed content drifted; run \`aicg sync . --force\` to replace only the managed content (a plain \`aicg sync .\` refuses this repair), or restore the recorded content from version control.`);
       } catch (error) {
         structureErrors.push(`${entry.path}: ${error.message}`);
       }
@@ -968,6 +1080,7 @@ export function checkProject(scan, options = {}) {
         manifestProjections: projectionLayerRecorded ? manifest.projections : [],
         managedCanonicalPaths: new Set(manifestFiles.filter((entry) => typeof entry?.path === 'string').map((entry) => entry.path)),
         projectionLayerRecorded,
+        warnings,
         runtimeReceipts,
         structureErrors,
       })
@@ -1009,6 +1122,9 @@ export function checkProject(scan, options = {}) {
     const contextMap = readText(path.join(scan.root, 'docs/ai/context-map.yaml'), '');
     const contextMapRouting = contextMapStructure(contextMap);
     contextUsage = contextBudgetUsage(scan.root, contextMapRouting, contextMap);
+    if (Number.isSafeInteger(contextUsage.declared.profile) && contextUsage.conditional.effectiveBehaviorChangeTokens > contextUsage.declared.profile) {
+      warnings.push(`context budget: behavior_change closure is about ${contextUsage.profiles.behavior_change} tokens, and conditional routes can add ${contextUsage.conditional.files} files (~${contextUsage.conditional.tokens} tokens) for about ${contextUsage.conditional.effectiveBehaviorChangeTokens} tokens, above context_budget.profile_max_tokens ${contextUsage.declared.profile}; conditional routes load on demand and are not bounded by the declared ceiling`);
+    }
     for (const issue of contextMapStructureIssues(contextMapRouting, gateAssertions, config.governanceFootprint ?? 'compact')) {
       structureErrors.push(`docs/ai/context-map.yaml: ${issue}`);
     }
@@ -1187,7 +1303,7 @@ export function checkProject(scan, options = {}) {
       present: present ? 'pass' : 'fail',
       reachable: reachable ? 'pass' : 'fail',
       enforced: acceptance.status,
-      realClientVerified: 'unverified',
+      realClientVerified: deriveRealClientVerification(clientCoverage),
     },
     architecture: {
       status: config?.architecture?.status ?? 'legacy-unconfigured',
@@ -1202,8 +1318,8 @@ export function checkProject(scan, options = {}) {
     telemetry,
     boundaries: [
       'aicg check proves structure, ownership, hashes, and configured entrypoint reachability.',
-      'Client coverage distinguishes declared, projected, checked and runtime-verified; a structural checked pass never proves a real client loaded the projection.',
-      `Runtime verification is read only from ${RUNTIME_VERIFICATIONS_PATH} receipts that match the current canon and projection exactly; a missing or mismatched receipt stays unverified and is not a structural failure.`,
+      'Client coverage distinguishes structural checks from selfReportedCoverage; imported JSON observations never prove a real client loaded the projection.',
+      `Receipts in ${RUNTIME_VERIFICATIONS_PATH} record self-reported observations per exact projection identity and current content; runtimeVerified remains false because no independent client execution observer is implemented.`,
       'acceptance-results.json is validated for exact contract coverage, mandatory applicability, and negative/recovery receipt fields; aicg check keeps enforcement unverified because it does not replay those entrypoints.',
       'A declared active module graph checks statically analyzable relative JS/TS import and export directions plus cross-module public entrypoints; dynamic imports, aliases, cohesion, and single responsibility remain unverified.',
       'Real agent loading, project behavior, hooks, and operating-system execution require separate replay evidence.',
@@ -1362,7 +1478,7 @@ export function printCheck(result, json = false) {
   }
   console.log(`present=${result.evidence.present} reachable=${result.evidence.reachable} enforced=${result.evidence.enforced} real-client-verified=${result.evidence.realClientVerified}`);
   for (const coverage of result.clientCoverage ?? []) {
-    console.log(`client=${coverage.clientId} declared=${coverage.declared} projected=${coverage.projected} checked=${coverage.checked ? 'pass' : 'fail'} runtime-verified=${coverage.runtimeVerified ? 'pass' : 'unverified'}`);
+    console.log(`client=${coverage.clientId} declared=${coverage.declared} projected=${coverage.projected} checked=${coverage.checked ? 'pass' : 'fail'} runtime-verified=${coverage.runtimeVerified ? 'pass' : 'unverified'} self-reported=${coverage.selfReportedCoverage?.status ?? 'none'} (${coverage.selfReportedCoverage?.recorded ?? 0}/${coverage.selfReportedCoverage?.total ?? 0})`);
   }
   const structuralErrors = new Set(result.errors ?? []);
   for (const coverage of result.clientCoverage ?? []) {

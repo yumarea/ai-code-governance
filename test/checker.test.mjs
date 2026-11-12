@@ -197,7 +197,7 @@ test('an owner-edited canonical seed body does not break projection coverage', (
   assert.equal(coverage.runtimeVerified, false);
 });
 
-test('a matching runtime receipt flips runtimeVerified true while checked stays independent', (context) => {
+test('a legacy handwritten receipt never establishes independent runtime verification', (context) => {
   const root = fixture('runtime-match');
   context.after(() => fs.rmSync(root, { recursive: true, force: true }));
   initializeCopilotFixture(root);
@@ -206,8 +206,9 @@ test('a matching runtime receipt flips runtimeVerified true while checked stays 
   const { result, coverage } = copilotResult(root);
   assert.equal(result.ok, true, result.errors.join('; '));
   assert.equal(coverage.checked, true);
-  assert.equal(coverage.runtimeVerified, true);
-  assert.equal(coverage.findings.some((finding) => /runtime verification is not recorded/.test(finding)), false);
+  assert.equal(coverage.runtimeVerified, false);
+  assert.equal(result.evidence.realClientVerified, 'unverified');
+  assert.equal(coverage.selfReportedCoverage.status, 'none');
 });
 
 test('a mismatched runtime receipt hash keeps runtimeVerified false', (context) => {
@@ -216,9 +217,10 @@ test('a mismatched runtime receipt hash keeps runtimeVerified false', (context) 
   initializeCopilotFixture(root);
   writeRuntimeReceipt(root, { projectionSha256: '0'.repeat(64) });
 
-  const { coverage } = copilotResult(root);
+  const { result, coverage } = copilotResult(root);
   assert.equal(coverage.checked, true);
   assert.equal(coverage.runtimeVerified, false);
+  assert.equal(result.evidence.realClientVerified, 'unverified');
   assert.ok(coverage.findings.some((finding) => /runtime verification is not recorded/.test(finding)));
 });
 
