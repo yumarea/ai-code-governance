@@ -198,13 +198,19 @@ const PATH_RULES = [
     examples: ['services/foo/deploy/run.sh', 'scripts/deploy.sh', 'scripts/publish-package.mjs'],
   },
   {
-    id: 'security-and-money',
+    id: 'security',
     level: 'L3',
     tokens: [
       'auth', 'authentication', 'authorization', 'permission', 'permissions',
-      'payment', 'payments', 'billing', 'tenant', 'tenants', 'multi-tenancy',
+      'tenant', 'tenants', 'multi-tenancy',
     ],
-    examples: ['src/auth.ts', 'config/auth.yaml', 'src/check-permission.ts', 'src/authorization/policy.mjs', 'src/payments/settle.mjs'],
+    examples: ['src/auth.ts', 'config/auth.yaml', 'src/check-permission.ts', 'src/authorization/policy.mjs'],
+  },
+  {
+    id: 'money',
+    level: 'L3',
+    tokens: ['payment', 'payments', 'billing'],
+    examples: ['src/payments/settle.mjs', 'src/billing/invoice.mjs'],
   },
   {
     id: 'public-contract',
@@ -417,8 +423,8 @@ export function minimumTaskLevelFromPaths(paths, config = {}, { trustedBehaviorC
       : matchingRules).map((rule) => {
       if (bugfixCandidate && rule.id === 'production-source') return { ...rule, level: 'L1.5' };
       // A project may opt into a lightweight security-domain flow. Only the
-      // security-and-money floor can drop to L2; every other rule keeps its level.
-      if (rule.id === 'security-and-money' && securityPathLevel === 'L2') return { ...rule, level: 'L2' };
+      // security floor can drop to L2; money and every other rule keep their level.
+      if (rule.id === 'security' && securityPathLevel === 'L2') return { ...rule, level: 'L2' };
       return rule;
     });
     levels.push(maxLevel('L1', ...effectiveRules.map((rule) => rule.level)));
@@ -430,10 +436,10 @@ export function minimumTaskLevelFromPaths(paths, config = {}, { trustedBehaviorC
   return maxLevel(...levels);
 }
 
-// Changed paths that match the security-and-money rule (auth, permission, tenant, billing...).
+// Changed paths that match the security rule (auth, permission, tenant...).
 // Route reports this so an L2 security-domain flow stays visible in the plan evidence.
 export function securityDomainPaths(paths) {
-  const securityRule = PATH_RULES.find((rule) => rule.id === 'security-and-money');
+  const securityRule = PATH_RULES.find((rule) => rule.id === 'security');
   return normalizedChangedPaths(paths).filter((relative) => matchesRule(relative, securityRule));
 }
 

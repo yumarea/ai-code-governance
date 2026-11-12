@@ -359,7 +359,7 @@ test('machine policy examples are evaluated by the canonical path rules', () => 
       assert.equal(minimumTaskLevelFromPaths([relative], { confirmedRiskSignals: [] }), rule.level, `${rule.id}: ${relative}`);
     }
   }
-  const sensitive = policy.pathRules.find((rule) => rule.id === 'security-and-money');
+  const sensitive = policy.pathRules.find((rule) => rule.id === 'security');
   assert.equal(sensitive.tokenBoundary, 'path-segment-or-dot-dash-underscore');
   assert.ok(sensitive.tokens.includes('permission'));
   assert.ok(policy.pathRules.find((rule) => rule.id === 'deployment-and-publishing').patterns.includes('**/deploy/**'));
@@ -526,9 +526,14 @@ test('a project-configured security path level moves security floors to L2 witho
   const authPath = 'apps/server/src/modules/gateway/auth.ts';
   assert.equal(minimumTaskLevelFromPaths([authPath]), 'L3');
   assert.equal(minimumTaskLevelFromPaths([authPath], { taskRouting: { securityPathLevel: 'L2' } }), 'L2');
-  assert.equal(minimumTaskLevelFromPaths(['src/payment.mjs'], { taskRouting: { securityPathLevel: 'L2' } }), 'L2');
+  for (const paymentPath of ['src/payment.mjs', 'src/payments/settle.mjs', 'src/billing/invoice.mjs', 'src/auth/payments/settle.mjs']) {
+    const config = { taskRouting: { securityPathLevel: 'L2' } };
+    assert.equal(minimumTaskLevelFromPaths([paymentPath], config), 'L3', paymentPath);
+    assert.equal(routing.evaluateCompletionTaskRoute([paymentPath], config, 'L2').status, 'upgrade-required', paymentPath);
+  }
   assert.equal(minimumTaskLevelFromPaths(['db/migrations/001.sql'], { taskRouting: { securityPathLevel: 'L2' } }), 'L3');
   assert.deepEqual(routing.securityDomainPaths([authPath, 'src/widget.mjs']), [authPath]);
+  assert.deepEqual(routing.securityDomainPaths(['src/payments/settle.mjs', 'src/billing/invoice.mjs']), []);
   const policy = taskRoutingPolicy({ artifactLanguage: 'en', taskRouting: { securityPathLevel: 'L2' } });
   assert.equal(policy.projectSecurityPathLevel, 'L2');
   assert.equal(taskRoutingPolicy({ artifactLanguage: 'en' }).projectSecurityPathLevel, undefined);

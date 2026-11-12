@@ -109,9 +109,8 @@ export function scanInputDescriptor(scan) {
   return {
     schemaVersion: 1,
     policyVersion: POLICY_VERSION,
-    // The absolute checkout path is environment, not repo content: including it made an
-    // identical tree at another directory produce a different plan hash and forced a new
-    // approval after clone/move. Content is already bound through file snapshots below.
+    // Content identity survives checkout relocation. Execution-plan approval separately
+    // binds its target root, so a relocated checkout still requires its own approval.
     projectMode: scan.projectMode,
     repositoryFamily: scan.repositoryFamily ?? null,
     scanIgnore: scanIgnorePolicy(scan.scanIgnore),

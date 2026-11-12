@@ -86,7 +86,7 @@ function discardTemporary(temporary, error) {
   }
 }
 
-export function writeAtomicFile(target, content, mode = null) {
+export function writeAtomicFile(target, content, mode = null, { requireAtomic = false } = {}) {
   fs.mkdirSync(path.dirname(target), { recursive: true });
   const directory = path.dirname(target);
   const temporary = path.join(directory, `.${path.basename(target)}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`);
@@ -108,7 +108,7 @@ export function writeAtomicFile(target, content, mode = null) {
     fs.renameSync(temporary, target);
     return true;
   } catch (error) {
-    if (!REPLACE_RESISTANT.has(error.code)) {
+    if (requireAtomic || !REPLACE_RESISTANT.has(error.code)) {
       discardTemporary(temporary, error);
       throw error;
     }

@@ -44,7 +44,7 @@ For AI coding agents (drive these from the chat, not by hand):
   route   Plan task depth and recommend approved project Agent roles without launching an Agent or editing code.
   flow    Start or inspect the project flow ledger: record the routed task level and the requirement/plan/report evidence an L2/L3 delivery must bind.
   telemetry  Record one gate observation in the evidence plane and report hysteresis-gated promote / tighten / widen recommendations; it never changes a rule by itself.
-  client  Record a runtime verification receipt from structured evidence (probe.command + observations) bound to the exact canonical and projection bytes; check then reports runtime-verified. The receipt is written with --yes and stores the evidence content hash.
+  client  Record self-reported observations from JSON (probe.command + observations), bound to one exact canonical/projection identity and current content. --yes writes the receipt; check reports selfReportedCoverage, while runtime verification stays unverified. Submitted commands are never executed.
 
 Advanced delivery (agent runtime, optional; each name keeps its full reference below):
   aicg delivery session <start|status|step|resume|cancel> [path] --session <id> [--agent <id>] [--profile advisory|production] [--requirement <relative-json> | --text <request>] [--json]
@@ -134,6 +134,7 @@ export const HELP_ZH = `AI 代码治理 CLI
   doctor        检查本地环境并输出报告；同时覆盖原 assess / architecture / standards / team 的只读分类。
   route         按任务证据规划流程并建议已审批的项目 Agent 角色，不启动 Agent 或修改代码。
   flow          启动或查看项目流程账本：记录任务分级，以及 L2/L3 交付必须绑定的需求 / plan / 测试报告证据。
+  client        按单个投影记录自报 JSON 观察及当前内容哈希；不执行提交的命令。--yes 保存回执；check 报告 selfReportedCoverage，实际运行仍未独立验证。
   telemetry     在证据面记录一次 gate 观测，输出带迟滞的 promote / tighten / widen 建议；它不会自行改动规则。
 
 高级交付（Agent 运行时，可选；每个任务保留下方完整说明）：

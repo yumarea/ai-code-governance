@@ -12,15 +12,17 @@ const WRITE_SIGNAL = /(?:修复|修改|更改|改动|新增|添加|实现|重构
 const READ_ONLY_SIGNAL = /(?:只读|仅(?:做|进行)?(?:评估|审查|检查|分析|查看|解释|读取|调研|复核|总结)|只(?:做|进行)?(?:评估|审查|检查|分析|查看|解释|读取|调研|复核|总结)|\bread[- ]only\b|\b(?:review|analyse|analyze|inspect|evaluate|check|explain)\s+only\b|\bonly\s+(?:review|analyse|analyze|inspect|evaluate|check|explain)\b)/gi;
 const HIGH_RISK_SIGNAL = /(?:迁移|发布|支付|权限|认证|migration|deploy|release|payment|authorization|authentication)/i;
 // "部署" is also an ordinary business noun (模型部署/部署管理/部署记录). Only treat it as an
-// infrastructure action when a write verb precedes it or it points at a runtime target.
-const DEPLOY_ACTION_PREFIX = /(?:修复|修改|更改|调整|执行|进行|完成|准备|回滚|重新|手动|自动|上线|升级|编写|更新|实施|改|把|将)[^，。；;,.!?！？\n]{0,8}(?:部署|deploy(?:ment)?s?)/gi;
-const DEPLOY_INFRA_TARGET = /(?:部署|deploy(?:ment)?s?)[^，。；;,.!?！？\n]{0,8}(?:到|至|上|进|环境|集群|服务器|生产|线上|预发|机房|k8s|docker|compose|容器|节点|主机|云)/gi;
+// infrastructure action when an execution verb precedes it or it names runtime machinery.
+// Generic editing verbs also apply to business UI, so they are not execution evidence.
+const DEPLOY_ACTION_PREFIX = /(?:执行|进行|完成|准备|回滚|重新|手动|自动|实施)[^，。；;,.!?！？\n]{0,8}(?:部署|deploy(?:ment)?s?)/gi;
+const DEPLOY_INFRA_TARGET = /(?:部署|deploy(?:ment)?s?)[^，。；;,.!?！？\n]{0,8}(?:到|至|环境|集群|服务器|生产|线上|预发|机房|k8s|docker|compose|容器|节点|主机|云|脚本|配置|流水线|命令)/gi;
+const DEPLOY_WRITE_SIGNAL = /(?:(?:执行|进行|完成|准备|回滚|重新|手动|实施)[^，。；;,.!?！？\n]{0,8}部署|(?:将|把)[^，。；;,.!?！？\n]{0,8}部署(?:到|至)[^，。；;,.!?！？\n]{1,16}|部署(?:到|至)[^，。；;,.!?！？\n]{1,16})/gi;
 const BUSINESS_SIGNAL = /(?:业务|合同|需求|规则|流程|business|contract|requirements|workflow)/i;
 // Security semantics are usually stated in prose before any implementation path exists (for
 // example "Ed25519 验签" or "应用凭证轮换"). Treat them as a high-consequence signal so a
 // planning-time route does not silently return a low level that the later code change should
 // never have had.
-const SECURITY_SIGNAL = /(?:鉴权|验签|凭证|密钥|签名|公钥|私钥|轮换|nonce|csrf|jwt|oauth|rbac|acl|访问控制|越权|提权|身份校验|权限校验|授权|认证|租户|隔离级别|multi-tenancy|tenant|permission|authorization|authentication|payment|billing)/gi;
+const SECURITY_SIGNAL = /(?:鉴权|验签|凭证|密钥|签名|公钥|私钥|轮换|访问控制|越权|提权|身份校验|权限校验|授权|认证|租户|隔离级别|\b(?:nonce|csrf|jwt|oauth|rbac|acl|multi-tenancy|tenants?|permissions?|authorization|authentication|payments?|billing)\b)/gi;
 
 function infrastructureDeploySignal(text) {
   DEPLOY_ACTION_PREFIX.lastIndex = 0;
@@ -65,7 +67,13 @@ function isNegatedWriteSignal(text, index) {
 }
 
 export function classifyTaskTextIntent(text) {
-  const writeMatches = [...text.matchAll(WRITE_SIGNAL)];
+  // Deployment execution is itself a write intent, even without a generic editing verb.
+  // Explanations and questions about that action do not become execution requests.
+  const deployWrites = [...text.matchAll(DEPLOY_WRITE_SIGNAL)].filter((match) => {
+    const prefix = clausePrefix(text, match.index);
+    return !/^\s*(?:请)?(?:说明|解释|介绍|如何|怎么|怎样|是否|能否|评估|审查|检查|分析|查看|调研|复核|总结)(?![^\n]*(?:但|然后|而是))[^\n]*$/.test(prefix);
+  });
+  const writeMatches = [...text.matchAll(WRITE_SIGNAL), ...deployWrites].sort((left, right) => left.index - right.index);
   const positiveWriteSignals = [];
   const negatedWriteSignals = [];
   for (const match of writeMatches) {
@@ -154,7 +162,7 @@ export function planTask(root, { text, paths = [], taskKind = 'feature', bugfix 
     warnings.push('security-sensitive wording was detected without --paths; text-only routing cannot tell which security surface will change, so treat the returned level and approvals as a lower bound. Re-run with --paths <repository-relative paths> before acting.');
   }
   if (securityPaths.length && securityPathLevel === 'L2') {
-    warnings.push('security-domain paths are routed through the project lightweight L2 flow (taskRouting.securityPathLevel=L2); record the security review (threat/abuse cases, authorization matrix, rotation/expiry) in the task report before completion.');
+    warnings.push(`The project sets the security-path floor to L2 (taskRouting.securityPathLevel=L2); the final route is ${effectiveLevel} after all text, path and risk rules. Record the security review (threat/abuse cases, authorization matrix, rotation/expiry) in the task report before completion.`);
   }
   return {
     schemaVersion: 1,
