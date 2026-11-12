@@ -121,14 +121,16 @@ test('verification hashes binary inputs as raw bytes and retains bounds and link
   write(root, relative, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xfe, 0, 1]));
   assert.equal(replay().status, 'recorded-evidence-invalid');
   unit.verification.evidence = recordWorkUnitVerification(root, scanProject(root), unit, verification);
-  const modeTarget = path.join(root, relative);
-  const originalMode = fs.statSync(modeTarget).mode & 0o777;
-  // Windows chmod only changes the writable bit.
-  fs.chmodSync(modeTarget, process.platform === 'win32' ? 0o444 : 0o755);
-  try {
-    assert.equal(replay().status, 'recorded-evidence-invalid');
-  } finally {
-    fs.chmodSync(modeTarget, originalMode);
+  // Node on Windows cannot change the POSIX executable bit.
+  if (process.platform !== 'win32') {
+    const modeTarget = path.join(root, relative);
+    const originalMode = fs.statSync(modeTarget).mode & 0o777;
+    fs.chmodSync(modeTarget, 0o755);
+    try {
+      assert.equal(replay().status, 'recorded-evidence-invalid');
+    } finally {
+      fs.chmodSync(modeTarget, originalMode);
+    }
   }
   fs.unlinkSync(path.join(root, relative)); fs.symlinkSync('../package.json', path.join(root, relative));
   assert.equal(replay().status, 'recorded-evidence-invalid');
