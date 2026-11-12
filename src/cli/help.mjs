@@ -32,6 +32,7 @@ For AI coding agents (drive these from the chat, not by hand):
   aicg flow <start|status> [path] [--text <task>] [--paths <relative-path,...>] [--json]
   aicg telemetry <record|status> [path] [--task-level L0|L1|L2|L3] [--json]
   aicg client verify [path] --client <id> --evidence <relative-json> [--projection <relative> | --canonical <relative>] [--surface <id>] [--yes|--dry-run] [--json]
+  aicg conventions refresh [path] [--dry-run] [--yes] [--json]
   aicg delivery <name> ...   Governed delivery loop; names: session, inspect, work-unit, test-case, complete, hook, release-check.
   aicg --version
 
@@ -45,6 +46,7 @@ For AI coding agents (drive these from the chat, not by hand):
   flow    Start or inspect the project flow ledger: record the routed task level and the requirement/plan/report evidence an L2/L3 delivery must bind.
   telemetry  Record one gate observation in the evidence plane and report hysteresis-gated promote / tighten / widen recommendations; it never changes a rule by itself.
   client  Record self-reported observations from JSON (probe.command + observations), bound to one exact canonical/projection identity and current content. --yes writes the receipt; check reports selfReportedCoverage, while runtime verification stays unverified. Submitted commands are never executed.
+  conventions  Refresh only the user-owned project convention catalog seed from the current evidence; rejected receipts stay excluded and --yes is required to write.
 
 Advanced delivery (agent runtime, optional; each name keeps its full reference below):
   aicg delivery session <start|status|step|resume|cancel> [path] --session <id> [--agent <id>] [--profile advisory|production] [--requirement <relative-json> | --text <request>] [--json]
@@ -125,6 +127,7 @@ export const HELP_ZH = `AI 代码治理 CLI
   aicg flow <start|status> [路径] [--text <任务>] [--paths <相对路径,...>] [--json]
   aicg telemetry <record|status> [路径] [--task-level L0|L1|L2|L3] [--json]
   aicg client verify [路径] --client <id> --evidence <相对路径.json> [--projection <相对路径> | --canonical <相对路径>] [--surface <id>] [--yes|--dry-run] [--json]
+  aicg conventions refresh [路径] [--dry-run] [--yes] [--json]
   aicg delivery <任务> ...   受治理交付闭环；任务：session、inspect、work-unit、test-case、complete、hook、release-check。
   aicg --version
 
@@ -136,6 +139,7 @@ export const HELP_ZH = `AI 代码治理 CLI
   flow          启动或查看项目流程账本：记录任务分级，以及 L2/L3 交付必须绑定的需求 / plan / 测试报告证据。
   client        按单个投影记录自报 JSON 观察及当前内容哈希；不执行提交的命令。--yes 保存回执；check 报告 selfReportedCoverage，实际运行仍未独立验证。
   telemetry     在证据面记录一次 gate 观测，输出带迟滞的 promote / tighten / widen 建议；它不会自行改动规则。
+  conventions   只刷新用户自有的项目约定证据目录，把当前观察作为新基线；已 reject 的候选不会重新出现，写入必须带 --yes。
 
 高级交付（Agent 运行时，可选；每个任务保留下方完整说明）：
   aicg delivery session <start|status|step|resume|cancel> [路径] --session <标识> [--agent <标识>] [--profile advisory|production] [--requirement <相对路径.json> | --text <需求>] [--json]

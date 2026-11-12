@@ -217,7 +217,7 @@ export function projectConventionIssues(root, scan = null) {
     if (current) {
       const refreshed = current.candidates.find((entry) => entry.id === candidate.id);
       if (!refreshed || adaptiveDecisionEvidenceHash(refreshed) !== adaptiveDecisionEvidenceHash(candidate)) {
-        issues.push({ status: 'stale', reason: `${candidate.id}: observed project convention evidence changed; fresh evidence-bound add/defer/reject decision required` });
+        issues.push({ status: 'stale', reason: `${candidate.id}: observed project convention evidence changed; fresh evidence-bound add/defer/reject decision required. To accept the currently observed evidence as the new baseline, run \`aicg conventions refresh . --yes\`` });
       }
     }
     if (typeof candidate.skill === 'string') try {

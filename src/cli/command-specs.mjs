@@ -37,6 +37,7 @@ export const COMMAND_FLAGS = Object.freeze({
   flow: new Set(['text', 'paths', 'task-kind', 'json', 'help']),
   telemetry: new Set(['task-level', 'json', 'help']),
   client: new Set(['client', 'evidence', 'canonical', 'projection', 'surface', 'json', 'yes', 'dry-run', 'help']),
+  conventions: new Set(['dry-run', 'json', 'yes', 'help']),
   help: new Set(['locale', 'help']),
 });
 

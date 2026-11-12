@@ -73,6 +73,9 @@ export function parseArgs(argv, {
   } else if (command === 'client') {
     action = args.shift() ?? null;
     if (action !== 'verify') throw usageError('client requires an action: verify.');
+  } else if (command === 'conventions') {
+    action = args.shift() ?? null;
+    if (action !== 'refresh') throw usageError('conventions requires an action: refresh.');
   }
 
   let target = '.';

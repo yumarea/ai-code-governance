@@ -21,6 +21,7 @@ export const COMMAND_HANDLERS = Object.freeze({
   flow: handler('./commands/flow.mjs', 'flowCommand', ['target', 'action', 'options']),
   telemetry: handler('./commands/telemetry.mjs', 'telemetryCommand', ['target', 'action', 'options']),
   client: handler('./commands/client.mjs', 'clientCommand', ['target', 'action', 'options']),
+  conventions: handler('./commands/conventions.mjs', 'conventionsCommand', ['target', 'action', 'options']),
   init: handler('./commands/init.mjs', 'initCommand'),
   handoff: handler('./commands/handoff.mjs', 'handoffCommand'),
   config: handler('./commands/configuration.mjs', 'configurationCommand', ['target', 'action', 'options']),
