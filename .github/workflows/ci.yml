@@ -60,7 +60,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          node -e "const fs=require('fs');fs.writeFileSync('platform-leg.json',JSON.stringify({platform:'${{ runner.os }}',node:'${{ matrix.node }}',runner:'${{ matrix.os }}',status:'${{ job.status }}'}))"
+          node -e "const fs=require('fs');fs.writeFileSync('platform-leg.json',JSON.stringify({platform:process.platform,node:'${{ matrix.node }}',runner:'${{ matrix.os }}',status:'${{ job.status }}'}))"
           cat platform-leg.json
       - uses: actions/upload-artifact@v4
         if: always()
@@ -82,7 +82,7 @@ jobs:
           node - <<'NODE'
           const fs = require('fs');
           const path = require('path');
-          const supported = { Linux: 'linux', Darwin: 'darwin', Windows: 'win32' };
+          const supported = ['darwin', 'linux', 'win32'];
           const supportedNodes = ['22', '24'];
           const legs = [];
           const root = 'legs';
@@ -92,10 +92,8 @@ jobs:
               if (fs.existsSync(file)) legs.push(JSON.parse(fs.readFileSync(file, 'utf8')));
             }
           }
-          const verifiedPlatforms = Object.entries(supported)
-            .filter(([platform]) => supportedNodes.every((node) =>
-              legs.some((leg) => leg.platform === platform && leg.node === node && leg.status === 'success')))
-            .map(([, platform]) => platform).sort();
+          const verifiedPlatforms = supported.filter((platform) => supportedNodes.every((node) =>
+            legs.some((leg) => leg.platform === platform && leg.node === node && leg.status === 'success')));
           const failedLegs = legs.filter((leg) => leg.status !== 'success');
           const fullExpected = process.env.FULL_RESULT !== 'skipped';
           const state = {
@@ -114,7 +112,7 @@ jobs:
           };
           fs.writeFileSync('platform-state.json', JSON.stringify(state, null, 2));
           console.log(JSON.stringify(state, null, 2));
-          if (fullExpected && (process.env.FULL_RESULT !== 'success' || verifiedPlatforms.length !== Object.keys(supported).length)) {
+          if (fullExpected && (process.env.FULL_RESULT !== 'success' || verifiedPlatforms.length !== supported.length)) {
             console.error('The full matrix failed or is missing successful platform evidence.');
             process.exit(1);
           }

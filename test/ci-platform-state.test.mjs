@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +21,7 @@ test('platform state is published from current run evidence including both Windo
   assert.match(workflow, /platform-state/);
   assert.match(workflow, /needs:\s*\[?\s*fast/);
   assert.match(workflow, /actions\/upload-artifact/);
-  assert.match(workflow, /Windows: 'win32'/);
+  assert.match(workflow, /platform:process\.platform/);
   assert.doesNotMatch(workflow, /continue-on-error/);
   assert.doesNotMatch(workflow, /dangerously|--full-auto|--yolo/);
 });
@@ -43,5 +45,29 @@ test('every matrix leg records its own real status before the state job reads it
   const fullJob = workflow.slice(workflow.indexOf('full:'), workflow.indexOf('platform-state:'));
   assert.match(fullJob, /status:\s*'\$\{\{\s*job\.status\s*\}\}'/);
   assert.match(fullJob, /if:\s*always\(\)/);
-  assert.match(workflow, /verifiedPlatforms\.length !== Object\.keys\(supported\)\.length/);
+  assert.match(workflow, /verifiedPlatforms\.length !== supported\.length/);
+});
+
+test('platform state accepts the actual Node platform IDs and requires both versions', (context) => {
+  const script = workflow.match(/node - <<'NODE'\n([\s\S]+?)^ +NODE$/m)?.[1];
+  assert.ok(script, 'platform state script is present');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-platform-'));
+  context.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const platform of ['darwin', 'linux', 'win32']) {
+    for (const node of ['22', '24']) {
+      const artifact = path.join(root, 'legs', platform + '-' + node);
+      fs.mkdirSync(artifact, { recursive: true });
+      fs.writeFileSync(path.join(artifact, 'platform-leg.json'), JSON.stringify({ platform, node, status: 'success' }));
+    }
+  }
+  const run = (fullResult) => spawnSync(process.execPath, ['-e', script], {
+    cwd: root, env: { ...process.env, FULL_RESULT: fullResult }, encoding: 'utf8',
+  });
+  const readPlatforms = () => JSON.parse(fs.readFileSync(path.join(root, 'platform-state.json'), 'utf8')).verifiedPlatforms;
+  const success = run('success');
+  assert.equal(success.status, 0, success.stderr);
+  assert.deepEqual(readPlatforms(), ['darwin', 'linux', 'win32']);
+  fs.rmSync(path.join(root, 'legs', 'win32-24'), { recursive: true });
+  assert.equal(run('success').status, 1);
+  assert.deepEqual(readPlatforms(), ['darwin', 'linux']);
 });
