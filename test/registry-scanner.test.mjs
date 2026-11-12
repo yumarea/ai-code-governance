@@ -488,8 +488,12 @@ test('package metadata rejects a file that grows after the inventory size check'
 });
 
 
-for (const change of ['same-size-modification', 'path-replacement']) {
-  test(`package metadata rejects ${change} during its bounded read`, (context) => {
+for (const { change, blockedCode = null } of [
+  { change: 'same-size-modification' },
+  { change: 'path-replacement' },
+  ...['EPERM', 'EACCES', 'EBUSY'].map((blockedCode) => ({ change: 'path-replacement', blockedCode })),
+]) {
+  test(`package metadata rejects ${change}${blockedCode ? ` blocked with ${blockedCode}` : ''} during its bounded read`, (context) => {
     const root = fixture(`package-${change}`);
     const outside = fixture(`package-${change}-outside`);
     context.after(() => {
@@ -507,9 +511,20 @@ for (const change of ['same-size-modification', 'path-replacement']) {
     fs.chmodSync(replacement, stat.mode & 0o777);
     fs.utimesSync(replacement, stat.atime, stat.mtime);
 
+    if (blockedCode) {
+      const rename = fs.renameSync;
+      context.mock.method(fs, 'renameSync', (source, destination) => {
+        if (source === replacement && destination === packagePath) {
+          throw Object.assign(new Error('Simulated open-file replacement denial.'), { code: blockedCode });
+        }
+        return rename(source, destination);
+      });
+    }
     const read = fs.readSync;
     let packageReads = 0;
+    let attempted = false;
     let mutated = false;
+    let mutationError = null;
     context.mock.method(fs, 'readSync', (descriptor, bytes, offset, length, position) => {
       const count = read(descriptor, bytes, offset, length, position);
       if (count && bytes.subarray(offset, offset + count).toString('utf8') === before) {
@@ -517,20 +532,40 @@ for (const change of ['same-size-modification', 'path-replacement']) {
         // The first read collects dependency facts. Change the file while the shared
         // package metadata snapshot is being read, before its post-read validation.
         if (packageReads === 2) {
-          if (change === 'path-replacement') fs.renameSync(replacement, packagePath);
-          else {
-            fs.writeFileSync(packagePath, after);
-            const changedTime = new Date(stat.mtimeMs - 60_000);
-            fs.utimesSync(packagePath, changedTime, changedTime);
+          attempted = true;
+          try {
+            if (change === 'path-replacement') fs.renameSync(replacement, packagePath);
+            else {
+              fs.writeFileSync(packagePath, after);
+              const changedTime = new Date(stat.mtimeMs - 60_000);
+              fs.utimesSync(packagePath, changedTime, changedTime);
+            }
+            mutated = true;
+          } catch (error) {
+            // The scanner rejects read failures. Retain the error so an unexpected
+            // fixture failure cannot disappear inside that fail-closed behavior.
+            mutationError = error;
+            throw error;
           }
-          mutated = true;
         }
       }
       return count;
     });
     const scan = scanProject(root);
-    assert.equal(mutated, true, 'the mutation must happen during the metadata snapshot read');
-    assert.equal(fs.readFileSync(packagePath, 'utf8'), after);
+    assert.equal(attempted, true, 'the mutation must be attempted during the metadata snapshot read');
+    if (mutationError) {
+      const expectedDenial = change === 'path-replacement'
+        && (blockedCode ? mutationError.code === blockedCode
+          : process.platform === 'win32' && ['EPERM', 'EACCES', 'EBUSY'].includes(mutationError.code));
+      assert.equal(expectedDenial, true, `Unexpected mutation failure: ${mutationError.stack}`);
+      assert.equal(mutated, false);
+      assert.equal(fs.readFileSync(packagePath, 'utf8'), before);
+      assert.equal(fs.readFileSync(replacement, 'utf8'), after);
+    } else {
+      assert.equal(blockedCode, null, 'the simulated replacement denial must be exercised');
+      assert.equal(mutated, true, 'POSIX replacement and same-size modification must change the file');
+      assert.equal(fs.readFileSync(packagePath, 'utf8'), after);
+    }
     assert.equal(scan.projectName, path.basename(root));
     assert.notEqual(scan.projectMode, 'monorepo');
     assert.deepEqual(scan.commands, []);
