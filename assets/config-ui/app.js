@@ -1,39 +1,46 @@
+import { translateConfiguration } from './locale.mjs';
+
+const locale = document.documentElement.lang;
+const t = (id, values) => translateConfiguration(locale, id, values);
+const listFormat = new Intl.ListFormat(locale, { style: 'short', type: 'unit' });
+const formatList = (items) => listFormat.format(items);
+
 const session = document.querySelector('meta[name="aicg-session"]').content;
 const $ = (id) => document.getElementById(id);
 // Owner-facing labels: [short name, what it actually does]. The page is the owner's
 // surface, so a capability's consequence matters more than its internal key.
 const featureLabels = {
-  knowledge: ['项目知识', '记录项目里的约定和背景。'],
-  taskRuntime: ['长任务', '支持跨多次会话的任务结构。'],
-  hooks: ['提交前检查', 'git 提交前自动运行治理检查。'],
-  externalWorkflows: ['外部流程对接', '与外部流程系统衔接所需的材料。'],
-  ciIntegration: ['CI 集成', '生成持续集成需要的入口。'],
-  deliveryLoop: ['需求到测试闭环', '生成从需求到测试的完整流程模板。'],
-  aiAssist: ['AI 复核', '应用后让 AI 只读复核并评分（目前支持 Codex）。'],
+  knowledge: [t('project-knowledge'), t('record-project-conventions-and-context')],
+  taskRuntime: [t('long-running-tasks'), t('support-tasks-that-span-multiple-sessions')],
+  hooks: [t('pre-commit-checks'), t('run-governance-checks-before-each-git-commit')],
+  externalWorkflows: [t('external-workflows'), t('generate-material-for-connecting-external-workflows')],
+  ciIntegration: [t('ci-integration'), t('generate-entrypoints-for-continuous-integration')],
+  deliveryLoop: [t('requirements-through-testing'), t('generate-workflow-templates-from-requirements-through-testing')],
+  aiAssist: [t('ai-review'), t('after-applying-have-ai-review-and-score')],
 };
 // The page offers a curated five-client order (CONFIG_UI_CLIENTS in configuration-web.mjs);
 // labels come from the agent registry, and these lines only explain each client's entrypoint.
 const clientHints = {
-  deepseek: '生成 AGENTS.md 与 .dsh/skills 入口',
-  codex: '生成 AGENTS.md 与 .agents/skills 入口',
-  cursor: '生成 Cursor 规则与技能入口',
-  'claude-code': '生成 CLAUDE.md 与 .claude/skills 入口',
-  'github-copilot': '生成 .github 下的说明与技能入口',
+  deepseek: t('generate-agents-md-and-dsh-skills-entrypoints'),
+  codex: t('generate-agents-md-and-agents-skills-entrypoints'),
+  cursor: t('generate-cursor-rules-and-skill-entrypoints'),
+  'claude-code': t('generate-claude-md-and-claude-skills-entrypoints'),
+  'github-copilot': t('generate-instructions-and-skills-under-github'),
 };
 const osLabels = { macos: 'macOS', windows: 'Windows', linux: 'Linux' };
-const strategyLabels = { 'keep-existing': '保持不动', 'new-code-standard': '只约束新代码', 'staged-migration': '分阶段改造' };
+const strategyLabels = { 'keep-existing': t('keep-as-is'), 'new-code-standard': t('new-code-only'), 'staged-migration': t('staged-migration') };
 const familyLabels = {
-  'web-frontend': '浏览器前端技术栈', 'web-backend': '服务端 Web 技术栈', dotnet: '.NET 平台',
-  'native-mobile': '原生移动应用', 'hybrid-mobile': '跨端移动应用', desktop: '桌面应用',
-  'systems-embedded': '系统或嵌入式开发', generic: '扫描无法确认具体技术栈时使用',
+  'web-frontend': t('browser-frontend-stack'), 'web-backend': t('server-side-web-stack'), dotnet: t('net-platform'),
+  'native-mobile': t('native-mobile-app'), 'hybrid-mobile': t('cross-platform-mobile-app'), desktop: t('desktop-app'),
+  'systems-embedded': t('systems-or-embedded-development'), generic: t('use-when-the-scan-cannot-identify-a'),
 };
 const stackLabels = {
-  'frontend-react': 'React 前端', 'frontend-vue': 'Vue 前端', 'frontend-angular': 'Angular 前端',
-  'frontend-svelte': 'Svelte 前端', 'backend-node': 'Node.js 服务端', 'backend-java': 'Java 服务端',
-  'backend-python': 'Python 服务端', 'backend-go': 'Go 服务端', 'backend-php': 'PHP 服务端',
-  'platform-dotnet': '.NET 平台', 'platform-android': 'Android 原生', 'platform-ios': 'iOS 原生',
-  'platform-hybrid-mobile': '跨端移动', 'platform-desktop': '桌面应用', 'platform-c-cpp': 'C/C++ 系统开发',
-  'generic-unknown': '通用 / 暂未识别',
+  'frontend-react': t('react-frontend'), 'frontend-vue': t('vue-frontend'), 'frontend-angular': t('angular-frontend'),
+  'frontend-svelte': t('svelte-frontend'), 'backend-node': t('node-js-backend'), 'backend-java': t('java-backend'),
+  'backend-python': t('python-backend'), 'backend-go': t('go-backend'), 'backend-php': t('php-backend'),
+  'platform-dotnet': t('net-platform'), 'platform-android': t('native-android'), 'platform-ios': t('native-ios'),
+  'platform-hybrid-mobile': t('cross-platform-mobile'), 'platform-desktop': t('desktop-app'), 'platform-c-cpp': t('c-c-systems-development'),
+  'generic-unknown': t('generic-or-unknown'),
 };
 let base = null;
 let sha = null;
@@ -56,6 +63,16 @@ let nativePickerAvailable = false;
 let routeStage = 'select';
 let currentHandoff = null;
 
+function describeFamily(family, includePaths = true) {
+  const members = family.members ?? [];
+  const skipped = family.skipped?.length ?? 0;
+  return t('member-repositories', {
+    count: members.length,
+    paths: includePaths && members.length ? ' (' + formatList(members) + ')' : '',
+    skipped: skipped ? t('not-checked-out', { count: skipped }) : '',
+  });
+}
+
 function updateRouteGuide(stage = routeStage) {
   routeStage = stage;
   const lifecycle = $('lifecycle')?.value;
@@ -63,13 +80,13 @@ function updateRouteGuide(stage = routeStage) {
   $('route-existing')?.classList.toggle('current', lifecycle === 'existing' && stage !== 'select');
   const status = $('route-status');
   if (!status) return;
-  if (stage === 'select') status.textContent = '先选择项目文件夹；选择和扫描不会修改项目文件。';
-  else if (stage === 'applied') status.textContent = '治理文件已应用。下一步运行项目检查，并根据代码和测试证据补齐未验证的内容；应用不等于业务验收。';
-  else if (stage === 'preview-blocked') status.textContent = '已预览，但有冲突或待处理项。先解决页面列出的问题，再重新预览；治理文件尚未应用。';
-  else if (stage === 'preview') status.textContent = '配置已保存，变更计划已预览。核对新增、更新和覆盖的文件后再点“应用到项目”；治理文件尚未应用。';
-  else if (lifecycle === 'greenfield') status.textContent = '这是新项目：确认 AI 工具和目标技术后保存并预览；应用后还需要检查，不能把未建立的架构当作已有事实。';
-  else if (lifecycle === 'existing') status.textContent = '这是现有项目：先核对扫描结果和旧规则。默认保留业务代码；预览差异后应用，再检查哪些业务内容仍缺证据。';
-  else status.textContent = '项目状态还不能确定。请先选“全新项目”或“已有业务代码”，再保存并预览。';
+  if (stage === 'select') status.textContent = t('select-a-project-folder-to-begin-selection');
+  else if (stage === 'applied') status.textContent = t('governance-files-are-applied-run-project-checks');
+  else if (stage === 'preview-blocked') status.textContent = t('preview-ready-with-issues-to-address-resolve');
+  else if (stage === 'preview') status.textContent = t('configuration-saved-and-changes-previewed-review-the');
+  else if (lifecycle === 'greenfield') status.textContent = t('for-a-new-project-confirm-the-ai');
+  else if (lifecycle === 'existing') status.textContent = t('for-an-existing-project-review-the-scan');
+  else status.textContent = t('project-state-is-unclear-choose-new-project');
 }
 
 // Feedback must be visible wherever the owner is looking. The page action bar is sticky at the
@@ -115,6 +132,20 @@ function invalidate() {
   if (currentRoot) updateRouteGuide('configure');
 }
 
+// Translate common interaction errors while preserving server diagnostics for troubleshooting.
+function describeApiError(raw) {
+  const messageIds = {
+    "No system folder picker is available. Enter the path manually.": 'no-system-folder-picker-is-available-enter',
+    "Another operation is running.": 'another-operation-is-running',
+    "Configuration changed on disk. Reload before saving.": 'configuration-changed-on-disk-reload-before-saving',
+    "Preview the saved configuration again before applying.": 'preview-the-saved-configuration-again-before-applying',
+    "Save the configuration before previewing.": 'save-the-configuration-before-previewing',
+    "Select a project directory first.": 'select-a-project-directory-first',
+  };
+  if (Object.hasOwn(messageIds, raw)) return t(messageIds[raw]);
+  return t('could-not-complete-the-operation') + '\n' + raw;
+}
+
 async function api(route, body) {
   controller?.abort();
   controller = new AbortController();
@@ -126,10 +157,10 @@ async function api(route, body) {
     const details = Array.isArray(result.verificationErrors) ? result.verificationErrors : [];
     const raw = result.error || ('HTTP ' + response.status);
     const error = /approved project team is missing a required field/.test(raw)
-      ? '旧版项目 Agent 团队只有启用标记，没有批准记录。请点页面上方的「备份并重建基线」，原配置会先备份。'
+      ? t('the-legacy-project-agent-team-has-no')
       : /managed architecture configuration drifted|adaptive decision receipts drifted/.test(raw)
-      ? '治理配置与账本不一致（漂移），AICG 拒绝在漂移的基线上预览或改写。请点页面上方的「备份并重建基线」。'
-      : raw;
+      ? t('the-governance-configuration-differs-from-its-ledger')
+      : describeApiError(raw);
     throw new Error([error].concat(details).join('\n'));
   }
   return result;
@@ -142,22 +173,22 @@ function renderTrustWarning(trust) {
   if (!box) return;
   box.replaceChildren();
   if (!trust || trust.state === 'none' || (trust.state === 'trusted' && !trust.legacyUnapprovedTeam)) { box.hidden = true; return; }
-  const short = (value) => (value ? value.slice(0, 12) + '…' : '（缺失）');
+  const short = (value) => (value ? value.slice(0, 12) + '…' : t('missing'));
   const title = document.createElement('strong');
   const line = document.createElement('p');
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'primary';
-  button.textContent = '备份并重建基线';
+  button.textContent = t('back-up-and-rebuild-baseline');
   if (trust.legacyUnapprovedTeam) {
-    title.textContent = '旧版项目 Agent 团队缺少批准记录，暂时无法预览。';
-    line.textContent = '重建前会备份原配置；未批准的技能管理会停用，原文件保留。';
+    title.textContent = t('preview-blocked-the-legacy-project-agent-team');
+    line.textContent = t('the-original-configuration-is-backed-up-unapproved');
   } else if (trust.state === 'unrecorded') {
-    title.textContent = '治理配置没有可信账本记录，AICG 不会直接改写它。';
-    line.textContent = '当前文件 ' + short(trust.actualSha);
+    title.textContent = t('aicg-needs-a-trusted-ledger-record-before');
+    line.textContent = t('current-file', { actual: short(trust.actualSha) });
   } else {
-    title.textContent = '治理配置与账本不一致（漂移），无法预览或改写。';
-    line.textContent = '账本记录 ' + short(trust.expectedSha) + ' · 当前文件 ' + short(trust.actualSha);
+    title.textContent = t('preview-and-apply-are-blocked-because-the');
+    line.textContent = t('ledger-current-file', { expected: short(trust.expectedSha), actual: short(trust.actualSha) });
   }
   button.addEventListener('click', () => action(rebaseline));
   box.append(title, line, button);
@@ -167,7 +198,7 @@ function renderTrustWarning(trust) {
 // One-click, owner-confirmed baseline rebuild: back up the current managed config, then
 // regenerate config + manifest from the values on the page through the exact-plan transaction.
 async function rebaseline() {
-  if (!window.confirm('将先备份当前的 .ai-governance/config.json，再按页面里的配置重建基线并更新账本。\n若技能管理缺少批准，会一并停用（原文件保留）。继续？')) return;
+  if (!window.confirm(t('back-up-the-current-ai-governance-config'))) return;
   const config = collect();
   setApplying(true);
   try {
@@ -176,9 +207,9 @@ async function rebaseline() {
     showProject(data);
     const notes = [];
     const backups = result.backupPaths ?? (result.backupPath ? [result.backupPath] : []);
-    if (backups.length) notes.push('原文件已备份到 reports/aicg/rebaseline-backup/');
-    if (result.skillManagementDropped) notes.push('技能管理缺少批准，已停用（原文件保留）');
-    message('基线已重建，现在可以预览了。' + (notes.length ? notes.join('；') + '。' : ''));
+    if (backups.length) notes.push(t('original-files-backed-up-to-reports-aicg'));
+    if (result.skillManagementDropped) notes.push(t('skill-management-disabled-for-lack-of-approval'));
+    message(t('baseline-rebuilt-you-can-now-preview-changes', { notes: notes.length ? ' ' + formatList(notes) : '' }));
   } finally { setApplying(false); }
 }
 
@@ -189,7 +220,7 @@ function setApplying(active) {
     for (const { control } of applyControls) control.disabled = true;
     $('workspace').setAttribute('aria-busy', 'true');
     $('notice').classList.add('busy');
-    message('正在应用配置并校验项目，请稍候…');
+    message(t('applying-configuration-and-checking-the-project'));
   } else {
     for (const { control, disabled } of applyControls) control.disabled = disabled;
     applyControls = [];
@@ -233,12 +264,12 @@ function syncSummaries() {
   const names = clients.map((id) => { const found = agentRegistry.find((agent) => agent.id === id); return found ? found.label : id; });
   const chips = names.slice(0, 2).map((name) => ansChip(name));
   if (names.length > 2) chips.push(ansChip('+' + (names.length - 2)));
-  renderAns('ans-clients', names.length ? chips : [ansChip('还没选', false)]);
+  renderAns('ans-clients', names.length ? chips : [ansChip(t('none-selected'), false)]);
   const lifecycle = $('lifecycle').value;
-  const lifecycleText = lifecycle === 'greenfield' ? '全新项目' : lifecycle === 'existing' ? (strategyLabels[$('strategy').value] || '保持不动') : '待确认';
+  const lifecycleText = lifecycle === 'greenfield' ? t('new-project') : lifecycle === 'existing' ? (strategyLabels[$('strategy').value] || t('keep-as-is')) : t('to-confirm');
   renderAns('ans-lifecycle', [ansChip(lifecycleText, lifecycle !== '')]);
   const constraints = $('constraints').value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  renderAns('ans-constraints', [ansChip(constraints.length ? '已填 ' + constraints.length + ' 条' : '跳过', constraints.length > 0)]);
+  renderAns('ans-constraints', [ansChip(constraints.length ? t('rules-entered', { count: constraints.length }) : t('skipped'), constraints.length > 0)]);
 }
 
 function fill(config) {
@@ -272,8 +303,8 @@ function lifecycleChanged() {
   $('strategy-wrap').hidden = $('lifecycle').value !== 'existing';
   const hint = $('stacks-hint');
   if (hint) hint.textContent = $('lifecycle').value === 'greenfield'
-    ? '新项目还没有代码可扫描，请手动选择要用的技术。'
-    : '已按扫描结果预选，只留真实用到的。';
+    ? t('there-is-no-code-to-scan-in')
+    : t('technologies-were-selected-from-the-scan-keep');
 }
 
 // The complete baseline is fixed; integration switches retain their own authority.
@@ -286,8 +317,8 @@ function collect() {
   // .ai-governance/config.json and a draft that carries it is rejected by aicg init --config.
   delete config.adaptiveDecisions;
   const clients = checked('clients');
-  if (!clients.length) throw new Error('请至少选择一个 AI 编码工具。');
-  if (!$('lifecycle').value) throw new Error('请先选择“已有业务代码”或“全新项目”。');
+  if (!clients.length) throw new Error(t('select-at-least-one-ai-coding-tool'));
+  if (!$('lifecycle').value) throw new Error(t('choose-existing-business-code-or-new-project'));
   // Built-in membership comes from the agent registry. The page shows a curated order, so an
   // all-built-in scope is emitted in registry order because the validator compares it exactly.
   const builtIn = builtInClients.length ? builtInClients : agentRegistry.filter((agent) => agent.builtIn).map((agent) => agent.id);
@@ -299,11 +330,11 @@ function collect() {
   config.clientSupport = { ...(config.clientSupport ?? {}), mode: allBuiltIn ? 'all-built-in' : 'selected', selectedClients: emitted,
     source: emitted.length === recordedClients.length && emitted.every((id, index) => id === recordedClients[index]) ? (base.clientSupport?.source ?? 'config') : 'config' };
   config.stacks = checked('stacks');
-  if (!config.stacks.length) throw new Error('请至少选择一个项目用到的技术。');
+  if (!config.stacks.length) throw new Error(t('select-at-least-one-technology-the-project'));
   const javaFrameworks = [...document.querySelectorAll('input[name="java-frameworks"]')];
   const knownFrameworks = new Set(javaFrameworks.map((input) => input.value));
   config.technologyPackages = [...(config.technologyPackages ?? []).filter((name) => !knownFrameworks.has(name)), ...checked('java-frameworks')];
-  if (!config.stacks.includes('backend-java') && checked('java-frameworks').length) throw new Error('选择 Java 框架前，请先选择 Java 后端。');
+  if (!config.stacks.includes('backend-java') && checked('java-frameworks').length) throw new Error(t('select-java-backend-before-choosing-a-java'));
   config.supportedOs = checked('oses');
   config.features = { ...(config.features ?? {}) };
   for (const key of Object.keys(featureLabels)) config.features[key] = checked('features').includes(key);
@@ -332,9 +363,9 @@ async function action(callback) {
 const MAX_PREVIEW_FILES = 300;
 
 function actionMeta(action) {
-  if (action === 'create') return ['新增', 'create'];
-  if (action === 'replace-owned') return ['覆盖', 'replace'];
-  return ['更新', 'update'];
+  if (action === 'create') return [t('create'), 'create'];
+  if (action === 'replace-owned') return [t('replace'), 'replace'];
+  return [t('update'), 'update'];
 }
 
 // Group planned files by their real repository directory so the owner reads the same tree
@@ -381,21 +412,21 @@ function renderPreview(result) {
   const creates = changed.filter((item) => item.action === 'create').length;
   const replacements = changed.filter((item) => item.action === 'replace-owned').length;
   const updates = changed.length - creates - replacements;
-  const title = document.createElement('strong'); title.textContent = '变更预览（编号 ' + result.planHash.slice(0, 8) + '）';
+  const title = document.createElement('strong'); title.textContent = t('change-preview', { id: result.planHash.slice(0, 8) });
   const info = document.createElement('p'); info.className = 'preview-counts';
-  info.textContent = '共 ' + changed.length + ' 个文件变更：新增 ' + creates + '、更新 ' + updates + '、覆盖 ' + replacements + '。';
+  info.textContent = t('files-changed-create-update-replace', { total: changed.length, creates, updates, replacements });
   target.append(title, info);
   const shown = changed.slice(0, MAX_PREVIEW_FILES);
   target.append(renderTree(previewTree(shown)));
-  if (changed.length > shown.length) { const more = document.createElement('p'); more.textContent = '目录只展开前 ' + MAX_PREVIEW_FILES + ' 个文件，共 ' + changed.length + ' 个。'; target.append(more); }
-  if (result.conflicts.length) { const warning = document.createElement('p'); warning.className = 'warn'; warning.textContent = '需要先处理：' + result.conflicts.join('；'); target.append(warning); }
-  if (result.skippedMembers?.length) { const note = document.createElement('p'); note.textContent = '已跳过未初始化的子模块：' + result.skippedMembers.join('、') + '。'; target.append(note); }
-  if (result.linksToMigrate.length) { const warning = document.createElement('p'); warning.className = 'warn'; warning.textContent = '有 ' + result.linksToMigrate.length + ' 个链接需要迁移，页面不会自动处理。'; target.append(warning); }
+  if (changed.length > shown.length) { const more = document.createElement('p'); more.textContent = t('showing-the-first-of-files', { limit: MAX_PREVIEW_FILES, total: changed.length }); target.append(more); }
+  if (result.conflicts.length) { const warning = document.createElement('p'); warning.className = 'warn'; warning.textContent = t('resolve-before-applying', { items: formatList(result.conflicts) }); target.append(warning); }
+  if (result.skippedMembers?.length) { const note = document.createElement('p'); note.textContent = t('uninitialized-submodules-skipped', { items: formatList(result.skippedMembers) }); target.append(note); }
+  if (result.linksToMigrate.length) { const warning = document.createElement('p'); warning.className = 'warn'; warning.textContent = t('links-requiring-manual-migration', { count: result.linksToMigrate.length }); target.append(warning); }
 }
 
 function renderRecent(paths) {
   const target = $('recent-projects'); target.replaceChildren();
-  if (!paths.length) { const empty = document.createElement('p'); empty.className = 'empty-recent'; empty.textContent = '还没有最近项目。'; target.append(empty); return; }
+  if (!paths.length) { const empty = document.createElement('p'); empty.className = 'empty-recent'; empty.textContent = t('no-recent-projects'); target.append(empty); return; }
   for (const projectPath of paths) {
     const button = document.createElement('button'); button.type = 'button'; button.textContent = projectPath;
     button.addEventListener('click', () => action(() => selectProject(projectPath)));
@@ -421,7 +452,7 @@ function renderMatches(paths, label) {
 function syncProjectPathControls() {
   const typed = Boolean($('project-path').value.trim());
   $('open-project').disabled = !typed;
-  if ($('choose-folder')) $('choose-folder').textContent = typed ? '打开此项目' : '选择文件夹…';
+  if ($('choose-folder')) $('choose-folder').textContent = typed ? t('open-this-project') : t('choose-folder');
 }
 
 function showSelector() {
@@ -432,9 +463,9 @@ function showSelector() {
   $('selector').hidden = false;
   $('cancel-switch').hidden = !currentRoot;
   $('project-line').hidden = !currentRoot;
-  $('project').textContent = currentRoot ? currentRoot + '（等待切换）' : '尚未选择';
+  $('project').textContent = currentRoot ? t('waiting-to-switch', { project: currentRoot }) : t('no-project-selected');
   $('switch-project').hidden = true;
-  $('hero-note').textContent = '选一个项目，我按它的实际情况生成治理框架。全部在本机完成，不会上传。';
+  $('hero-note').textContent = t('choose-a-project-to-generate-a-governance');
   $('choose-folder').hidden = !nativePickerAvailable;
   $('browse-toggle').hidden = nativePickerAvailable;
   if (nativePickerAvailable) $('browser-box').hidden = true;
@@ -452,7 +483,7 @@ function showProject(data) {
   $('project').textContent = data.root;
   $('project-path').value = data.root;
   $('project-line').hidden = false;
-  $('hero-note').textContent = '我已经看过这个项目，确认下面几项就行。全部在本机完成，不会上传。';
+  $('hero-note').textContent = t('project-scanned-confirm-the-choices-below-everything');
   $('selector').hidden = true;
   $('browser-box').hidden = true;
   $('workspace').hidden = false;
@@ -463,27 +494,27 @@ function showProject(data) {
   // `template` is what the server restored: the applied governance config when one exists,
   // otherwise the editable draft, otherwise the scan-backed defaults.
   const selected = data.template ?? data.config ?? {};
-  const source = data.configSource === 'editable' ? '项目里的配置文件' : data.configSource === 'managed' ? '已应用的治理配置' : '工程扫描结果';
-  $('assessment-summary').textContent = !data.scanComplete ? '扫描没跑完，先帮我确认一下这些选择。'
-    : classification.lifecycle.value === 'existing' ? '我看了一下这个项目：已有业务代码。'
-      : classification.lifecycle.value === 'greenfield' ? '我看了一下这个项目：还是空白的新项目。'
-        : '我拿不准这个项目的状态，帮我确认一下。';
+  const source = data.configSource === 'editable' ? t('project-configuration-file') : data.configSource === 'managed' ? t('applied-governance-configuration') : t('repository-scan');
+  $('assessment-summary').textContent = !data.scanComplete ? t('the-scan-is-incomplete-confirm-the-choices')
+    : classification.lifecycle.value === 'existing' ? t('existing-business-code-was-detected')
+      : classification.lifecycle.value === 'greenfield' ? t('the-project-appears-to-be-new-and')
+        : t('the-project-state-could-not-be-identified');
   const family = data.repositoryFamily;
   renderFamilyScope(family);
   $('greet-sub').textContent = family?.family
-    ? '这是仓库族：本次将治理 ' + (family.members?.length ?? 0) + ' 个成员仓' + (family.members?.length ? '（' + family.members.join('、') + '）' : '') + (family.skipped?.length ? '；另有 ' + family.skipped.length + ' 个未拉取成员仓' : '') + '。'
-    : '项目：' + data.root + ' · 帮我确认下面几件事就行。';
+    ? t('repository-family-to-manage', { members: describeFamily(family) })
+    : t('project-confirm-the-choices-below', { project: data.root });
   const details = $('assessment-details'); details.replaceChildren();
   for (const line of [
-    { text: '依据：' + (classification.evidence.sourceFiles.slice(0, 3).join('、') || classification.evidence.manifests.slice(0, 3).join('、') || '未发现业务代码') },
-    { id: 'config-source', text: '配置来源：' + source },
-    { text: '技术栈：' + ((selected.stacks ?? []).map((id) => stackLabels[id] ?? id).join('、') || '尚未识别') },
-    { text: 'AI 工具：' + ((selected.clientSupport?.selectedClients ?? selected.clients ?? []).join('、')) },
-    { text: '仓库族：' + (family?.family ? ((family.members?.length ?? 0) + ' 个成员仓' + (family.skipped?.length ? '，' + family.skipped.length + ' 个未拉取' : '')) : '否') },
+    { text: t('evidence', { evidence: formatList(classification.evidence.sourceFiles.slice(0, 3)) || formatList(classification.evidence.manifests.slice(0, 3)) || t('no-business-code-detected') }) },
+    { id: 'config-source', text: t('configuration-source', { source }) },
+    { text: t('technologies', { stacks: formatList((selected.stacks ?? []).map((id) => stackLabels[id] ?? id)) || t('unknown') }) },
+    { text: t('ai-tools', { clients: formatList(selected.clientSupport?.selectedClients ?? selected.clients ?? []) }) },
+    { text: t('repository-family', { members: family?.family ? describeFamily(family, false) : t('no') }) },
   ]) { const item = document.createElement('div'); if (line.id) item.id = line.id; item.textContent = line.text; details.append(item); }
   choices('clients', 'clients', data.agents, selected.clients ?? [], (id) => clientHints[id]);
   choices('stacks', 'stacks', data.stacks.map(({ id }) => ({ id, label: stackLabels[id] ?? id })), selected.stacks ?? [],
-    (id) => familyLabels[data.stacks.find((item) => item.id === id)?.family] ?? '仅在项目实际采用时选择');
+    (id) => familyLabels[data.stacks.find((item) => item.id === id)?.family] ?? t('select-if-the-project-uses-it'));
   choices('oses', 'oses', Object.keys(osLabels).map((id) => ({ id, label: osLabels[id] })), selected.supportedOs ?? []);
   choices('features', 'features', Object.entries(featureLabels).map(([id, values]) => ({ id, label: values[0] })), Object.entries(selected.features ?? {}).filter(([, enabled]) => enabled).map(([id]) => id),
     (id) => featureLabels[id]?.[1] ?? '');
@@ -494,22 +525,22 @@ function showProject(data) {
     updateRouteGuide('applied');
   }
   if (data.configSource === 'managed') message(data.config
-    ? '已还原项目里已应用的治理框架；项目里的 aicg.config.json 草稿仍然保留，可用下面的「导入 / 导出配置」载入。改完点最下面的按钮。'
-    : '已还原项目里已应用的治理框架。改完点最下面的按钮。');
-  else if (data.config) message('已载入项目里的配置。改完点最下面的按钮。');
+    ? t('applied-governance-settings-restored-the-aicg-config')
+    : t('applied-governance-settings-restored-review-any-changes'));
+  else if (data.config) message(t('project-configuration-loaded-review-any-changes-and'));
   else if (data.detectedClients?.length) {
     const names = data.detectedClients.map((id) => { const found = agentRegistry.find((agent) => agent.id === id); return found ? found.label : id; });
-    message('本机检测到 ' + names.join('、') + '，已默认勾选。确认没问题就点最下面的按钮。');
-  } else message('已按扫描结果填好，确认没问题就点最下面的按钮。');
+    message(t('detected-and-selected-on-this-device-confirm', { tools: formatList(names) }));
+  } else message(t('choices-filled-in-from-the-scan-review'));
 }
 
 // The server scans and plans synchronously before it answers, so a large repository takes a
 // while and the wait cannot stream real per-file progress from the blocked event loop. An
 // honest indeterminate indicator with elapsed time and stage labels keeps the page alive.
 const SCAN_STAGES = [
-  { at: 0, text: '正在扫描文件…' },
-  { at: 4, text: '正在识别技术栈和开发单元…' },
-  { at: 12, text: '正在规划治理产物…' },
+  { at: 0, text: t('scanning-files') },
+  { at: 4, text: t('identifying-technologies-and-development-units') },
+  { at: 12, text: t('planning-governance-files') },
 ];
 let scanTimer = null;
 let scanStartedAt = 0;
@@ -562,7 +593,7 @@ function setScanning(active, title, note) {
     const tick = () => {
       const seconds = Math.round((Date.now() - scanStartedAt) / 1000);
       const stage = [...SCAN_STAGES].reverse().find((entry) => seconds >= entry.at) ?? SCAN_STAGES[0];
-      $('scanning-note').textContent = stage.text + ' 已用 ' + seconds + ' 秒。' + (note || '读取技术栈、开发单元和验证命令。');
+      $('scanning-note').textContent = t('elapsed-s', { stage: stage.text, seconds, note: note || t('reading-technologies-development-units-and-verification-commands-2') });
     };
     tick();
     clearInterval(scanTimer);
@@ -579,10 +610,10 @@ async function selectProject(projectPath) {
   if (selecting) return;
   selecting = true;
   invalidate();
-  setScanning(true, '正在扫描仓库…', '读取技术栈、开发单元和验证命令。');
+  setScanning(true, t('scanning-repository'), t('reading-technologies-development-units-and-verification-commands-2'));
   const stopPoll = startProgressPolling((progress) => {
     const seconds = Math.round((Date.now() - scanStartedAt) / 1000);
-    const note = '正在扫描…已发现 ' + progress.entries + ' 个文件，其中 ' + progress.files + ' 个代码文件；已用 ' + seconds + ' 秒。';
+    const note = t('scanning-files-code-files-elapsed-s', { entries: progress.entries, files: progress.files, seconds });
     $('scanning-note').textContent = note;
     showToast(note);
   });
@@ -601,7 +632,7 @@ async function browse(directory) {
   $('browse-up').disabled = !data.parent;
   $('browse-up').dataset.parent = data.parent ?? '';
   const target = $('browse-entries'); target.replaceChildren();
-  if (!data.directories.length) { const empty = document.createElement('div'); empty.className = 'browse-empty'; empty.textContent = '此目录下没有可浏览的子文件夹。'; target.append(empty); }
+  if (!data.directories.length) { const empty = document.createElement('div'); empty.className = 'browse-empty'; empty.textContent = t('no-subfolders-are-available-in-this-directory'); target.append(empty); }
   for (const name of data.directories) {
     const button = document.createElement('button'); button.type = 'button'; button.textContent = '📁 ' + name;
     button.addEventListener('click', () => action(() => browse(data.directory + (data.directory.endsWith('/') ? '' : '/') + name)));
@@ -628,9 +659,9 @@ async function chooseFolder({ forcePicker = false } = {}) {
   // the next step; clearing the field, or a drop that cannot be located, still offers the picker.
   const typed = $('project-path').value.trim();
   if (typed && !forcePicker) return selectProject(typed);
-  message('请在弹出的系统窗口里选择项目文件夹…');
+  message(t('choose-the-project-folder-in-the-system'));
   const result = await api('choose-folder', {});
-  if (!result.path) { message('已取消选择。'); return; }
+  if (!result.path) { message(t('selection-canceled')); return; }
   $('project-path').value = result.path;
   syncProjectPathControls();
   await selectProject(result.path);
@@ -685,17 +716,17 @@ async function handleDrop(event) {
     if (entry?.isDirectory) { droppedDirectory = entry; break; }
   }
   if (droppedDirectory) {
-    message('正在本机查找这个文件夹…');
+    message(t('searching-this-device-for-the-folder'));
     const entries = await readDroppedDirectory(droppedDirectory);
     const located = await api('locate', { name: droppedDirectory.name, entries });
     if (located.matches.length === 1) { $('project-path').value = located.matches[0]; return selectProject(located.matches[0]); }
-    if (located.matches.length > 1) { renderMatches(located.matches, '找到多个同名文件夹，请点选一个：'); message('找到多个同名文件夹，请在下面点选。', true); return undefined; }
+    if (located.matches.length > 1) { renderMatches(located.matches, t('several-folders-have-this-name-select-one')); message(t('several-folders-match-select-one-below'), true); return undefined; }
   }
   if (nativePickerAvailable) {
-    message('本机没找到这个文件夹，已为你打开系统选择框。');
+    message(t('folder-not-found-on-this-device-the'));
     return chooseFolder({ forcePicker: true });
   }
-  message('浏览器拿不到拖入文件夹的完整路径，请手动输入路径或用「浏览文件夹」。', true);
+  message(t('the-browser-cannot-read-the-full-path'), true);
   return undefined;
 }
 
@@ -709,15 +740,15 @@ document.querySelectorAll('[data-toggle]').forEach((button) => {
     const panel = $('edit-' + button.dataset.toggle);
     const open = panel.hidden;
     panel.hidden = !open;
-    button.textContent = open ? '收起' : button.dataset.closed;
+    button.textContent = open ? t('collapse') : button.dataset.closed;
   });
 });
 
 $('project-form').addEventListener('submit', (event) => { event.preventDefault(); action(() => selectProject($('project-path').value.trim())); });
 $('project-path').addEventListener('input', syncProjectPathControls);
 $('switch-project').addEventListener('click', () => {
-  if (dirty && !window.confirm('当前页面有未保存的修改。确定切换项目并放弃这些修改吗？')) return;
-  showSelector(); message('请选择另一个项目；在确认选择前，当前项目不会改变。');
+  if (dirty && !window.confirm(t('you-have-unsaved-changes-switch-projects-and'))) return;
+  showSelector(); message(t('select-another-project-the-current-project-stays'));
 });
 $('cancel-switch').addEventListener('click', () => { $('selector').hidden = true; $('workspace').hidden = false; $('switch-project').hidden = false; $('project').textContent = currentRoot; });
 $('browse-toggle').addEventListener('click', () => action(() => browse($('project-path').value.trim() || home)));
@@ -734,7 +765,7 @@ async function previewConfiguration() {
   if (mark !== generation) {
     // The page changed while the preview ran, so this result no longer describes what the
     // owner sees. Say so instead of silently re-enabling the button with an empty preview.
-    renderPreviewError('页面状态在预览期间发生变化，这次预览已作废，请重新点击预览。');
+    renderPreviewError(t('the-page-changed-during-preview-so-the'));
     return true;
   }
   previewHash = result.planHash;
@@ -749,10 +780,10 @@ async function previewConfiguration() {
   if (previewButton) previewButton.hidden = !blocked;
   renderPreview(result);
   updateRouteGuide(blocked ? 'preview-blocked' : 'preview');
-  message(blocked ? '预览完成，但有需要先处理的问题，暂时不能应用。' : '预览完成。确认文件列表后即可应用到项目。', blocked);
+  message(blocked ? t('preview-ready-resolve-the-issues-before-applying') : t('preview-ready-check-the-file-list-then'), blocked);
   return blocked;
 }
-// One action saves and previews, replacing the old separate 校验/保存/预览 buttons.
+// One action saves and previews, replacing separate validation, save and preview buttons.
 async function saveAndPreview() {
   const config = collect();
   const saved = await api('save', { config, expectedSha: sha });
@@ -760,7 +791,7 @@ async function saveAndPreview() {
   base = structuredClone(config);
   dirty = false;
   const sourceLine = $('config-source');
-  if (sourceLine) sourceLine.textContent = '配置来源：项目里的配置文件';
+  if (sourceLine) sourceLine.textContent = t('configuration-source', { source: t('project-configuration-file') });
   invalidate();
   setPreviewing(true);
   let blocked = true;
@@ -770,7 +801,7 @@ async function saveAndPreview() {
     // An aborted preview used to vanish silently: the button re-enabled with no result and no
     // explanation. Always tell the owner what happened and keep the state on screen.
     const text = error.name === 'AbortError'
-      ? '预览被中断（页面状态已变化），请重新点击预览。'
+      ? t('preview-interrupted-because-the-page-changed-preview')
       : error.message;
     renderPreviewError(text);
     message(text, true);
@@ -789,11 +820,11 @@ function setPreviewing(active) {
   if (active) {
     if (button) button.disabled = true;
     $('workspace').setAttribute('aria-busy', 'true');
-    message('正在预览要生成的治理文件…大型或仓库族项目可能需要几十秒，请勿重复点击。');
+    message(t('preparing-the-governance-preview-large-projects-or'));
     renderPreviewPending();
     scanStartedAt = Date.now();
     previewPollStop = startProgressPolling((progress) => {
-      const note = '正在预览…已发现 ' + progress.entries + ' 个文件，其中 ' + progress.files + ' 个代码文件；已用 ' + Math.round((Date.now() - scanStartedAt) / 1000) + ' 秒。';
+      const note = t('preparing-preview-files-code-files-elapsed-s', { entries: progress.entries, files: progress.files, seconds: Math.round((Date.now() - scanStartedAt) / 1000) });
       $('notice').textContent = note;
       showToast(note);
     });
@@ -821,7 +852,7 @@ function renderPreviewPending() {
   target.replaceChildren();
   const box = document.createElement('p');
   box.className = 'preview-counts';
-  box.textContent = '正在预览…（大型或仓库族项目可能需要几十秒）';
+  box.textContent = t('preparing-preview-large-projects-or-repository-families');
   target.append(box);
 }
 // The server owns the canonical handoff contract so page and CLI output cannot drift.
@@ -831,8 +862,9 @@ function showHandoff(handoff) {
   currentHandoff = handoff;
   const note = box.querySelector('p');
   if (note) note.textContent = handoff.phase === 'applied'
-    ? '基础治理骨架已应用。复制下面的完整任务给 AI 助手，让它继续理解当前代码、整理项目知识、同步并验证；它应每轮首行说明实际角色及原因，不能停在初始化。'
-    : '配置已保存。复制下面的完整任务给 AI 助手，让它连续完成预览、应用、当前代码理解、项目知识整理和验证；它应每轮首行说明实际角色及原因。';
+    ? t('the-governance-baseline-is-applied-give-the')
+    : t('configuration-saved-give-the-task-below-to-2');
+  text.lang = locale === 'zh-CN' ? 'zh-CN' : 'en';
   text.value = handoff.prompt;
   box.hidden = false;
 }
@@ -853,7 +885,7 @@ function markApplied(handoff) {
 $('family-scope')?.addEventListener('change', invalidate);
 $('save-preview').addEventListener('click', () => action(saveAndPreview));
 $('apply').addEventListener('click', () => action(async () => {
-  if (!previewHash || !window.confirm('确认将计划 ' + previewHash + ' 应用到当前项目？')) return;
+  if (!previewHash || !window.confirm(t('apply-plan-to-the-current-project', { hash: previewHash }))) return;
   const hash = previewHash; invalidate();
   setApplying(true);
   let applied = false;
@@ -863,8 +895,8 @@ $('apply').addEventListener('click', () => action(async () => {
     appliedHandoff = result.handoff ?? null;
     const review = result.governanceReview;
     message(review
-      ? '治理文件已应用并通过结构校验。独立复核：' + review.status + '；证据评分：' + review.score + '/100。报告：' + review.reportPath + '。'
-      : '治理文件已应用，项目校验通过。');
+      ? t('governance-files-applied-and-structure-verified-independent', { status: review.status, score: review.score, path: review.reportPath })
+      : t('governance-files-applied-the-project-check-passed'));
     applied = true;
   } finally { setApplying(false); }
   if (applied) markApplied(appliedHandoff);
@@ -874,20 +906,20 @@ $('download').addEventListener('click', () => action(async () => {
   if (downloadUrl) URL.revokeObjectURL(downloadUrl);
   downloadUrl = URL.createObjectURL(new Blob([JSON.stringify(config, null, 2) + '\n'], { type: 'application/json' }));
   const link = document.createElement('a'); link.href = downloadUrl; link.download = 'aicg.config.json'; link.click();
-  message('已下载当前页面的配置。分享前请检查其中的项目专属信息。');
+  message(t('configuration-downloaded-check-it-for-project-specific'));
 }));
 $('upload').addEventListener('change', () => action(async () => {
   const file = $('upload').files[0]; if (!file) return;
-  if (file.size > 128 * 1024) throw new Error('配置文件不能超过 128 KiB。');
+  if (file.size > 128 * 1024) throw new Error(t('the-configuration-file-must-be-at-most'));
   const config = JSON.parse(await file.text());
-  if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error('请选择 JSON 配置对象。');
-  fill(config); dirty = true; $('upload').value = ''; message('已载入上传的配置，尚未写入项目。请检查后保存。');
+  if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error(t('choose-a-json-configuration-object'));
+  fill(config); dirty = true; $('upload').value = ''; message(t('configuration-loaded-into-the-page-review-and'));
 }));
 $('handoff-copy')?.addEventListener('click', () => action(async () => {
   const text = $('handoff-text')?.value ?? '';
-  if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); message('提示词已复制，粘贴给你的 AI 编程助手即可。'); }
-  else { $('handoff-text').select(); document.execCommand('copy'); message('提示词已复制。'); }
+  if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); message(t('prompt-copied-paste-it-into-your-ai')); }
+  else { $('handoff-text').select(); document.execCommand('copy'); message(t('prompt-copied')); }
 }));
-$('close').addEventListener('click', () => action(async () => { await api('close', {}); message('本地配置服务已关闭，可关闭此标签页。'); }));
+$('close').addEventListener('click', () => action(async () => { await api('close', {}); message(t('the-local-configuration-service-has-stopped-you')); }));
 window.addEventListener('pagehide', () => { if (!applying) controller?.abort(); if (downloadUrl) URL.revokeObjectURL(downloadUrl); });
 action(bootstrap);

@@ -18,7 +18,7 @@ One canonical rule source · Small context by default · Evidence before claims 
 </div>
 
 > [!IMPORTANT]
-> This checkout is the `0.9.0` source version. Source version, npm publication, platform certification, and real-client execution are separate evidence states.
+> This checkout is the `0.10.0` source version. Source version, npm publication, platform certification, and real-client execution are separate evidence states.
 
 <!-- sync:quick-start -->
 ## Quick start
@@ -166,7 +166,7 @@ Classification combines mutation, scope, risk, and clarity; sentence length does
 6. **Complete framework** — always generate development Skills, role definitions and task routing. There is no preset/depth selection; legacy values cannot reduce the baseline.
 7. **Optional capabilities** — memory, hooks, CI, workflows, Skills, and specialist roles remain separate choices.
 
-For repeatable setup, open the local visual editor from any directory and select a project on the page. Recent projects, an absolute-path field, and a folder browser are available; passing a path opens that project directly. It uses the same `aicg.config.json` as the CLI, offers explained choices, and can import or download JSON for sharing. An interactive npm installation (project-local or global) attempts to open the project picker automatically; if npm skips installation scripts or a browser is unavailable, open it manually. The page listens only on `127.0.0.1`. Uploaded JSON stays in the form until validated and saved; applying governance requires a fresh exact-plan preview and explicit confirmation.
+For repeatable setup, open the local visual editor from any directory and select a project on the page. Recent projects, an absolute-path field, and a folder browser are available; passing a path opens that project directly. It uses the same `aicg.config.json` as the CLI, offers explained choices, and can import or download JSON for sharing. An interactive npm installation (project-local or global) attempts to open the project picker automatically; if npm skips installation scripts or a browser is unavailable, open it manually. The page listens only on `127.0.0.1`. The page follows your browser language by default and supports English, Simplified Chinese, Japanese, Korean, and French. Generated documents use the separate language setting in the project configuration. Uploaded JSON stays in the form until validated and saved; applying governance requires a fresh exact-plan preview and explicit confirmation.
 
 ```bash
 aicg config open
@@ -336,7 +336,7 @@ node scripts/prepublish-check.mjs
 npm pack --dry-run
 ```
 
-The `full` matrix is blocking on macOS and Linux. Windows jobs run as an informational signal until its remaining platform gaps close, so a green matrix does not yet verify Windows. The current verified-platform status is recorded in the cross-platform reference.
+The `full` matrix is blocking on macOS, Linux, and Windows. Its platform-state artifact records a platform as verified only when the Node.js 22 and 24 jobs both pass. See the cross-platform reference for the evidence boundary.
 
 `test:full` includes the performance sampler. Routine npm publication runs the full local suite, validates a clean Git candidate, and checks the actual packed artifact. Providing all organizational release variables opts into the separate independent-review evidence gate; partial evidence input fails closed. Neither path turns a local run into Windows/Linux or real-client certification.
 

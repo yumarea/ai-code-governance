@@ -32,6 +32,8 @@ const IDLE_MS = 30 * 60 * 1000;
 const ASSETS = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+  ['/locale.mjs', ['locale.mjs', 'text/javascript; charset=utf-8']],
+  ['/messages.mjs', ['messages.mjs', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/selector.css', ['selector.css', 'text/css; charset=utf-8']],
   ['/progress.css', ['progress.css', 'text/css; charset=utf-8']],
@@ -115,7 +117,6 @@ function probePathFor(home, platform, env) {
 const WINDOWS_FOLDER_SCRIPT = [
   'Add-Type -AssemblyName System.Windows.Forms | Out-Null',
   '$dialog = New-Object System.Windows.Forms.FolderBrowserDialog',
-  '$dialog.Description = "选择要配置的项目文件夹"',
   'if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($dialog.SelectedPath) }',
 ].join('; ');
 
@@ -128,15 +129,15 @@ const WINDOWS_FOLDER_SCRIPT = [
 export function nativePickerCommand(platform = process.platform, { hasCommand = commandExists } = {}) {
   if (platform === 'darwin') {
     if (!hasCommand('osascript')) return null;
-    return { command: 'osascript', args: ['-e', 'POSIX path of (choose folder with prompt "选择要配置的项目文件夹")'] };
+    return { command: 'osascript', args: ['-e', 'POSIX path of (choose folder)'] };
   }
   if (platform === 'win32') {
     if (!hasCommand('powershell.exe')) return null;
     return { command: 'powershell.exe', args: ['-NoProfile', '-STA', '-Command', WINDOWS_FOLDER_SCRIPT] };
   }
   if (platform === 'linux') {
-    if (hasCommand('zenity')) return { command: 'zenity', args: ['--file-selection', '--directory', '--title=选择要配置的项目文件夹'] };
-    if (hasCommand('kdialog')) return { command: 'kdialog', args: ['--getexistingdirectory', '--title', '选择要配置的项目文件夹'] };
+    if (hasCommand('zenity')) return { command: 'zenity', args: ['--file-selection', '--directory'] };
+    if (hasCommand('kdialog')) return { command: 'kdialog', args: ['--getexistingdirectory'] };
     return null;
   }
   return null;
@@ -238,6 +239,7 @@ function execution(preview) {
 }
 
 export async function openConfigurationPage(root, options = {}) {
+  const { renderConfigurationPage, resolveConfigurationLanguage } = await import('../../../assets/config-ui/locale.mjs');
   let scan = null;
   let file = null;
   if (root !== null) {
@@ -270,7 +272,7 @@ export async function openConfigurationPage(root, options = {}) {
   // Keep registry order here (an all-built-in scope must match it), but drop clients the page
   // does not offer so a default selection never mentions a hidden tool.
   const detectedClients = detected.map((entry) => entry.id).filter((id) => CONFIG_UI_CLIENTS.includes(id));
-  const bootstrap = () => {
+  const bootstrap = (handoffLocale) => {
     const common = { root: scan?.root ?? null, recent: recentProjects(), home: homeDirectory(), nativePicker: Boolean(nativePicker), toolVersion: TOOL_VERSION };
     if (!scan) return common;
     const current = savedState(file);
@@ -289,7 +291,7 @@ export async function openConfigurationPage(root, options = {}) {
     const restored = managed ? mergeConfig(template, normalizeClientSupport(managed)) : (current.config ?? scanned);
     return { ...common, template: restored, config: current.config, sha: current.sha,
       configSource: managed ? 'managed' : current.config ? 'editable' : 'scan',
-      ...(managed ? { handoff: buildGovernanceHandoff({ root: scan.root, config: restored, scan, phase: 'applied', configPath: CONFIG_PATH, locale: 'zh-CN' }) } : {}),
+      ...(managed ? { handoff: buildGovernanceHandoff({ root: scan.root, config: restored, scan, phase: 'applied', configPath: CONFIG_PATH, locale: handoffLocale }) } : {}),
       scanComplete: scan.scanBudget?.complete !== false && (scan.governanceUnits ?? []).every((unit) => ['scanned', 'uninitialized'].includes(unit.status)),
       assessment: classifyProject(scan),
       repositoryFamily: familyFromScan(scan),
@@ -317,6 +319,8 @@ export async function openConfigurationPage(root, options = {}) {
       const host = `127.0.0.1:${server.address().port}`;
       if (request.headers.host !== host) return send(response, 403, { error: 'Invalid local host.' });
       const url = new URL(request.url, `http://${host}`);
+      const uiLanguage = resolveConfigurationLanguage(request.headers['accept-language']);
+      const handoffLocale = uiLanguage === 'zh-CN' ? 'zh-CN' : 'en';
       if (url.pathname.startsWith('/api/')) {
         if (request.headers['x-aicg-session'] !== token) return send(response, 403, { error: 'Invalid session.' });
         if (request.method === 'POST' && request.headers.origin !== `http://${host}`) return send(response, 403, { error: 'Invalid origin.' });
@@ -324,7 +328,7 @@ export async function openConfigurationPage(root, options = {}) {
         // the page can keep showing live progress. They never mutate state and never take the
         // lock; only mutating operations are serialized.
         if (request.method === 'GET' && url.pathname === '/api/bootstrap') {
-          return send(response, 200, bootstrap());
+          return send(response, 200, bootstrap(handoffLocale));
         }
         if (request.method === 'GET' && url.pathname === '/api/progress') {
           return send(response, 200, { progress: scanProgress });
@@ -336,7 +340,7 @@ export async function openConfigurationPage(root, options = {}) {
         busy = true;
         try {
           if (request.method === 'POST' && url.pathname === '/api/choose-folder') {
-            if (!nativePicker) return send(response, 501, { error: '本机没有可用的系统文件夹选择框，请手动输入路径。' });
+            if (!nativePicker) return send(response, 501, { error: 'No system folder picker is available. Enter the path manually.' });
             const picked = runCommand(nativePicker.command, nativePicker.args, { encoding: 'utf8', timeout: 300000, env: probeEnv });
             let selected = picked.error || picked.status !== 0 ? '' : String(picked.stdout ?? '').trim();
             while (selected.length > 1 && selected.endsWith('/')) selected = selected.slice(0, -1);
@@ -357,7 +361,7 @@ export async function openConfigurationPage(root, options = {}) {
             file = selectedFile;
             lastPreview = null;
             try { rememberProject(scan.root); } catch { /* Recent history is optional. */ }
-            return send(response, 200, bootstrap());
+            return send(response, 200, bootstrap(handoffLocale));
           }
           if (request.method === 'POST' && url.pathname === '/api/close') {
             send(response, 200, { closed: true });
@@ -405,7 +409,7 @@ export async function openConfigurationPage(root, options = {}) {
                 notices: result.assistSuppressed
                   ? ['This repository family is generated deterministically, so AI assist is skipped. Run AI completion separately per member.']
                   : [],
-                handoff: buildGovernanceHandoff({ root: result.scan.root, config: result.config, scan: result.scan, phase: 'configured', configPath: CONFIG_FILE, locale: 'zh-CN' }),
+                handoff: buildGovernanceHandoff({ root: result.scan.root, config: result.config, scan: result.scan, phase: 'configured', configPath: CONFIG_FILE, locale: handoffLocale }),
               });
             }
             const plan = execution(result);
@@ -413,7 +417,7 @@ export async function openConfigurationPage(root, options = {}) {
             return send(response, 200, { planHash: plan.planHash, files: plan.operations.filter((entry) => entry.kind !== 'manifest').map(({ path: relative, action }) => ({ path: relative, action, changed: action !== 'keep' })),
               conflicts: result.plan.conflicts, requiredPermissions: plan.requiredPermissions, linksToMigrate: plan.linksToMigrate,
               skippedMembers: (result.scan.governanceUnits ?? []).filter((unit) => unit.status === 'uninitialized').map((unit) => unit.path),
-              handoff: buildGovernanceHandoff({ root: result.scan.root, config: result.config, scan: result.scan, phase: 'configured', configPath: CONFIG_FILE, locale: 'zh-CN' }) });
+              handoff: buildGovernanceHandoff({ root: result.scan.root, config: result.config, scan: result.scan, phase: 'configured', configPath: CONFIG_FILE, locale: handoffLocale }) });
           }
           if (request.method === 'POST' && url.pathname === '/api/apply') {
             const { planHash } = await readBody(request);
@@ -426,7 +430,7 @@ export async function openConfigurationPage(root, options = {}) {
               lastPreview = null;
               const units = applyRepositoryFamilyInit(family, FAMILY_OPTIONS);
               return send(response, 200, { applied: true, family: true, planHash, units, governanceReview: null,
-                handoff: buildGovernanceHandoff({ root: result.scan.root, config: result.config, scan: result.scan, phase: 'applied', configPath: CONFIG_PATH, locale: 'zh-CN' }) });
+                handoff: buildGovernanceHandoff({ root: result.scan.root, config: result.config, scan: result.scan, phase: 'applied', configPath: CONFIG_PATH, locale: handoffLocale }) });
             }
             lastPreview = null;
             const applied = await initCommand(scan.root, { config: file, yes: true, approve: planHash, skipCompletionAssist: true, review: true, replaceExisting: true });
@@ -510,8 +514,11 @@ export async function openConfigurationPage(root, options = {}) {
       }
       if (request.method !== 'GET' || !ASSETS.has(url.pathname)) return send(response, 404, { error: 'Not found.' });
       const [name, contentType] = ASSETS.get(url.pathname);
-      const content = readText(path.join(PACKAGE_ROOT, 'assets/config-ui', name)).replaceAll('__AICG_SESSION__', token);
+      const asset = readText(path.join(PACKAGE_ROOT, 'assets/config-ui', name));
+      const isPage = name === 'index.html';
+      const content = isPage ? renderConfigurationPage(asset, uiLanguage).replaceAll('__AICG_SESSION__', token) : asset;
       response.writeHead(200, { 'content-type': contentType, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
+        ...(isPage ? { 'content-language': uiLanguage, vary: 'Accept-Language' } : {}),
         'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" });
       response.end(content);
     } catch (error) { send(response, 400, { error: error.message, verificationErrors: error.verification?.errors ?? [] }); }

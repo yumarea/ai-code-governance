@@ -37,12 +37,12 @@ test('visual editor serves loopback UI and enforces save, preview, exact approva
   try {
     const url = await ready;
     assert.match(url, /^http:\/\/127\.0\.0\.1:/);
-    const page = await (await fetch(url)).text();
+    const page = await (await fetch(url, { headers: { 'accept-language': 'zh-CN' } })).text();
     assert.match(page, /上传配置 JSON/);
     const token = page.match(/name="aicg-session" content="([a-f0-9]+)"/)[1];
     const request = async (route, body, session = token, origin = url.slice(0, -1)) => {
       const response = await fetch(new URL(`api/${route}`, url), { method: body === undefined ? 'GET' : 'POST', headers: {
-        'x-aicg-session': session, ...(body === undefined ? {} : { origin, 'content-type': 'application/json' }),
+        'x-aicg-session': session, 'accept-language': 'zh-CN', ...(body === undefined ? {} : { origin, 'content-type': 'application/json' }),
       }, body: body === undefined ? undefined : JSON.stringify(body) });
       return { status: response.status, value: await response.json() };
     };
@@ -89,6 +89,47 @@ test('visual editor serves loopback UI and enforces save, preview, exact approva
     assert.equal((await request('close', {})).status, 200);
   } finally {
     child.kill();
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(stateHome, { recursive: true, force: true });
+  }
+});
+
+test('the configuration page negotiates its language independently of project configuration', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-localized-config-'));
+  const stateHome = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-localized-state-'));
+  const { child, ready, closed } = start(root, stateHome);
+  try {
+    const url = await ready;
+    for (const [acceptLanguage, locale, title] of [
+      ['zh-Hans-CN', 'zh-CN', '选项目，预览并应用治理框架'],
+      ['en-GB', 'en', 'Select a project, preview and apply governance'],
+      ['en-US;q=0.4,fr;q=invalid,ja-JP;q=0.9', 'ja', 'プロジェクトを選択し、ガバナンスをプレビューして適用'],
+      ['ko-KR,en;q=0.9', 'ko', '프로젝트를 선택하고 거버넌스 미리보기 및 적용'],
+      ['fr-CA', 'fr', 'Sélectionner un projet, prévisualiser et appliquer la gouvernance'],
+      ['de-DE,fr;q=0', 'en', 'Select a project, preview and apply governance'],
+    ]) {
+      const response = await fetch(url, { headers: { 'accept-language': acceptLanguage } });
+      assert.equal(response.headers.get('content-language'), locale);
+      assert.equal(response.headers.get('vary'), 'Accept-Language');
+      const page = await response.text();
+      assert.ok(page.includes(`<html lang="${locale}">`));
+      assert.ok(page.includes(`<h1>${title}</h1>`));
+      assert.doesNotMatch(page, /\{\{[a-z0-9-]+\}\}/);
+      const token = page.match(/name="aicg-session" content="([a-f0-9]+)"/)[1];
+      const config = await (await fetch(new URL('api/bootstrap', url), { headers: {
+        'x-aicg-session': token, 'accept-language': acceptLanguage,
+      } })).json();
+      assert.equal(config.template.interactionLanguage, 'zh-CN');
+    }
+    for (const asset of ['locale.mjs', 'messages.mjs']) {
+      const response = await fetch(new URL(asset, url));
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get('content-type'), /^text\/javascript/);
+      await response.text();
+    }
+  } finally {
+    child.kill();
+    await closed;
     fs.rmSync(root, { recursive: true, force: true });
     fs.rmSync(stateHome, { recursive: true, force: true });
   }
@@ -546,7 +587,7 @@ test('pathless launch selects projects visually, remembers recent roots, and inv
   const { child, ready, closed } = start(null, stateHome, fixture);
   try {
     const url = await ready;
-    const page = await (await fetch(url)).text();
+    const page = await (await fetch(url, { headers: { 'accept-language': 'zh-CN' } })).text();
     assert.match(page, /浏览文件夹/);
     assert.match(page, /最近使用/);
     const token = page.match(/name="aicg-session" content="([a-f0-9]+)"/)[1];
@@ -811,7 +852,7 @@ test('a typed project path is opened by the primary control instead of re-openin
   // A path the owner typed must reach the next step on one click, not re-open the system dialog.
   assert.ok(source.includes('if (typed && !forcePicker) return selectProject(typed)'), 'the typed path must be used before opening the picker');
   assert.ok(source.includes('syncProjectPathControls'), 'the path control state must be synchronized with the field');
-  assert.ok(source.includes("'打开此项目'"), 'the primary label must change once a path is typed');
+  assert.ok(source.includes("t('open-this-project')"), 'the primary label must change once a path is typed');
   assert.ok(source.includes('forcePicker: true'), 'an unlocatable drop must still be able to open the picker');
 });
 

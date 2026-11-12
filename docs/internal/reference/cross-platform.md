@@ -20,15 +20,9 @@ platform:
 
 `verified_os` 只能写本次或已有证据实际跑过的系统。当前在 macOS 上完成检查，只能证明 macOS；未跑过的系统必须标记 `not-yet-verified`，直到对应环境的检查通过。
 
-### 本仓库当前的平台验证状态
+### 本仓库的平台验证状态
 
-| 平台 | 状态 | 证据 |
-| --- | --- | --- |
-| macOS | verified | 本地全量套件 + CI `full` 矩阵（macos-latest, Node 22/24） |
-| Linux | verified | CI `full` 矩阵（ubuntu-latest, Node 22/24） |
-| Windows | not-yet-verified | CI `full` 矩阵仍失败；在 `ci.yml` 中以 `continue-on-error` 仅作信息信号 |
-
-Windows 在剩余可移植性缺口修复、并在该平台通过完整 `test:full` 之前不得标记为 verified，也不得据此宣称 `cross-platform-certified`。
+查看目标提交对应的 CI `full` 矩阵和 `platform-state` 产物。macOS、Linux 和 Windows 都需要 Node.js 22 和 24 两项检查通过，才会在本次运行中记为 `verified`。该状态覆盖 CI 实际运行的命令边界、完整功能测试和安装冒烟测试。真实客户端加载和其他环境中的运行结果需另行验证。
 
 ## 可移植实现原则
 

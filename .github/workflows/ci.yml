@@ -2,9 +2,8 @@ name: CI
 
 # Layered CI: pull requests run the fast layer, main pushes and release tags run the full
 # platform matrix, and a manual dispatch can request either depth. Platform state is derived from
-# the per-leg evidence the current run uploaded - never from a hard-coded list. Windows stays
-# preview-only while its portability gaps are open, so an informational Windows result is
-# reported as observed and is never published as verified support.
+# the per-leg evidence from the current run. A platform is verified only after both
+# supported Node.js versions pass on that platform.
 on:
   workflow_dispatch:
     inputs:
@@ -39,10 +38,6 @@ jobs:
 
   full:
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.suite == 'full')
-    # Windows still has open portability gaps, so it runs as an informational signal and must
-    # not block the matrix. The leg still records its own real status, so an informational
-    # Windows failure can never be republished as verified support.
-    continue-on-error: ${{ matrix.os == 'windows-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -87,7 +82,8 @@ jobs:
           node - <<'NODE'
           const fs = require('fs');
           const path = require('path');
-          const supported = { Linux: 'linux', Darwin: 'darwin' };
+          const supported = { Linux: 'linux', Darwin: 'darwin', Windows: 'win32' };
+          const supportedNodes = ['22', '24'];
           const legs = [];
           const root = 'legs';
           if (fs.existsSync(root)) {
@@ -96,9 +92,12 @@ jobs:
               if (fs.existsSync(file)) legs.push(JSON.parse(fs.readFileSync(file, 'utf8')));
             }
           }
-          const verifiedPlatforms = [...new Set(legs.filter((leg) => leg.status === 'success' && supported[leg.platform]).map((leg) => supported[leg.platform]))].sort();
+          const verifiedPlatforms = Object.entries(supported)
+            .filter(([platform]) => supportedNodes.every((node) =>
+              legs.some((leg) => leg.platform === platform && leg.node === node && leg.status === 'success')))
+            .map(([, platform]) => platform).sort();
           const failedLegs = legs.filter((leg) => leg.status !== 'success');
-          const supportedFailures = failedLegs.filter((leg) => supported[leg.platform]);
+          const fullExpected = process.env.FULL_RESULT !== 'skipped';
           const state = {
             event: process.env.EVENT_NAME,
             ref: process.env.REF,
@@ -108,15 +107,15 @@ jobs:
             legs,
             verifiedPlatforms,
             failedLegs: failedLegs.map((leg) => ({ platform: leg.platform, node: leg.node, status: leg.status })),
-            previewOnly: ['win32'],
+            previewOnly: [],
             note: legs.length === 0
               ? 'The full platform matrix did not run for this event, so no platform is published as verified.'
-              : 'Windows is preview-only: its legs are recorded as observed and are never published as verified support.',
+              : 'A platform is verified only when both Node.js matrix legs passed in this run.',
           };
           fs.writeFileSync('platform-state.json', JSON.stringify(state, null, 2));
           console.log(JSON.stringify(state, null, 2));
-          if (supportedFailures.length > 0) {
-            console.error(`supported platform legs failed: ${supportedFailures.map((leg) => leg.platform).join(', ')}`);
+          if (fullExpected && (process.env.FULL_RESULT !== 'success' || verifiedPlatforms.length !== Object.keys(supported).length)) {
+            console.error('The full matrix failed or is missing successful platform evidence.');
             process.exit(1);
           }
           NODE
