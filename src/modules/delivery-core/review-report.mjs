@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { assertNoLinkAncestor, lstatSafe, writeAtomicFile } from '../../adapters/filesystem/index.mjs';
-import { resolveGitRoot, runGit } from '../../adapters/process/commands.mjs';
+import { runGit } from '../../adapters/process/commands.mjs';
 import { usageError } from '../../kernel/index.mjs';
 import { canonicalValueDigest } from '../../shared/index.mjs';
 import { renderReviewReport } from './review-report-html.mjs';
@@ -19,10 +19,9 @@ function git(root, args, failure = 'Unable to read the Git review range within t
 }
 
 function requireGitRoot(root) {
-  const gitRoot = resolveGitRoot(root);
-  if (!gitRoot || path.relative(fs.realpathSync(root), fs.realpathSync(gitRoot)) !== '') {
-    throw usageError('Review reports require the Git repository root.');
-  }
+  const message = 'Review reports require the Git repository root.';
+  const location = git(root, ['rev-parse', '--is-inside-work-tree', '--show-prefix'], message);
+  if (location.replaceAll('\r\n', '\n') !== 'true\n\n') throw usageError(message);
 }
 
 function text(value, label, max = 4000) {
