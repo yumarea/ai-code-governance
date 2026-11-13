@@ -1,4 +1,5 @@
 import { openDeliverySessionStore, readBoundedRepositoryFile, resolveProjectDirectory, snapshotPath, walkFilesDetailed } from '../../adapters/filesystem/index.mjs';
+import { runGit } from '../../adapters/process/commands.mjs';
 import { usageError } from '../../kernel/index.mjs';
 import {
   createDeliverySession,
@@ -102,7 +103,12 @@ export function prepareDeliverySessionStart(root, input) {
   });
 }
 
-function sessionFromInput({ id, requestText, requirement, profile, agent, requestSource, snapshot, authority, budgets, studioBinding = null }) {
+function gitBaseline(root) {
+  const head = runGit(root, ['rev-parse', '--verify', 'HEAD^{commit}']);
+  return head.status === 0 && !head.error ? head.stdout.trim() : null;
+}
+
+function sessionFromInput({ id, requestText, requirement, profile, agent, requestSource, snapshot, authority, budgets, reviewBase, studioBinding = null }) {
   const base = createDeliverySession({ id, requestText, requirement, authority, budgets, repositorySnapshot: snapshot });
   return validateDeliverySession({
     ...base,
@@ -116,6 +122,7 @@ function sessionFromInput({ id, requestText, requirement, profile, agent, reques
       retries: 0,
       maxRetries: 2,
       effects: {},
+      ...(reviewBase ? { reviewBase } : {}),
       ...(studioBinding ? { studioStart: { schemaVersion: 1, ...studioBinding } } : {}),
     },
   });
@@ -159,7 +166,7 @@ export function startDeliverySession(root, input, options = {}) {
     const requirement = input.requirementPath ? requirementFromFile(projectRoot, input.requirementPath) : null;
     const requestText = input.requestText ?? requirement?.summary ?? requirement?.title;
     const { authority, budgets } = defaults();
-    const session = sessionFromInput({ id: input.sessionId, requestText, requirement, profile, agent: input.agent, requestSource: input.requirementPath ? { kind: 'requirement-ir', path: input.requirementPath } : { kind: 'text' }, snapshot: repositorySnapshot(projectRoot), authority, budgets });
+    const session = sessionFromInput({ id: input.sessionId, requestText, requirement, profile, agent: input.agent, requestSource: input.requirementPath ? { kind: 'requirement-ir', path: input.requirementPath } : { kind: 'text' }, snapshot: repositorySnapshot(projectRoot), authority, budgets, reviewBase: gitBaseline(projectRoot) });
     store.create(session);
     return { session, replayed: false };
   }

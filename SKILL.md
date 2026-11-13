@@ -22,7 +22,7 @@ Inspect the request, repository evidence and existing decisions before asking qu
 | Simple questions and narrowly scoped explanations or inspections | The minimum relevant source and L0 below | Answer with evidence and clearly named gaps |
 | Initialize or change managed artifacts | [initializer.md](docs/internal/reference/initializer.md), then [skill-setup.md](docs/internal/reference/skill-setup.md) for Agent selection, installation or capability curation | Exact preview and authorized application, then follow the handoff to complete current-source project understanding; report content and verification gaps, not only bootstrap checks |
 | AICG 更新治理框架 / refresh existing governance | [governance-refresh.md](docs/internal/reference/governance-refresh.md) | Preserve decisions, research affected technologies, apply authorized non-destructive updates, check and report remaining gaps |
-| Implement or fix product behavior | [skill-delivery.md](docs/internal/reference/skill-delivery.md); use `aicg handoff . --text "task" --scope MODULE` for the actual change | Selected route's complete behavior and required verification; prepared drafts are not implementation approval |
+| Implement or fix product behavior | [skill-delivery.md](docs/internal/reference/skill-delivery.md); use `aicg handoff . --text "task" --scope MODULE` for the actual change | Selected route's complete behavior and required verification. When the task includes independent AI review and an HTML delivery report, start its delivery session before edits to record the Git baseline. |
 | Maintain AICG, ownership, context or optional specialists | [skill-maintenance.md](docs/internal/reference/skill-maintenance.md) | Focused checks support the exact claim; preserve unrelated and user-owned content |
 | Create, split or review Skills | [skill-authoring.md](docs/internal/reference/skill-authoring.md) | Trigger, non-trigger and realistic task checks support the change; structural quality alone is insufficient |
 
@@ -60,5 +60,7 @@ aicg sync . --prune --approve <planHash>
 Inspect retained seeds, edited files and unknown content; a newer template never authorizes their deletion. Read the maintenance branch before applying cleanup. Discover client directories through [agent-registry.json](assets/registries/agent-registry.json).
 
 ## Finish with evidence
+
+For a committed candidate in a delivery session, follow [the independent-review report workflow](docs/internal/reference/skill-delivery.md#delivery-report-after-independent-ai-review) when recording a clean AI review. Capture the reviewed snapshot before asking the reviewer for a verdict, then record the report-bearing evidence to generate the local HTML.
 
 Use `aicg check . --json` for the relevant structural check; inspect findings, since report-only exit 0 is not a pass. Use `--enforce` where failure must affect exit status. Run only verification appropriate to the changed surface. Separate changed files, observed results, remaining gaps and the next necessary action. A documentation change proves updated guidance; generated-fixture checks prove their named structural contracts. Real-client loading, product behavior and human acceptance each need their own evidence.

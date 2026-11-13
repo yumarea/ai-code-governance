@@ -70,3 +70,45 @@ aicg complete . --task-level L2 --verify "npm run test" --json
 ```
 
 The command checks Git evidence against the declared level and writes `reports/aicg/latest-complete.json`. All AICG checks default to report-only and exit 0 even when findings fail; `--enforce` opts into exit 1. Under-declaration remains a failed finding. Missing declaration remains `unverified-declaration`. Omit `--verify` when no product script was requested; only a discovered safe npm script is accepted. Completion itself writes no Skill, manifest, registry, or memory beyond the local report; the explicitly selected project script can have effects. Installed pre-commit hooks check only an isolated staged snapshot, without product scripts or harvest writes.
+
+## Delivery report after independent AI review
+
+The host can generate a local HTML report from the reviewed Git range. For a regular coding session, create a delivery session with `aicg delivery session start . --session <id> --text "<task>"` and retain that ID for review. A configured delivery runtime can use its existing session. Start the session before making task changes so AICG records the Git baseline. Existing sessions without a stored baseline use the explicitly selected ancestral range. Use full commit IDs for the baseline and candidate. The candidate must be the current HEAD with clean tracked files when the host records the review. Commit any new task files to include them in the range.
+
+```bash
+aicg review snapshot . --session <id> --base <baseline-commit> --candidate <candidate-commit> --json
+```
+
+Give the independent AI reviewer the exact range, the snapshot digest, the full path list, the task requirements, and the candidate's verification results. Ask for a verdict and explicit findings. For each outcome, capture the same scenario on both versions where feasible. Record the actual outputs and supporting verification. Use `null` for missing observations and identify any interpretation as such.
+
+Pass the normal review evidence bundle to `aicg review evidence . --session <id> --evidence <project-relative-json> --json`. Add this optional `report` object when the candidate passed verification and the AI reviewer confirmed full coverage and no unresolved or accepted-risk findings. The enclosing bundle includes an explicit `findings` array and a distinct reviewer session with `identityClass: "ai"`.
+
+```json
+{
+  "schemaVersion": 1,
+  "base": "<full baseline commit ID>",
+  "candidate": "<full candidate commit ID>",
+  "snapshotDigest": "<digest from review snapshot>",
+  "reviewerSessionId": "<reviewer session ID>",
+  "verdict": "passed",
+  "verification": "passed",
+  "hostVerification": { "command": "npm test", "exitCode": 0, "result": "Search integration case passed." },
+  "reviewedPaths": ["src/example.js"],
+  "scenarios": [
+    {
+      "title": "Empty search",
+      "outcome": "An empty query returns an empty result.",
+      "before": "500",
+      "after": "200 []",
+      "evidence": "The search integration case passed on the candidate.",
+      "paths": ["src/example.js"]
+    }
+  ]
+}
+```
+
+Include `hostVerification` when the coding host ran verification. A delivery runtime that has reached `review-ready` can omit it. This command records the supplied host evidence without running the command or advancing the delivery session.
+
+The CLI checks session state, review separation, findings, candidate identity, and exact path coverage. The host supplies the review verdict, verification attestation and scenario observations. The CLI records the evidence before rendering, and returns the resulting path under the project's ignored `reports/aicg/review-delivery/` directory. The HTML shows outcomes and before/after observations first, with Git patches expandable under each scenario. Git renames appear as removal/addition pairs. Committed ranges support up to 200 changed paths and 2 MiB of Git patch text. Existing evidence without a report object retains its existing recording behavior.
+
+If rendering fails, fix the output issue and run `aicg review report . --session <id> --json` to regenerate the report from the latest recorded review evidence against its recorded commits. Recording newer evidence without a report supersedes that retry receipt. After a new candidate change, review the new candidate before recording another report. Prior HTML files remain local historical records.

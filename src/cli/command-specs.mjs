@@ -1,4 +1,4 @@
-export const VALUE_FLAGS = new Set(['client', 'canonical', 'projection', 'surface', 'config', 'assist', 'text', 'assessment', 'paths', 'approve', 'id', 'entrypoint', 'verify', 'consumer', 'type', 'evidence', 'clients', 'locale', 'task-level', 'review-mode', 'approval-evidence', 'work-unit', 'scope', 'format', 'output', 'manifest', 'cases', 'priorities', 'tags', 'drivers', 'packet', 'results', 'ledger', 'report', 'task-kind', 'bugfix', 'session', 'agent', 'profile', 'requirement', 'architecture', 'matrix', 'probes', 'pack']);
+export const VALUE_FLAGS = new Set(['client', 'canonical', 'projection', 'surface', 'config', 'assist', 'text', 'assessment', 'paths', 'approve', 'id', 'entrypoint', 'verify', 'consumer', 'type', 'evidence', 'base', 'candidate', 'clients', 'locale', 'task-level', 'review-mode', 'approval-evidence', 'work-unit', 'scope', 'format', 'output', 'manifest', 'cases', 'priorities', 'tags', 'drivers', 'packet', 'results', 'ledger', 'report', 'task-kind', 'bugfix', 'session', 'agent', 'profile', 'requirement', 'architecture', 'matrix', 'probes', 'pack']);
 
 export const BOOLEAN_FLAGS = new Set(['yes', 'dry-run', 'force', 'json', 'guide', 'guided', 'family', 'no-family', 'no-assist', 'review', 'migrate-links', 'adopt-foreign-governance', 'prune', 'from-git-hook', 'replay', 'no-open', 'auto-exit', 'enforce', 'regenerate', 'help', 'version', 'live-agent']);
 
@@ -15,7 +15,7 @@ export const COMMAND_FLAGS = Object.freeze({
   delivery: new Set(['paths', 'task-kind', 'bugfix', 'work-unit', 'json', 'enforce', 'help', 'scope', 'format', 'output', 'manifest', 'cases', 'priorities', 'tags', 'drivers', 'packet', 'results', 'ledger', 'report', 'yes', 'verify', 'task-level', 'review-mode', 'approval-evidence', 'approve', 'from-git-hook', 'type', 'evidence', 'replay', 'session', 'agent', 'profile', 'requirement', 'text', 'assessment']),
   evaluation: new Set(['golden-path', 'held-out', 'pack', 'requirement', 'architecture', 'matrix', 'probes', 'agent', 'live-agent', 'output', 'json', 'help']),
   candidate: new Set(['review', 'observe', 'text', 'id', 'project', 'json', 'help']),
-  review: new Set(['evidence', 'session', 'json', 'help']),
+  review: new Set(['evidence', 'session', 'base', 'candidate', 'json', 'help']),
   check: new Set(['json', 'enforce', 'help']),
   sync: new Set(['dry-run', 'force', 'migrate-links', 'prune', 'approve', 'config', 'help']),
   doctor: new Set(['json', 'locale', 'enforce', 'help']),

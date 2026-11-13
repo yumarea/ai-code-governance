@@ -48,7 +48,7 @@ export function parseArgs(argv, {
     if (!['golden-path', 'held-out'].includes(action)) throw usageError('evaluation requires an action: golden-path or held-out.');
   } else if (command === 'review') {
     action = args.shift() ?? null;
-    if (action !== 'evidence') throw usageError('review requires an action: evidence.');
+    if (!['evidence', 'snapshot', 'report'].includes(action)) throw usageError('review requires an action: evidence, snapshot, or report.');
   } else if (command === 'candidate') {
     action = args.shift() ?? null;
     if (!['review', 'observe'].includes(action)) throw usageError('candidate requires an action: review or observe.');
