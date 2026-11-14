@@ -18,7 +18,7 @@ Inspect the request, repository evidence and existing decisions before asking qu
 
 | Request | Load when applicable | Completion condition |
 | --- | --- | --- |
-| A task has substantial independent workstreams, requires a material decision across specialties, or explicitly requests collaboration across agents or independent subagent review in any language | [task-team Skill](assets/skills/task-team/SKILL.md) | Delegate and independently review the integrated result in the host. Use `aicg team` for optional receipt verification. |
+| The task is nontrivial, delegation or independent review can materially improve speed or quality, or the user explicitly requests team execution or independent subagent review | [task-team Skill](assets/skills/task-team/SKILL.md) | Delegate and independently review the integrated result in the host. Use `aicg team` for optional receipt verification. |
 | Simple questions and narrowly scoped explanations or inspections | The minimum relevant source and L0 below | Answer with evidence and clearly named gaps |
 | Initialize or change managed artifacts | [initializer.md](docs/internal/reference/initializer.md), then [skill-setup.md](docs/internal/reference/skill-setup.md) for Agent selection, installation or capability curation | Exact preview and authorized application, then follow the handoff to complete current-source project understanding; report content and verification gaps, not only bootstrap checks |
 | AICG 更新治理框架 / refresh existing governance | [governance-refresh.md](docs/internal/reference/governance-refresh.md) | Preserve decisions, research affected technologies, apply authorized non-destructive updates, check and report remaining gaps |

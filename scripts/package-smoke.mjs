@@ -137,7 +137,7 @@ try {
   const { managedContentHash } = await import(pathToFileURL(path.join(installedRoot, 'src/modules/governance/manifest.mjs')));
   const agentsPath = path.join(projectDirectory, 'AGENTS.md');
   const generatedAgents = fs.readFileSync(agentsPath, 'utf8');
-  const defaultTeamLine = generatedAgents.split('\n').find((line) => line.includes('主助手每轮先负责选角色。简单任务直接处理。'));
+  const defaultTeamLine = generatedAgents.split('\n').find((line) => line.includes('主助手每轮先负责选角色。'));
   assert.ok(defaultTeamLine, 'initialized project must route simple tasks directly');
   assert.match(defaultTeamLine, /组队.*`docs\/ai\/skills\/task-team\/SKILL\.md`/);
   const adapter = fs.readFileSync(path.join(projectDirectory, '.agents/skills/task-team/SKILL.md'), 'utf8');

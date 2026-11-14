@@ -380,7 +380,7 @@ function rootInstructions(config) {
 
 本区块由 \`aicg\` 管理，区块外的项目专属内容会保留。
 
-- 主助手每轮先负责选角色。简单任务直接处理。遇到实质性独立工作、需要多专业共同作出重要决定，或用户用任意语言要求组队、分派子智能体或安排独立子智能体评审时，使用 \`${TASK_TEAM_SKILL_PATH}\`。尊重用户单独执行的要求。
+- 主助手每轮先负责选角色。任务有一定复杂度，分工或独立复核能明显提高效率或质量，或用户明确要求组队、分派子智能体或独立子智能体评审时，使用 \`${TASK_TEAM_SKILL_PATH}\`。其余简单任务直接处理。尊重用户单独执行的要求。
 - 治理正典：\`${config.canonicalRoot}/\`
 - 从 \`${config.canonicalRoot}/context-map.yaml\` 的 \`ordinary\` 配置开始，仅在任务需要时加载更大的配置。
 - 交付流程见 \`docs/WORKFLOW.md\`：需求分析、页面设计、架构师 PK 与 plan、任务拆分与开发、测试、修复都在这一份文档里。
@@ -396,7 +396,7 @@ function rootInstructions(config) {
 
 This block is managed by \`aicg\`. Project-specific content outside this block is preserved.
 
-- The main assistant owns the request and selects roles. Handle simple tasks directly. For substantial independent workstreams, material decisions across specialties, or requests in any language to team up, delegate to subagents, or arrange independent subagent review, use \`${TASK_TEAM_SKILL_PATH}\`. Honor solo requests.
+- The main assistant owns the request and selects roles. When the task is nontrivial, delegation or independent review can materially improve speed or quality, or the user explicitly requests team execution, subagent delegation, or independent subagent review, use \`${TASK_TEAM_SKILL_PATH}\`. Handle other simple tasks directly. Honor solo requests.
 - Use \`ordinary\` in \`${config.canonicalRoot}/context-map.yaml\`. Load deeper guidance as needed.
 - Follow \`docs/WORKFLOW.md\` for delivery.
 - If the required AICG command is unavailable, stop that step and request an explicit install. Never fetch it during daily work.
