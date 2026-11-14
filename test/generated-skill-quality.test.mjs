@@ -25,6 +25,11 @@ function canonicalSkills(artifacts) {
 function auditAll(artifacts) {
   const issues = [];
   for (const artifact of canonicalSkills(artifacts)) {
+    if (artifact.kind === 'task-team-skill-file') {
+      const upstream = fs.readFileSync(new URL('../assets/skills/task-team/SKILL.md', import.meta.url), 'utf8');
+      if (artifact.content !== upstream) issues.push('task-team: differs from its bundled source');
+      continue;
+    }
     const id = path.basename(path.dirname(artifact.path));
     const report = auditSkillQuality(artifact.content, { profile: profileFor(artifact.path, id), id });
     if (report.status !== 'pass') issues.push(id + ': ' + report.issues.join('; '));
