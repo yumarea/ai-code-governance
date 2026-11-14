@@ -100,9 +100,9 @@ AICG 是仓库治理 CLI 和 Agent Skill，服务于新建与遗留项目，覆�
 <!-- sync:task-team -->
 ## 复杂任务自动组队
 
-`aicg init .` 会为项目安装独立的 [task-team Skill](https://github.com/YangYuHai-7/task-team)，并为选定的客户端生成发现入口。已治理的项目运行 `aicg sync .` 即可通过正常的同步计划安装。简单任务由主助手直接处理。复杂任务和用户明确要求「组队」时，Skill 通过客户端分派工作，汇总后由一位未参与执行的子智能体独立审核。你可以随时要求单独执行。
+`aicg init .` 会为项目安装独立的 [task-team Skill](https://github.com/YangYuHai-7/task-team)，并为选定的客户端生成发现入口。已治理的项目运行 `aicg sync .` 即可通过正常的同步计划安装。简单任务由主助手直接处理。遇到复杂任务，或用户用任意语言明确要求组队、分派子智能体或安排独立子智能体评审时，Skill 通过客户端分派工作，汇总后由一位未参与执行的子智能体独立审核。你可以随时要求单独执行。
 
-在普通目录里也可以使用。把 [task-team](https://github.com/YangYuHai-7/task-team) 安装到客户端的 Skill 目录，说「组队：<任务>」即可启动，单独说「组队」则使用当前交付任务。Skill 自带流程和模板。希望普通对话也自动分流时，可在客户端的用户级指令中开启。如果项目的客户端目录里已有手动安装的副本，请先将它移到用户级 Skill 目录，再初始化或同步 AICG。
+在普通目录里也可以使用。把 [task-team](https://github.com/YangYuHai-7/task-team) 安装到客户端的 Skill 目录，可以直接用自然语言提出分工或独立评审。「组队：<任务>」和接续当前任务的「组队」也是快捷方式。Skill 自带流程和模板。希望普通对话也自动分流时，可在客户端的用户级指令中开启。如果项目的客户端目录里已有手动安装的副本，请先将它移到用户级 Skill 目录，再初始化或同步 AICG。
 
 有兼容的 AICG CLI 时，可以选用 `aicg team . --config team-plan.json` 检查分工覆盖，加上 `--evidence team-receipt.json --enforce` 可校验审核记录与审核过的答案是否一致。Skill 会说明客户端在分派或审核上的限制。
 
