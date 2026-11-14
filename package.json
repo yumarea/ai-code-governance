@@ -1,6 +1,6 @@
 {
   "name": "ai-code-governance",
-  "version": "0.12.1",
+  "version": "0.12.2",
   "description": "Set up, update, and check shared repository rules for AI coding agents like Codex, Claude Code, and Cursor.",
   "type": "module",
   "bin": {
