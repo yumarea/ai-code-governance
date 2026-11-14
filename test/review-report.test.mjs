@@ -54,7 +54,7 @@ function fixture(t) {
       schemaVersion: 1, base, candidate, snapshotDigest: snapshot.digest, reviewerSessionId: 'reviewer-1',
       verdict: 'passed', verification: 'passed', reviewedPaths: snapshot.paths,
       hostVerification: { command: 'npm test', result: 'Search case passed', exitCode: 0 },
-      scenarios: [{ title: 'Empty search', outcome: '<script>Safe results', before: null, after: '200 []', evidence: 'Search verification passed', paths: ['search.js'] }],
+      scenarios: [{ title: 'Empty search', outcome: '<ScRiPt>Safe results', before: null, after: '200 []', evidence: 'Search verification passed', paths: ['search.js'] }],
     },
   };
   const record = (input = receipt) => {
@@ -72,9 +72,9 @@ test('CLI records eligible review evidence, emits escaped Git comparisons, and r
   assert.equal(first.status, 'generated');
   const html = fs.readFileSync(path.join(root, first.path), 'utf8');
   assert.match(html, /Empty search/);
-  assert.match(html, /&lt;script&gt;Safe results/);
-  assert.doesNotMatch(html, /<script>/);
+  assert.ok(html.includes('<p class="outcome">&lt;ScRiPt&gt;Safe results</p>'));
   assert.match(html, /diff --git a\/search.js b\/search.js/);
+  assert.ok(html.includes('<span class="added">+export const result = []; // &lt;script&gt;</span>'));
   assert.match(html, /sample.txt/);
   assert.match(html, /No output recorded/);
   const sequence = store.read(sessionId).sequence;
