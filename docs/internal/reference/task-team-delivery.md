@@ -11,4 +11,4 @@ The [AICG adapter](../../../assets/skills/task-team/references/aicg.md) explains
 the optional `aicg team` plan and receipt checks. The host coordinates the
 subagents and the reviewer assesses the delivered result.
 
-The bundled Skill and license are copied from [upstream commit `ac56e37`](https://github.com/YangYuHai-7/task-team/tree/ac56e37f7c6fcf6389b71cc64d63eb80ea06710a). Update the folder and pin together when adopting a new upstream revision.
+The bundled Skill and license are copied from [upstream commit `039b2d6`](https://github.com/YangYuHai-7/task-team/tree/039b2d6160815d69e5f6606b6cc26f77c54f7d9a). Update the folder and pin together when adopting a new upstream revision.
