@@ -100,13 +100,11 @@ AICG is a repository governance CLI and Agent Skill. It supports new and legacy 
 <!-- sync:task-team -->
 ## Automatic task teams
 
-Project setup through the configuration page or `aicg init .` enables default task routing. After upgrading AICG, run `aicg sync .` in an existing managed project to refresh its instructions. If sync previews other changes that require approval, review and approve the plan before applying it. The main assistant handles simple work directly and delegates complex work where the client provides subagents. After combining their results, it starts a fresh reviewer who took no part in execution. You can also say `组队` to request a team or ask for solo execution.
+`aicg init .` installs the independent [task-team Skill](https://github.com/YangYuHai-7/task-team) into the project's governance and creates discovery adapters for selected clients. In existing managed projects, run `aicg sync .` to install it through the normal sync plan. Simple tasks are handled directly. On complex work and explicit requests such as `组队`, the Skill delegates through the client and sends the integrated result to a fresh reviewer. You can ask for solo execution at any time.
 
-For chats outside managed projects, add the following to your client's user-level instructions if it supports them. In Codex, use `~/.codex/AGENTS.md`. A global npm installation makes `aicg` available to these chats. The npm installer leaves your client instructions for you to configure.
+For use outside managed projects, install [task-team](https://github.com/YangYuHai-7/task-team) in your client's Skill directory. Say `组队：<task>` to start a team, or say `组队` to use the active deliverable. The Skill includes its own workflow and templates. If you want automatic routing in ordinary chats, enable it in your client's user instructions. If the project already has a manually installed copy at the generated client path, move that copy to the client’s user-level Skill directory before initializing or syncing AICG.
 
-> The main assistant owns each request and selects roles. Start the first substantive reply and final answer with your actual roles and reasons. Handle simple work directly. For substantial independent workstreams, material decisions across specialties, or explicit team requests, run `aicg team --guide` and follow it automatically. Spawn execution subagents, combine their work, then spawn a fresh reviewer who took no part in execution. Use role-based subagent names and report who did what. Honor requests to work solo. Subagents only perform their assigned work.
-
-Run `aicg team --guide` to read the [packaged workflow](docs/internal/reference/task-team-delivery.md) from any folder. Use `aicg team . --config team-plan.json` to check role coverage. Add `--evidence team-receipt.json --enforce` to check the review record against the final answer. Clients that lack subagents report the review limitation.
+With a compatible AICG CLI, `aicg team . --config team-plan.json` optionally checks assignment coverage. Add `--evidence team-receipt.json --enforce` to check the recorded review against the reviewed answer. The Skill reports any limits of client delegation or review.
 
 <!-- sync:how-it-works -->
 ## How it works

@@ -103,15 +103,17 @@ try {
   const installedCommand = runNpm(['exec', '--prefix', installDirectory, '--', 'aicg', '--version']);
   assert.equal(installedCommand.stdout.trim(), packageVersion);
   const installedSkill = fs.readFileSync(path.join(installedRoot, 'SKILL.md'), 'utf8');
-  assert.match(installedSkill, /docs\/internal\/reference\/task-team-delivery\.md/);
+  const taskTeamAsset = path.join(installedRoot, 'assets/skills/task-team');
+  const taskTeamCanonical = path.join(projectDirectory, 'docs/ai/skills/task-team');
+  assert.match(installedSkill, /assets\/skills\/task-team\/SKILL\.md/);
   const guideOptions = { cwd: projectDirectory };
   const englishGuide = run(process.execPath, [installedBin, 'team', '--guide'], guideOptions).stdout;
   const chineseGuide = run(process.execPath, [installedBin, 'team', '--guide', '--locale', 'zh-CN'], guideOptions).stdout;
-  assert.equal(englishGuide, fs.readFileSync(path.join(installedRoot, 'docs/internal/reference/task-team-delivery.md'), 'utf8'));
-  assert.equal(chineseGuide, fs.readFileSync(path.join(installedRoot, 'docs/internal/reference/task-team-delivery.zh-CN.md'), 'utf8'));
-  assert.match(englishGuide, /Start this workflow automatically/);
-  assert.match(chineseGuide, /自动组队/);
-  for (const content of [installedSkill, englishGuide, chineseGuide]) {
+  for (const guide of [englishGuide, chineseGuide]) {
+    assert.equal(fs.realpathSync.native(guide.trimEnd().split('\n').at(-1)), fs.realpathSync.native(path.join(taskTeamAsset, 'SKILL.md')));
+  }
+  const guideBody = (guide) => guide.trimEnd().split('\n').slice(0, -1).join('\n');
+  for (const content of [installedSkill, guideBody(englishGuide), guideBody(chineseGuide)]) {
     assert.doesNotMatch(content, /(?:\/Users\/|\/home\/|[A-Za-z]:\\Users\\)[^\s]/i);
     assert.ok(!content.includes(root));
   }
@@ -137,19 +139,29 @@ try {
   const generatedAgents = fs.readFileSync(agentsPath, 'utf8');
   const defaultTeamLine = generatedAgents.split('\n').find((line) => line.includes('主助手每轮先负责选角色。简单任务直接处理。'));
   assert.ok(defaultTeamLine, 'initialized project must route simple tasks directly');
-  assert.match(defaultTeamLine, /分析前运行 `(?:aicg team --guide --locale zh-CN|npm exec --call "aicg team --guide --locale zh-CN")`/);
-  assert.match(defaultTeamLine, /汇总后启动未参与执行的子智能体审核/);
+  assert.match(defaultTeamLine, /组队.*`docs\/ai\/skills\/task-team\/SKILL\.md`/);
+  const adapter = fs.readFileSync(path.join(projectDirectory, '.agents/skills/task-team/SKILL.md'), 'utf8');
+  assert.match(adapter, /^name: task-team$/m);
+  assert.match(adapter, /`docs\/ai\/skills\/task-team\/SKILL\.md`/);
+  for (const relative of ['SKILL.md', 'references/workflow.md', 'references/aicg.md', 'assets/task-record.md', 'assets/team-plan.json', 'assets/team-receipt.json', 'LICENSE']) {
+    assert.deepEqual(fs.readFileSync(path.join(taskTeamCanonical, relative)), fs.readFileSync(path.join(taskTeamAsset, relative)));
+  }
   assert.doesNotMatch(generatedAgents, /(?:\/Users\/|\/home\/|[A-Za-z]:\\Users\\)[^\s]/i);
 
   // Model the pre-policy managed entrypoint with the hash an existing project would record.
   const projectNote = '# Local project instructions\n\nKeep examples in this project folder.\n\n';
   const additionalNote = '\n## Handwritten verification\n\nRun the project verification script.\n';
-  const beforePolicy = projectNote + generatedAgents.replace(`${defaultTeamLine}\n`, '') + additionalNote;
+  const legacyTeamLine = '- 主助手每轮先负责选角色。简单任务直接处理。复杂任务运行 `aicg team --guide --locale zh-CN`。';
+  const beforePolicy = projectNote + generatedAgents.replace(defaultTeamLine, legacyTeamLine) + additionalNote;
   const manifestPath = path.join(projectDirectory, '.ai-governance/manifest.json');
   const previousManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   const previousAgents = previousManifest.files.find((entry) => entry.path === 'AGENTS.md');
   assert.equal(previousAgents.ownership, 'managed-block');
   previousAgents.sha256 = managedContentHash(beforePolicy, previousAgents.ownership);
+  const isTeamSkill = (entry) => entry.path.startsWith('docs/ai/skills/task-team/') || entry.path === '.agents/skills/task-team/SKILL.md';
+  previousManifest.files = previousManifest.files.filter((entry) => !isTeamSkill(entry));
+  fs.rmSync(taskTeamCanonical, { recursive: true });
+  fs.rmSync(path.join(projectDirectory, '.agents/skills/task-team'), { recursive: true });
   fs.writeFileSync(agentsPath, beforePolicy);
   fs.writeFileSync(manifestPath, JSON.stringify(previousManifest));
   run(process.execPath, [installedBin, 'sync', projectDirectory, '--dry-run']);
@@ -157,6 +169,8 @@ try {
   run(process.execPath, [installedBin, 'sync', projectDirectory]);
   const upgradedAgents = projectNote + generatedAgents + additionalNote;
   assert.equal(fs.readFileSync(agentsPath, 'utf8'), upgradedAgents);
+  assert.deepEqual(fs.readFileSync(path.join(taskTeamCanonical, 'SKILL.md')), fs.readFileSync(path.join(taskTeamAsset, 'SKILL.md')));
+  assert.ok(fs.statSync(path.join(projectDirectory, '.agents/skills/task-team/SKILL.md')).isFile());
   run(process.execPath, [installedBin, 'sync', projectDirectory]);
   assert.equal(fs.readFileSync(agentsPath, 'utf8'), upgradedAgents);
 

@@ -28,6 +28,7 @@ import { clientProjectionDefinitions, PROJECTION_TEMPLATE_VERSION, resolveArtifa
 import { assertNoLinkAncestor } from '../../preconditions.mjs';
 import { discoverDevelopmentUnits, resolveGreenfieldDevelopmentUnits } from '../repository/index.mjs';
 import { ARCHITECTURE_DOCUMENT, architectureDocument, architectureDocumentSource } from './architecture-documentation.mjs';
+import { TASK_TEAM_SKILL_PATH, taskTeamSkillFiles } from './task-team-skill.mjs';
 
 const COMPACTED_SEED_PATHS = ['docs/ai/bootstrap-prompt.md', 'reviews/.gitkeep', 'reports/.gitkeep', BUSINESS_CONSTRAINT_SKILL_PATH];
 
@@ -375,13 +376,11 @@ export function validateConfig(config) {
 function rootInstructions(config) {
   const syncCommand = governanceCommand(config, 'sync .');
   const zh = config.artifactLanguage === 'zh-CN';
-  const teamGuide = `aicg team --guide${zh ? ' --locale zh-CN' : ''}`;
-  const teamGuideCommand = config.invocationMode === 'project-local' ? `npm exec --call "${teamGuide}"` : teamGuide;
   if (zh) return `## AI 编码治理
 
 本区块由 \`aicg\` 管理，区块外的项目专属内容会保留。
 
-- 主助手每轮先负责选角色。简单任务直接处理。遇到实质性独立工作、多专业共同支持的审批或重要决策（如采购成本与技术条件），或用户要求组队时，分析前运行 \`${teamGuideCommand}\` 并启动执行子智能体。汇总后启动未参与执行的子智能体审核。无法分派或审核时说明。尊重单独执行要求。子智能体只做分派的工作。
+- 主助手每轮先负责选角色。简单任务直接处理。遇到实质性独立工作、需要多专业共同作出重要决定，或用户明确要求组队时，使用 \`${TASK_TEAM_SKILL_PATH}\`。尊重用户单独执行的要求。
 - 治理正典：\`${config.canonicalRoot}/\`
 - 从 \`${config.canonicalRoot}/context-map.yaml\` 的 \`ordinary\` 配置开始，仅在任务需要时加载更大的配置。
 - 交付流程见 \`docs/WORKFLOW.md\`：需求分析、页面设计、架构师 PK 与 plan、任务拆分与开发、测试、修复都在这一份文档里。
@@ -397,7 +396,7 @@ function rootInstructions(config) {
 
 This block is managed by \`aicg\`. Project-specific content outside this block is preserved.
 
-- The main assistant owns each request and picks roles first. Answer simple requests directly. For substantial independent workstreams, decisions across specialties (e.g. procurement approval combining cost and technical fit), or explicit team requests, run \`${teamGuideCommand}\` before analysis. Spawn execution subagents, synthesize, then spawn a fresh reviewer uninvolved in execution. Report unavailable delegation or review. Honor solo requests. Child agents do not start teams.
+- The main assistant owns the request and selects roles. Handle simple tasks directly. For substantial independent workstreams, material decisions across specialties, or explicit team requests, use \`${TASK_TEAM_SKILL_PATH}\`. Honor solo requests.
 - Use \`ordinary\` in \`${config.canonicalRoot}/context-map.yaml\`. Load deeper guidance as needed.
 - Follow \`docs/WORKFLOW.md\` for delivery.
 - If the required AICG command is unavailable, stop that step and request an explicit install. Never fetch it during daily work.
@@ -969,6 +968,10 @@ export function artifactDefinitions(config, scan) {
   add('docs/ai/rules/00_always.mdc', 'core', () => checkedRule(alwaysRule(config), '00_always'), { ...core, source: 'template:always-rule' });
   add('docs/ai/verification-profiles.yaml', 'routing', () => verificationProfiles(config), { source: 'template:runtime-verification' });
   add('docs/ai/task-routing-policy.json', 'routing', () => stableJson(taskRoutingPolicy(config)), { ownership: 'full', kind: 'task-routing-policy', source: 'template:task-routing-policy' });
+  for (const file of taskTeamSkillFiles()) {
+    add(file.path, 'routing', () => file.content, { ownership: 'full', kind: file.kind, source: file.source });
+    if (file.path === TASK_TEAM_SKILL_PATH) addSkillAdapters(file.path, () => file.content, 'routing', []);
+  }
   add('docs/ai/routing/task-semantics.md', 'routing', () => readText(path.join(PACKAGE_ROOT, 'assets/task-semantics/host-prompt.md')).replaceAll('assets/task-semantics/assessment.schema.json', 'docs/ai/routing/task-assessment.schema.json').replaceAll('`assessment.schema.json`', '`docs/ai/routing/task-assessment.schema.json`').replaceAll('(assessment.schema.json)', '(task-assessment.schema.json)').replaceAll('aicg route', governanceCommand(config, 'route')), { ownership: 'full', kind: 'task-semantic-guide', source: 'asset:task-semantics' });
   add('docs/ai/routing/task-assessment.schema.json', 'routing', () => readText(path.join(PACKAGE_ROOT, 'assets/task-semantics/assessment.schema.json')), { ownership: 'full', kind: 'task-semantic-schema', source: 'asset:task-semantics' });
   // Role routing ships at Standard and Complete when the approved discovery decision and

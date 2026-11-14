@@ -14,6 +14,7 @@ import { BROWNFIELD_ENRICHMENT_SKILL } from './brownfield-enrichment.mjs';
 import { WORKFLOW_DOC, WORKFLOW_KIND } from './workflow.mjs';
 import { RETIRED_PROCESS_SKILL_IDS } from './retired.mjs';
 import { canonicalPath, remapContentPaths } from './layout.mjs';
+import { TASK_TEAM_SKILL_KIND, TASK_TEAM_SKILL_PATH, taskTeamSkillFiles } from './task-team-skill.mjs';
 
 /** Normalize an ownership-kind-source relationship so a preserve and compact tree both match. */
 function normalizeRelationship(value) {
@@ -169,7 +170,7 @@ const KNOWN_MANAGED_RELATIONSHIPS = new Set([...[
   'full\0repository-family-index\0repository-family-scan',
 ].map(normalizeRelationship)]);
 
-const SKILL_KINDS = new Set(['development-skill-index', 'project-document-skill', 'project-document-adapter-skill', 'adapter-skill', 'project-capability-skill', 'project-capability-adapter-skill', 'project-convention-skill', 'technical-standard-skill', 'technical-standard-adapter-skill']);
+const SKILL_KINDS = new Set([TASK_TEAM_SKILL_KIND, 'development-skill-index', 'project-document-skill', 'project-document-adapter-skill', 'adapter-skill', 'project-capability-skill', 'project-capability-adapter-skill', 'project-convention-skill', 'technical-standard-skill', 'technical-standard-adapter-skill']);
 
 function isSameKnownPath(candidate, legacyPath) {
   return canonicalPath(candidate ?? '', 'compact') === canonicalPath(legacyPath, 'compact');
@@ -207,6 +208,8 @@ function supportedSkillDefinitions(root, manifest) {
   for (const pack of loadCapabilityRegistry().packs) adapters(`docs/ai/skills/${pack.id}/SKILL.md`, 'adapter-skill');
   adapters(BUSINESS_CONSTRAINT_SKILL_PATH, 'adapter-skill');
   adapters(BROWNFIELD_ENRICHMENT_SKILL, 'adapter-skill');
+  for (const file of taskTeamSkillFiles()) add(file);
+  adapters(TASK_TEAM_SKILL_PATH, 'adapter-skill');
   // The discovery Skill is the first hop of the adaptive chain. Its adapter must be trusted, or
   // fail-closed prune authority is lost for the whole repository.
   adapters('docs/ai/skills/skill-discovery/SKILL.md', 'adapter-skill');
