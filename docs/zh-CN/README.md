@@ -100,13 +100,11 @@ AICG 是仓库治理 CLI 和 Agent Skill，服务于新建与遗留项目，覆�
 <!-- sync:task-team -->
 ## 复杂任务自动组队
 
-通过配置页或 `aicg init .` 初始化项目后，默认启用任务分流。已治理的项目升级 AICG 后，运行 `aicg sync .` 刷新指令。如果同步同时预览了需要确认的其他变更，先检查并确认计划再应用。简单任务由主助手直接处理。复杂任务在客户端支持时自动分派，汇总后由一名未参与执行的子智能体独立审核。也可以主动说「组队」，或要求本次单独执行。
+`aicg init .` 会为项目安装独立的 [task-team Skill](https://github.com/YangYuHai-7/task-team)，并为选定的客户端生成发现入口。已治理的项目运行 `aicg sync .` 即可通过正常的同步计划安装。简单任务由主助手直接处理。复杂任务和用户明确要求「组队」时，Skill 通过客户端分派工作，汇总后由一位未参与执行的子智能体独立审核。你可以随时要求单独执行。
 
-希望在普通目录里也使用这套流程，可以把下面这段加到客户端的用户级指令。Codex 使用 `~/.codex/AGENTS.md`。全局安装可让普通目录里的会话使用 `aicg` 命令。npm 安装后由你决定是否添加客户端指令。
+在普通目录里也可以使用。把 [task-team](https://github.com/YangYuHai-7/task-team) 安装到客户端的 Skill 目录，说「组队：<任务>」即可启动，单独说「组队」则使用当前交付任务。Skill 自带流程和模板。希望普通对话也自动分流时，可在客户端的用户级指令中开启。如果项目的客户端目录里已有手动安装的副本，请先将它移到用户级 Skill 目录，再初始化或同步 AICG。
 
-> 每轮由主助手负责并判断所需角色，首条实质回复和最终答复以「当前角色」开头，写明实际角色和原因。简单任务直接处理。任务可拆成实质性独立工作、需要多个专业共同作出重要判断，或用户要求组队时，自动运行 `aicg team --guide --locale zh-CN` 并遵循指南。启动执行子智能体，汇总后再启动一名未参与执行的子智能体独立审核。按职责给子智能体命名，交付时说明谁做了什么。用户要求单独执行时照办。子智能体只处理分派给自己的工作。
-
-在任意目录运行 `aicg team --guide --locale zh-CN` 可读[包内流程](../internal/reference/task-team-delivery.zh-CN.md)。`aicg team . --config team-plan.json` 检查分工覆盖，加上 `--evidence team-receipt.json --enforce` 校验审核记录与最终答案是否一致。客户端不支持子智能体时会说明审核限制。
+有兼容的 AICG CLI 时，可以选用 `aicg team . --config team-plan.json` 检查分工覆盖，加上 `--evidence team-receipt.json --enforce` 可校验审核记录与审核过的答案是否一致。Skill 会说明客户端在分派或审核上的限制。
 
 <!-- sync:how-it-works -->
 ## 工作方式

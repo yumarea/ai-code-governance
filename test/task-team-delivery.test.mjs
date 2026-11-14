@@ -56,14 +56,12 @@ test('the packaged team guide can be read without configuring a project', (conte
   const chinese = guide('--locale', 'zh-CN');
   assert.equal(english.status, 0, english.stderr);
   assert.equal(chinese.status, 0, chinese.stderr);
-  assert.match(english.stdout, /Start this workflow automatically/);
-  assert.match(english.stdout, /first substantive reply and the final answer/);
-  assert.match(english.stdout, /Cost analyst \(Raman\)/);
-  assert.match(english.stdout, /After synthesis, start a fresh reviewer that did not take part in execution or writing/);
+  const skill = fileURLToPath(new URL('../assets/skills/task-team/SKILL.md', import.meta.url));
+  assert.match(english.stdout, /Say `组队：<task>`/);
   assert.match(chinese.stdout, /自动组队/);
-  assert.match(chinese.stdout, /首条实质回复和最终答复/);
-  assert.match(chinese.stdout, /成本分析（Raman）/);
-  assert.match(chinese.stdout, /汇总后，启动一个没有参与执行或撰写的子智能体/);
+  for (const result of [english, chinese]) {
+    assert.equal(result.stdout.trimEnd().split('\n').at(-1), skill);
+  }
   assert.equal(guide('--config', 'missing.json').status, 2);
   assert.deepEqual(fs.readdirSync(root), []);
 });
