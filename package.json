@@ -1,7 +1,7 @@
 {
   "name": "ai-code-governance",
   "version": "0.12.0",
-  "description": "Adaptive, cross-platform governance for Codex, Claude Code, Cursor, and other AI coding agents.",
+  "description": "Set up, update, and check shared repository rules for AI coding agents like Codex, Claude Code, and Cursor.",
   "type": "module",
   "bin": {
     "aicg": "bin/aicg.js"

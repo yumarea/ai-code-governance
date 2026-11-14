@@ -1,12 +1,18 @@
 ---
 name: ai-code-governance
 description: >-
-  Initialize, refresh, or improve repository governance for AI coding agents: AGENTS.md, Skills, task routing, and checks. Use for AICG 更新治理框架, 用 AICG 更新治理框架, 更新 AICG 治理, 刷新治理框架, AI 编码治理框架, or aicg init in a repository. Product AI safety and regulatory governance require a coding-agent scope.
+  Set up, update, or check shared repository instructions and delivery rules for AI coding agents. AICG scans the project, generates AGENTS.md and client Skills, and checks managed files. Use for aicg init, aicg sync, AI 编码治理框架, AI 代码治理框架, or a refresh request such as AICG 更新治理框架, 用 AICG 更新治理框架, 更新 AICG 治理, or 刷新治理框架. Product AI safety and regulatory governance require a repository coding-agent scope.
 ---
 
 # AI Code Governance
 
 Keep one canonical rule source, load only the guidance the task needs, and bind completion claims to observed results. Operate the CLI for the user, reuse existing decisions and authorization, and preserve unrelated work.
+
+## Quick start
+
+- **Set up a repository.** Ask your coding assistant: “Use AICG to set up this repository for Codex. Scan it and show me the file changes before applying them.” In a terminal, run `aicg config open` or `aicg init . --guided`.
+- **Refresh existing governance.** Ask: “Use AICG to update this repository's governance and preserve our existing decisions.” Preview generated updates with `aicg sync . --dry-run`.
+- **Check the current setup.** Ask: “Check this repository with AICG and tell me what needs attention.” Run `aicg check .` and read the findings.
 
 ## Conversation role disclosure
 

@@ -19,67 +19,22 @@ Requires Node.js 22+ · [Apache-2.0](LICENSE)
 <!-- sync:quick-start -->
 ## Quick start
 
-Every path reaches the same end state — one canonical governance source plus thin Agent adapters — and differs only in who answers and who applies. Pick the one that fits how you work.
+AICG scans your repository and sets up shared instructions, Skills, and checks for the coding assistants you use.
 
-### Path A · Guided setup in your browser
+With Node.js 22 or later, install the CLI and open the project picker. Select your repository and coding assistants, preview the governance files, then confirm the changes. After applying the plan, copy the page’s handoff prompt into your coding assistant to finish the setup using your project’s source and tests.
 
 ```bash
 npm install --global ai-code-governance
 aicg config open
 ```
 
-Use this path for your first setup. If installation opens the page automatically, start there. The page runs locally on `127.0.0.1`. Enter an absolute path, pick from **Recent projects**, or browse to a folder. Selecting a project scans it without writing to the project.
+From your project folder, you can also run the terminal wizard with `aicg init . --guided` or paste this into your coding assistant:
 
-1. **Confirm project choices.** Review the scan and confirm the AI tools, project stage, technology stack, and any conventions you already know.
-2. **Select Save and preview.** The page saves `aicg.config.json` and lists every governance file the plan would create or change.
-3. **Select Apply to project** and confirm the previewed plan. AICG writes and checks the governance files.
-4. **Continue with an AI assistant.** Copy the prompt from the page into your coding assistant. The prompt asks it to read `AGENTS.md` and `docs/WORKFLOW.md`, limit changes to governance, complete the docs using actual code and test evidence, ask you for decisions that require your approval, and report the result of `aicg check . --enforce`.
+> Use AICG to set up this repository for Codex. Scan it first and show me what files will change before applying the plan.
 
-The page also provides a prompt before you apply. It lets your AI assistant preview the saved plan and apply it after your confirmation. Governance files are written only after you confirm the exact plan.
+Already set up? Run `aicg check .` to check your governance files or `aicg sync . --dry-run` to preview updates.
 
-### Path B · Setup with your coding assistant
-
-Open the assistant in the project folder and give it this prompt. You can start without creating a configuration file.
-
-> Use the installed `aicg` CLI to set up AI code governance for this project. Run `aicg` so it scans first and asks me only the questions that require an owner decision. Preview changes before writing anything.
-
-`aicg` reads the terminal language, detects the project type and stack, then asks the few questions that need your sign-off — supported Agents, governance language, project stage, and what to do with existing code. Everything else uses scan-backed defaults. The exact plan is previewed before any file is written.
-
-### Path C · Guided terminal setup
-
-```bash
-npm install --global ai-code-governance
-cd /path/to/project
-aicg
-```
-
-Same default as Path B — guided prompts in the detected terminal language, scan-first, preview-before-write.
-
-### Path D · Scripted setup
-
-```bash
-aicg init . --yes
-```
-
-`--yes` skips every prompt and applies the conservative scan-backed defaults. Use this in CI, in `package.json` postinstall, or any time you want zero human input. Re-run it after installing to pick up new defaults; it is idempotent.
-
-**No global install?** Use `npx ai-code-governance` instead. Same behavior.
-
-### Setup defaults
-
-| Asked | Default if you press Enter |
-| --- | --- |
-| Which Agents should this project support? | Detected from existing files, otherwise Codex |
-| Governance artifact language? | English (Chinese only if you pick it) |
-| Is this a new project or an existing one with code? | Detected from the scan |
-| Which technology stacks apply? | Detected from `package.json`, manifests, and source files |
-| What should new governance do with existing code? | Keep existing code unchanged |
-| Complete governance framework | Development Skills, roles and routing always generated; no depth choice |
-| Optional integrations (hooks, CI, runtime) | Off unless explicitly turned on |
-
-The interactive CLI shows the exact file plan before applying it.
-
-Set `AICG_NO_AUTO_OPEN=1` before installation to suppress any best-effort browser launch.
+For automation, see the [project onboarding](#project-onboarding). Use `npx ai-code-governance` for a one-off run, or set `AICG_NO_AUTO_OPEN=1` before installing to skip the browser launch attempt.
 
 Task meaning comes from the installed host AI interpreting the original request, including Chinese, English, Japanese, Korean and French, through one [semantic assessment contract](assets/task-semantics/host-prompt.md). The host automatically supplies `--assessment` to task routing, flow, handoff and delivery commands; users do not select a request language or write JSON. Missing or uncertain interpretation blocks implementation. AICG adds deterministic policy and changed-path floors without calling a new model provider. This is model judgment, not authorization or independent review; generated artifact languages remain `en` / `zh-CN`. CLI task examples assume the host first follows that assessment protocol.
 
@@ -219,7 +174,7 @@ Every selected client reads the same canon: `docs/ai/`, `.ai-governance/config.j
 
 After the quick start, the storage backend is one `aicg.config.json` at the project root plus the generated tree under `docs/ai/` and `.ai-governance/`. Installation is **Agent-first** and **artifact-language-second** — the supported Agents are picked before the artifact language, and the stored `artifactLanguage` defaults to `en`; selecting `zh-CN` changes governance prose without changing machine identifiers. Common follow-up choices:
 
-1. **Open the local visual editor** — the page reads and writes the same `aicg.config.json`, explains each choice inline, and lets you import or export JSON for sharing. Apply the previewed plan there, then copy the prompt it shows into your AI assistant (see [Quick start](#quick-start), Path A).
+1. **Open the local visual editor** — the page reads and writes the same `aicg.config.json`, explains each choice inline, and lets you import or export JSON for sharing. Apply the previewed plan there, then copy the prompt it shows into your AI assistant (see [Quick start](#quick-start)).
 
 ```bash
 aicg config open
