@@ -492,7 +492,7 @@ export function planArtifacts(root, artifacts, options = {}) {
       }
     }
 
-    const existingStat = lstatSafe(absolute);
+    const existingStat = ancestor ? null : lstatSafe(absolute);
     if (existingStat && !existingStat.isFile() && !existingStat.isSymbolicLink()) {
       conflicts.push(`${relative}: expected a file but found another filesystem object`);
       continue;

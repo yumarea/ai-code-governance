@@ -402,18 +402,34 @@ export async function promptConfig(scan, seed = defaultConfig(scan), {
     if (ownsReadline) rl.close();
   }
 }
-export async function confirmPlan(paths, planHash = null, initialization = null, implementationBoundary = null) {
+export async function confirmPlan(paths, planHash = null, initialization = null, implementationBoundary = null, {
+  exactPlan = null,
+  locale = 'en',
+} = {}) {
   const rl = createInterface({ input, output });
   try {
-    console.log('\nPlanned managed files:');
-    for (const item of paths) console.log(`  ${item.changed ? 'write' : 'keep '} ${item.path}`);
-    if (planHash) console.log(`Plan hash: ${planHash}`);
-    if (initialization) {
-      console.log(`Initialization lifecycle: ${initialization.lifecycle} (source: ${initialization.source})`);
-      console.log(`Existing-code strategy: ${initialization.existingCodeStrategy ?? 'not-applicable'}`);
-      console.log(`Implementation boundary: ${implementationBoundary ?? 'unverified'}`);
+    console.log(`\n${localized(locale, 'Planned managed files:', '计划中的受管文件：')}`);
+    if (exactPlan) {
+      for (const item of exactPlan.operations) console.log(`  ${item.action} ${item.path}${item.newPath ? ` -> ${item.newPath}` : ''}`);
+    } else {
+      for (const item of paths) console.log(`  ${item.changed ? 'write' : 'keep '} ${item.path}`);
     }
-    return await yesNo(rl, 'Apply this plan?', false);
+    const hash = exactPlan?.planHash ?? planHash;
+    if (hash) console.log(`${localized(locale, 'Plan hash', '计划哈希')}: ${hash}`);
+    if (initialization) {
+      console.log(`${localized(locale, 'Initialization lifecycle', '初始化阶段')}: ${initialization.lifecycle} (${localized(locale, 'source', '来源')}: ${initialization.source})`);
+      console.log(`${localized(locale, 'Existing-code strategy', '现有代码策略')}: ${initialization.existingCodeStrategy ?? 'not-applicable'}`);
+      console.log(`${localized(locale, 'Implementation boundary', '实施边界')}: ${implementationBoundary ?? 'unverified'}`);
+    }
+    if (exactPlan) {
+      const { linksToMigrate, requiredPermissions, adaptiveGovernance, contextCost } = exactPlan;
+      console.log(JSON.stringify({
+        linksToMigrate: linksToMigrate.map((link) => link.path),
+        requiredPermissions,
+        ...(adaptiveGovernance ? { adaptiveGovernance, contextCost } : {}),
+      }, null, 2));
+    }
+    return await yesNo(rl, localized(locale, 'Apply this plan?', '应用这份计划？'), false);
   } finally {
     rl.close();
   }

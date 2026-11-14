@@ -366,6 +366,60 @@ test('guided init stays interactive and prints one exact project-local success c
   }
 });
 
+test('guided init confirms the exact plan in the same run and rejects stale or declined plans', (context) => {
+  const driver = `
+    import assert from 'node:assert/strict';
+    import fs from 'node:fs';
+    import path from 'node:path';
+    import readline from 'node:readline/promises';
+    import { syncBuiltinESMExports } from 'node:module';
+    const [root, scenario] = process.argv.slice(1);
+    const answers = ['1', '', '1', '', '1', '', '1'];
+    Object.defineProperty(process.stdin, 'isTTY', { value: true });
+    Object.defineProperty(process.stdout, 'isTTY', { value: true });
+    readline.createInterface = () => ({
+      async question(prompt) {
+        if (answers.length > 0) return answers.shift();
+        assert.match(prompt, /Apply this plan\\? \\[y\\/N\\]/);
+        assert.equal(fs.existsSync(path.join(root, '.ai-governance')), false);
+        if (scenario === 'stale') fs.writeFileSync(path.join(root, 'README.md'), '# Updated during preview\\n');
+        return scenario === 'decline' ? '' : 'y';
+      },
+      close() {},
+    });
+    syncBuiltinESMExports();
+    process.argv = [process.execPath, ${JSON.stringify(cli)}, 'init', root, '--guided', '--locale', 'en'];
+    if (scenario === 'migrate') process.argv.push('--migrate-links');
+    await import(${JSON.stringify(new URL('../bin/aicg.js', import.meta.url).href)});
+  `;
+
+  for (const scenario of ['apply', 'decline', 'stale', 'migrate']) {
+    const root = fixture(`guided-confirm-${scenario}`);
+    context.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const adapterPath = '.agents/skills/generic-unknown/SKILL.md';
+    const originalAdapterPath = path.join(root, 'adapter-target/skills/generic-unknown/SKILL.md');
+    if (scenario === 'migrate') {
+      fs.mkdirSync(originalAdapterPath, { recursive: true });
+      fs.symlinkSync(path.join(root, 'adapter-target'), path.join(root, '.agents'), process.platform === 'win32' ? 'junction' : 'dir');
+    }
+    const result = spawnSync(process.execPath, ['--input-type=module', '--eval', driver, root, scenario], { encoding: 'utf8' });
+    const applied = scenario === 'apply' || scenario === 'migrate';
+    assert.equal(result.status, applied ? 0 : 2, `${scenario}: ${result.stderr}`);
+    assert.match(result.stdout, /^Plan hash: [a-f0-9]{64}$/m);
+    assert.match(result.stdout, /^  create \.ai-governance\/manifest\.json$/m);
+    assert.equal(fs.existsSync(path.join(root, '.ai-governance')), applied);
+    if (scenario === 'decline') assert.match(result.stderr, /Initialization cancelled/);
+    if (scenario === 'stale') assert.match(result.stderr, /stale/i);
+    if (scenario === 'migrate') {
+      assert.match(result.stdout, /"migrate-links"/);
+      assert.ok(fs.lstatSync(path.join(root, '.agents')).isDirectory());
+      assert.ok(fs.lstatSync(path.join(root, adapterPath)).isFile());
+      assert.ok(fs.lstatSync(originalAdapterPath).isDirectory());
+      assert.deepEqual(fs.readdirSync(originalAdapterPath), []);
+    }
+  }
+});
+
 test('a managed-link warning exposes one recovery action and claim boundary', (context) => {
   const root = fixture('warning-recovery');
   context.after(() => fs.rmSync(root, { recursive: true, force: true }));

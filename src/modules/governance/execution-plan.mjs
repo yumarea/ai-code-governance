@@ -4,8 +4,9 @@ import { CONFIG_PATH, MANIFEST_PATH, TOOL_VERSION } from '../../constants.mjs';
 import { assertNoLinkAncestor, sameSnapshot, snapshotPath } from '../../preconditions.mjs';
 import { buildDecisionLedger, classifyProject, scanInputFingerprint, scanProject } from '../repository/index.mjs';
 import { usageError } from '../../kernel/index.mjs';
-import { normalizeRelative, sha256, stableJson } from '../../shared/index.mjs';
+import { isSafeRelative, normalizeRelative, sha256, stableJson } from '../../shared/index.mjs';
 import { walkFilesDetailed } from '../../adapters/filesystem/index.mjs';
+import { plannedLinkAncestor } from './link-paths.mjs';
 
 function executionFingerprint(root, intent, scan = null) {
   if (intent !== 'governance.prune') return scanInputFingerprint(scan ?? scanProject(root));
@@ -23,13 +24,14 @@ function operationAction(operation, before) {
     if (operation.migration) return 'migrate';
     return operation.deleteWhenEmpty ? 'remove-owned' : 'update-managed-block';
   }
-  if (before.kind === 'missing') return 'create';
+  if (['missing', 'covered-by-planned-link'].includes(before.kind)) return 'create';
   return ['managed-block', 'gitignore-block'].includes(operation.ownership) ? 'update-managed-block' : 'replace-owned';
 }
 
-function actionOperation(root, operation) {
+function actionOperation(root, operation, links) {
   const relative = normalizeRelative(operation.path);
-  const before = snapshotPath(path.join(root, relative));
+  const link = plannedLinkAncestor(root, links, relative);
+  const before = link ? { kind: 'covered-by-planned-link', link } : snapshotPath(path.join(root, relative));
   const desired = typeof operation.desired === 'string' ? operation.desired : null;
   return {
     action: operationAction(operation, before),
@@ -66,7 +68,7 @@ function manifestOperation(root, artifactPlan) {
 function executionOperations(root, artifactPlan) {
   if (!artifactPlan) return [];
   return [
-    ...artifactPlan.operations.map((operation) => actionOperation(root, operation)),
+    ...artifactPlan.operations.map((operation) => actionOperation(root, operation, artifactPlan.links)),
     manifestOperation(root, artifactPlan),
   ].sort((left, right) => left.path.localeCompare(right.path));
 }
@@ -136,8 +138,27 @@ export function assertPlanFresh(plan) {
     if (error.code === 'AICG_USAGE') throw error;
     throw usageError(`Execution plan target root changed; generate a new plan. (${error.message})`);
   }
+  const verifiedLinks = new Set();
+  for (const link of plan.linksToMigrate ?? []) {
+    try {
+      assertNoLinkAncestor(root, link.path, { allowFinalLink: true });
+    } catch (error) {
+      throw usageError(`Execution plan is stale because ${error.message}; generate a new plan.`);
+    }
+    const actual = snapshotPath(path.join(root, link.path));
+    if (actual.kind !== 'link' || !sameSnapshot(actual, link.before)) {
+      throw usageError(`Execution plan is stale because link ${link.path} changed; generate a new plan.`);
+    }
+    verifiedLinks.add(link.path);
+  }
   for (const operation of plan.operations ?? []) {
     if (operation.candidate === true && operation.remove !== true) continue;
+    if (operation.before?.kind === 'covered-by-planned-link') {
+      const { link } = operation.before;
+      if (verifiedLinks.has(link) && isSafeRelative(operation.path)
+        && (operation.path === link || operation.path.startsWith(`${link}/`))) continue;
+      throw usageError(`Execution plan is stale because ${operation.path} has no verified planned link; generate a new plan.`);
+    }
     try {
       assertNoLinkAncestor(root, operation.path);
     } catch (error) {
@@ -146,12 +167,6 @@ export function assertPlanFresh(plan) {
     const actual = snapshotPath(path.join(root, operation.path));
     if (!sameSnapshot(actual, operation.before)) {
       throw usageError(`Execution plan is stale because ${operation.path} changed; generate a new plan.`);
-    }
-  }
-  for (const link of plan.linksToMigrate ?? []) {
-    const actual = snapshotPath(path.join(root, link.path));
-    if (!sameSnapshot(actual, link.before)) {
-      throw usageError(`Execution plan is stale because link ${link.path} changed; generate a new plan.`);
     }
   }
   if (!sameSnapshot(snapshotPath(path.join(root, CONFIG_PATH)), plan.configFile)) {

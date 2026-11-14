@@ -670,26 +670,34 @@ export async function initCommand(target, options) {
   if (effective.family) return initRepositoryFamily(prepared, effective);
   const { scan, config, plan, assertSourcesFresh } = prepared;
   const needsApproval = Boolean(plan.requireTopologyApproval || plan.requireAdaptiveApproval || options.requireApproval || config.skillDiscovery?.enabled || config.agentTeam?.enabled);
+  const approvalBlocked = plan.adaptiveGovernance?.status === 'decision-refresh-required';
+  const guidedConfirmation = options.guided && !options.approve && !options['dry-run'] && !approvalBlocked;
   // Plain legacy --yes initialization does not expose or consume an execution digest.
-  const executionPlan = options['dry-run'] || options.approve || needsApproval
+  const executionPlan = options['dry-run'] || options.approve || needsApproval || guidedConfirmation
     ? buildExecutionPlan({ intent: options.sync ? { id: 'governance.sync', handler: 'sync', mode: 'write' } : initIntent(), scan, artifactPlan: plan, config })
     : null;
-  if (options.approve && plan.adaptiveGovernance?.status === 'decision-refresh-required') throw usageError('Adaptive decisions require a fresh selection before exact approval; existing governance is unchanged.');
+  let approval = options.approve;
+  if (approval && approvalBlocked) throw usageError('Adaptive decisions require a fresh selection before exact approval; existing governance is unchanged.');
   if (!options.guided) printScan(scan);
   if (plan.conflicts.length > 0) {
     const error = new Error(`Cannot safely initialize:\n- ${plan.conflicts.join('\n- ')}`);
     error.exitCode = 2;
     throw error;
   }
-  if (!options.yes && !options['dry-run'] && !needsApproval) {
+  if (!options.yes && !options['dry-run'] && (guidedConfirmation || !needsApproval)) {
     if (!process.stdin.isTTY || !process.stdout.isTTY) throw usageError('Applying an initialization plan requires a TTY confirmation or --yes.');
-    const ledger = buildDecisionLedger(scan, config);
+    const ledger = executionPlan?.decisionLedger ?? buildDecisionLedger(scan, config);
     const boundary = ledger.decisions.find((decision) => decision.id === 'implementation-boundary')?.value ?? null;
-    const confirmed = await confirmPlan(plan.operations, null, config.initialization, boundary);
+    const exactPlan = guidedConfirmation ? executionPlan : null;
+    const confirmed = await confirmPlan(plan.operations, null, config.initialization, boundary, {
+      exactPlan,
+      locale: guidedConfirmation ? config.interactionLanguage : 'en',
+    });
     if (!confirmed) throw usageError('Initialization cancelled without writing files.');
+    if (exactPlan) approval = exactPlan.planHash;
   }
-  if (options['dry-run'] || (needsApproval && !options.approve)) {
-    const ledger = buildDecisionLedger(scan, config);
+  if (options['dry-run'] || (needsApproval && !approval)) {
+    const ledger = executionPlan.decisionLedger;
     console.log(JSON.stringify({
       dryRun: true,
       approvalRequired: needsApproval,
@@ -707,15 +715,15 @@ export async function initCommand(target, options) {
     return;
   }
 
-  if (options.approve) {
-    if (options.approve !== executionPlan.planHash) throw usageError(`Approval does not match the current plan hash ${executionPlan.planHash}. Re-run init --dry-run and approve the displayed hash.`);
+  if (approval) {
+    if (approval !== executionPlan.planHash) throw usageError(`Approval does not match the current plan hash ${executionPlan.planHash}. Re-run init --dry-run and approve the displayed hash.`);
     // Freshness is checked once in the transaction's beforeApply callback, before any mutation.
   }
 
   const applied = applyArtifactPlan(scan.root, plan, {
     migrateLinks: options['migrate-links'],
     transactional: true,
-    beforeApply: options.approve ? () => {
+    beforeApply: approval ? () => {
       assertPlanFresh(executionPlan);
       assertArtifactPlanMatches(executionPlan, scan.root, plan);
       assertSourcesFresh?.();

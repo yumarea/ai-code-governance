@@ -188,6 +188,37 @@ test('execution plans reject a symlink inserted after planning', (context) => {
   assert.equal(fs.readdirSync(outside).length, 0);
 });
 
+test('execution plans bind the planned link rather than its covered descendants', (context) => {
+  const root = fixture('planned-link');
+  const outside = fixture('planned-link-target');
+  const alternate = fixture('planned-link-alternate');
+  context.after(() => {
+    for (const directory of [root, outside, alternate]) fs.rmSync(directory, { recursive: true, force: true });
+  });
+  const linkPath = path.join(root, '.agents');
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  fs.symlinkSync(outside, linkPath, linkType);
+  const scan = scanProject(root);
+  const config = defaultConfig(scan);
+  const artifactPlan = planArtifacts(root, buildArtifacts(config, scan), { migrateLinks: true });
+  const plan = buildExecutionPlan({ intent: initializeIntent, scan, artifactPlan, config });
+  const relative = '.agents/skills/generic-unknown/SKILL.md';
+  assert.deepEqual(plan.operations.find((operation) => operation.path === relative).before, {
+    kind: 'covered-by-planned-link', link: '.agents',
+  });
+
+  const linkedArtifact = path.join(outside, path.relative('.agents', relative));
+  fs.mkdirSync(path.dirname(linkedArtifact), { recursive: true });
+  fs.writeFileSync(linkedArtifact, '# Owner-managed target\n');
+  assert.equal(assertPlanFresh(plan), true);
+  assert.equal(assertArtifactPlanMatches(plan, root, artifactPlan), true);
+
+  fs.unlinkSync(linkPath);
+  fs.symlinkSync(alternate, linkPath, linkType);
+  assert.throws(() => assertPlanFresh(plan), /stale/);
+  assert.throws(() => assertArtifactPlanMatches(plan, root, artifactPlan), /approved artifact plan/);
+});
+
 test('execution plans bind the exact user content remaining after managed block removal', (context) => {
   const root = fixture('block-removal-output');
   context.after(() => fs.rmSync(root, { recursive: true, force: true }));
