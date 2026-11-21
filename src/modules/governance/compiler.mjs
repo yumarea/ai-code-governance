@@ -388,7 +388,7 @@ function rootInstructions(config) {
 - ${taskRoutingSummary(config)}
 - 任务路由前按 \`docs/ai/routing/task-semantics.md\` 自动理解原文并生成语义评估，带 \`--assessment\` 路由；无需用户选语言或写 JSON。
 - 每轮首条实质回复和最终答复的首行写“当前角色：role-id（原因）”，列出实际角色。角色变化时在继续回复前同样写明。一词短答、拒绝和恢复也适用。角色称谓不代表真人审核或授权。
-- 只有负责人决策确实缺失时才向其确认；用业务语言说明改什么、影响什么、有什么风险，并给出 2-3 个选项；不要暴露 planHash、manifest、adaptiveDecisions 等内部字段名或证据哈希。
+- 沿用明确指令和已确认约束。对仍会改变结果的未定事项，只列未定部分、2–3 个可行选项和取舍。等负责人选择或明确委托后再推进相关工作。
 - “更新治理框架”已授权当前仓库内常规、非破坏性更新。检查源码和决策，预览后更新相关开发文档、Skill 和受管文件，运行测试并保存报告。删除、迁移、覆盖非受管文件或新增外部访问须另行确认。
 - 客户端适配器由工具生成。修改正典后运行 \`${syncCommand}\`，不要直接编辑适配器。
 `;
@@ -403,7 +403,7 @@ This block is managed by \`aicg\`. Project-specific content outside this block i
 - ${taskRoutingSummary(config)}
 - Before every route, follow \`docs/ai/routing/task-semantics.md\`: interpret original text and generate \`--assessment\` automatically. Never ask users for language selection or JSON.
 - Start each turn's first substantive reply and final answer with "Active roles: role-id (reason)". Keep it for one-word requests. Repeat after role changes. Roles convey no human review or authority.
-- Ask only for missing owner decisions. Explain the impact and give 2-3 options in business terms. Keep internal fields and digests out of the conversation.
+- Reuse explicit choices. Offer viable options for open material decisions and wait for selection or explicit delegation before dependent work.
 - "Update the governance framework" authorizes routine, non-destructive updates here. Inspect source and decisions, preview and update affected docs, Skills and managed files, then test and save the report. Confirm deletion, migration, foreign-file overwrites or new external access separately.
 - Change canonical sources and run \`${syncCommand}\` to refresh generated adapters.
 `;
@@ -441,7 +441,7 @@ alwaysApply: true
 1. 每轮首条实质回复和最终答复的首行写“当前角色：role-id（原因）”，列出实际角色。角色变化时在继续回复前同格式。一词短答也适用。角色称谓不代表真人审核或授权。
 2. 保留无关的用户修改，将工作限制在请求范围内。
 3. 按 \`docs/ai/routing/task-semantics.md\` 自动生成评估，修改前先用 \`${routeCommand}\` 判定任务等级，并遵守其级别与角色建议。
-4. L2/L3 任务：先产出需求文档与开发 plan，逐项获得负责人确认并写入流程账本，之后才写业务代码。
+4. 按 \`docs/WORKFLOW.md\` 处理未定事项。L2/L3 确认并记录需求、适用的设计和计划后再写业务代码。
 5. 每个新增或修改的代码单元只有一个主要职责，并归属于一个明确模块或组件；模块内保持高内聚，只通过公共契约协作，依赖装配集中在组合根。
 6. 将代码和测试视为当前行为的证据，保持受影响的治理声明准确。
 7. 如实报告证据，包括未实际运行的命令、客户端、平台和集成。
@@ -457,7 +457,7 @@ alwaysApply: true
 1. Start each turn's first substantive reply and final answer with "Active roles: role-id (reason)". Keep it for one-word requests. Repeat after role changes. Roles convey no human review or authority.
 2. Preserve unrelated user changes and keep work inside the requested scope.
 3. Generate the assessment via \`docs/ai/routing/task-semantics.md\`, then route with \`${routeCommand}\`; honor its level and role recommendations.
-4. For L2/L3 work, produce a requirement document and a development plan first, ask the owner to confirm every open question, bind both in the flow ledger, and only then write business code.
+4. Use \`docs/WORKFLOW.md\` to resolve open choices. For L2/L3, confirm and record requirements, applicable design and plan before business code.
 5. Give each new or changed code unit one primary responsibility and one owning module or component; keep internals cohesive, collaborate only through public contracts, and centralize dependency wiring in a composition root.
 6. Treat code and tests as current behavior evidence; keep affected governance claims accurate.
 7. Report evidence honestly, including commands, clients, platforms, and integrations that were not actually run.

@@ -20,7 +20,7 @@ On every user turn, the first substantive reply and the final answer state the a
 
 ## Select the work
 
-Inspect the request, repository evidence and existing decisions before asking questions. Facts available in files or tools are the agent's work. Ask only unresolved decisions that materially change the result; give a recommendation and its reason. Reuse established project terminology and decision records; create new records only when a reusable term or consequential trade-off actually needs one.
+Inspect the request, repository evidence and existing decisions first. Reuse explicit owner instructions and adopted project constraints. Split material decisions into settled and open dimensions, present two or three viable options and their trade-offs only for the open parts, and wait for an explicit choice or delegation before dependent work. Give the reasoning for any recommendation. The owner retains decision authority. Continue independent authorized work and use project conventions for reversible details. See the [decision protocol](docs/internal/reference/interview-protocol.md).
 
 | Request | Load when applicable | Completion condition |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ Read the selected branch, not every linked reference. A reference carries reusab
 
 ## Semantic interpretation
 
-Before routing a task, the installed host AI automatically follows [the semantic assessment protocol](assets/task-semantics/host-prompt.md). Interpret the original request in any language, retain its exact text and digest, and supply `--assessment <relative-json>` to every route, flow start, task handoff and delivery prepare/assess call for that task. Users do not select a language or write JSON. Missing or uncertain interpretation blocks implementation; model judgment proves neither authorization nor independent review. Request-language inference is independent of the unchanged `en` / `zh-CN` artifact-language choices.
+Before routing a task, the installed host AI automatically follows [the semantic assessment protocol](assets/task-semantics/host-prompt.md). Interpret the original request in any language, retain its exact text and digest, and supply `--assessment <relative-json>` to every route, flow start, task handoff and delivery prepare/assess/choose/select-design call for that task. Users do not select a language or write JSON. Missing or uncertain interpretation blocks implementation; model judgment proves neither authorization nor independent review. Request-language inference is independent of the unchanged `en` / `zh-CN` artifact-language choices.
 
 ## Match process to impact
 
@@ -50,7 +50,7 @@ Before routing a task, the installed host AI automatically follows [the semantic
 
 Use mutation, scope, risk and clarity together; sentence length does not set the level. Preserve stronger project floors and the selected workflow's single design/plan/task owner. A feature is one vertical work unit across its necessary UI, API, service, data and tests. Each implementation slice should deliver independently verifiable behavior with explicit blockers and expected results; mechanical migrations may need expand/migrate/contract instead. Keep tests at the relevant public interface, using expectations from requirements or worked examples rather than duplicating the implementation.
 
-For L2/L3, present requirements, design when applicable, and plan in sequence for confirmation; skip a named confirmation only when explicitly waived. Existing authorization covers routine work within its scope. Dependencies, foreign-governance adoption, external writes and publication retain their separate authority boundaries. Plain `aicg handoff` is governance-completion guidance; a task handoff does not run implementation or tests.
+For L2/L3, present requirements, design when applicable, and plan in sequence for confirmation. Use the [homepage design flow](docs/internal/reference/initializer.md#choosing-a-homepage-design) for a new website, mobile app or desktop app without a design system and with an open design direction. Show three viewable previews that vary only the open dimensions, then wait for the owner to choose before affected planning. Keep the owner’s specified style or chosen layout. Follow a fully specified direction without another comparison. Technical architecture approval is separate from this page design choice. For other confirmations, skip a named step only when explicitly waived. Existing authorization covers routine work within its scope. Dependencies, foreign-governance adoption, external writes and publication retain their separate authority boundaries. Plain `aicg handoff` is governance-completion guidance; a task handoff does not run implementation or tests.
 
 ## Canonical ownership and context
 

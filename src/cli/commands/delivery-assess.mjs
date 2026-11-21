@@ -22,6 +22,6 @@ export function deliveryAssessCommand(target, options) {
   result.semanticAssessment = task.assessment;
   result.route = task.route;
   console.log(JSON.stringify(result, null, 2));
-  if (options.enforce && (result.findings.length || result.implementationReadiness === 'awaiting-customer-confirmation')) process.exitCode = 1;
+  if (options.enforce && (result.findings.length || ['awaiting-customer-confirmation', 'blocked-on-homepage-design', 'blocked-on-owner-decisions'].includes(result.implementationReadiness))) process.exitCode = 1;
   return result;
 }

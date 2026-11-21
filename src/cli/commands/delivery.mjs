@@ -4,7 +4,7 @@ import { testCaseCommand } from './testing.mjs';
 import { completeCommand, hookCommand, releaseCheckCommand } from './completion.mjs';
 import { deliverySessionCommand } from './delivery-session.mjs';
 import { deliveryInspectionCommand } from './delivery-inspection.mjs';
-import { deliveryPrepareCommand } from './delivery-prepare.mjs';
+import { deliveryChooseCommand, deliveryPrepareCommand, deliverySelectDesignCommand } from './delivery-prepare.mjs';
 import { deliveryAssessCommand } from './delivery-assess.mjs';
 
 // The governed delivery loop is one agent-runtime namespace instead of five top-level
@@ -12,6 +12,8 @@ import { deliveryAssessCommand } from './delivery-assess.mjs';
 // action keeps a stable, discoverable path. The old names remain as deprecated aliases.
 export const DELIVERY_ACTIONS = Object.freeze({
   prepare: (target, _subAction, options) => deliveryPrepareCommand(target, options),
+  choose: (target, _subAction, options) => deliveryChooseCommand(target, options),
+  'select-design': (target, _subAction, options) => deliverySelectDesignCommand(target, options),
   assess: (target, _subAction, options) => deliveryAssessCommand(target, options),
   session: (target, subAction, options) => deliverySessionCommand(target, subAction, options),
   inspect: (target, _subAction, options) => deliveryInspectionCommand(target, options),
@@ -24,6 +26,6 @@ export const DELIVERY_ACTIONS = Object.freeze({
 
 export async function deliveryCommand(target, action, options, subAction = null) {
   const run = DELIVERY_ACTIONS[action];
-  if (!run) throw usageError('delivery requires an action: prepare, assess, session, inspect, work-unit, test-case, complete, hook, or release-check.');
+  if (!run) throw usageError('delivery requires an action: prepare, assess, choose, select-design, session, inspect, work-unit, test-case, complete, hook, or release-check.');
   return run(target, subAction, options);
 }

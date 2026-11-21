@@ -6,7 +6,7 @@ Use this reference when material project decisions are still missing. For initia
 
 Inspect the repository, saved configuration and current conversation first. Identify lifecycle, manifests, detected stacks, existing clients, scripts, design authority and terminology. Repository facts describe what exists; they do not select the clients or future stack the owner wants.
 
-Ask only decisions whose missing answers affect scope, observable behavior, compatibility, authority or verification. Questions that depend on an unresolved choice wait until that choice is settled. Group related questions to keep the round manageable, and give each recommendation its reason. The user may say they do not know; explain the available default and its practical consequence rather than demanding false precision.
+Separate facts, explicit owner instructions, adopted project constraints, open choices, and recommendations. An approved architecture or project convention is a constraint for a change inside its scope. A tentative suggestion remains a proposal. Ask only about unresolved choices that can materially affect scope, observable behavior, interface compatibility, authority, deployment, cost or acceptance. Group independent decisions when useful and wait to present dependent choices until their inputs are settled.
 
 Completion of clarification means the next authorized action is clear and its material blockers have been resolved or explicitly retained. A read-only question or routine local change needs no full installation interview.
 
@@ -31,7 +31,9 @@ Use this shape, adapted to the user's language:
 
 > The repository uses X, shown by this manifest and current entrypoint. Keeping X fits the requested scope. The unresolved choice is whether the new behavior must also support Y; choosing Y adds this specific compatibility work.
 
-For a decision round, state the question, recommended answer, reason and the consequence of the alternative. Avoid hypothetical risk checklists and questions whose answers the agent can retrieve itself.
+For each open decision, state the practical question, two or three viable options, and what each one changes. Add a recommendation with its reason when evidence supports one. When constraints leave one viable path, explain its consequence instead of manufacturing alternatives. Reuse what the user already supplied. Let routine reversible implementation details follow project conventions.
+
+A brief specifying React and Node.js leaves only an unresolved data layer to compare if storage is needed for the scope. A complete named stack constrains the plan directly. A specified visual style constrains every preview, and a selected layout is held constant when comparing themes. Follow a fully specified layout and style without opening another design decision.
 
 ## Shared terms and consequential decisions
 
@@ -41,6 +43,6 @@ Use the existing ADR/design location for a hard-to-reverse choice involving real
 
 ## Continuation
 
-Use the current task, plan or decision record to retain confirmed choices, repository evidence, unresolved blockers and the next authorized action. A separate decision ledger is optional for long work, not a new prerequisite for every task. In the AICG repository, working notes belong under ignored `local/` paths.
+Record the owner’s explicit answer or scoped delegation, its source and the next authorized action. Pause affected planning or implementation while the answer is pending. Continue independently authorized work. Reuse the current design, plan or decision record. Where AICG should hold scoped planning, use the [owner choice checkpoint](initializer.md#owner-choice-checkpoint) for the unresolved choices. Fully settled and routine tasks need no decision file. In the AICG repository, working notes belong under ignored `local/` paths.
 
 After an interruption, inspect changes since the last decision and reconfirm only choices affected by those changes. Keep user decisions, agent recommendations, implementation and observed verification distinct. A populated document is not product acceptance.

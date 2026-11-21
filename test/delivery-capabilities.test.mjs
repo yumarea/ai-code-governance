@@ -80,11 +80,14 @@ test('existing design inheritance consumes real scanner file records', (context)
   assert.ok(!ids(result).includes('visual-preview'));
 });
 
-test('greenfield UI gets baseline and preview while high risk backend gets technical design only', () => {
+test('greenfield UI gets three distinct preview paths while high risk backend gets technical design only', () => {
   const ui = plan('L2', { text: 'Build a new dashboard', route: { level: 'L2', semanticAssessment: semanticAssessment('Build a new dashboard', { uiImpact: 'yes' }) }, config: { initialization: { lifecycle: 'greenfield' } } });
   assert.equal(ui.lifecycle, 'greenfield');
   assert.ok(ids(ui).includes('product-design'));
-  assert.ok(ids(ui).includes('visual-preview'));
+  assert.equal(ui.homepageDesignRequired, true);
+  assert.deepEqual(ids(ui).filter((id) => id.startsWith('homepage-design-')),
+    ['homepage-design-a', 'homepage-design-b', 'homepage-design-c']);
+  assert.ok(!ids(ui).includes('visual-preview'));
   assert.ok(ids(ui).includes('technical-design'));
   const backend = plan('L3', { text: 'Migrate database authentication', paths: ['services/api/auth.go'] });
   assert.ok(ids(backend).includes('technical-design'));

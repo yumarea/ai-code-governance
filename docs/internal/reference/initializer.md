@@ -40,8 +40,9 @@ After initialization, `aicg route . --text "task"` returns a conditional `delive
 capability plan. L0 has no artifacts; L1 uses targeted verification; the bounded L1.5
 bugfix route uses reproduction, root cause and regression. L2 selects a lean BA, a
 development plan and module cases. UI evidence adds product design, inherited by
-reference when an existing specification is found. Missing UI specifications select an
-evidence-backed baseline and visual preview. Greenfield and L3 work add technical design
+reference when an existing specification is found. Existing projects without UI specifications use an
+evidence-backed baseline and reviewable preview. New projects without a design system
+compare only open design dimensions when a decision is required. Greenfield and L3 work add technical design
 and programming conventions. Worktrees, multi-Agent execution and TDD are not imposed
 as default consumer ceremony.
 
@@ -54,6 +55,84 @@ Preparation is `prepared-needs-evidence`, never approval or product acceptance. 
 calling Agent completes the selected documents from real project evidence and resolves
 material owner questions before development. Initialization does not pre-generate
 documents for future features or load them in ordinary startup context.
+
+### Owner choice checkpoint
+
+The command-line route exposes relevant capabilities and known gaps. Generate the
+[semantic assessment](../../../assets/task-semantics/host-prompt.md) with the same task brief
+and paths before every scoped route, handoff or delivery command below. The executing
+agent checks the request, manifests, existing product decisions and applicable rules
+to find still-open decisions. Respect explicit owner directives and adopted project
+constraints. Ask the user to choose only the unresolved parts of a consequential
+decision and show what each option would change. Keep suggestions and recommendations
+pending until the owner makes a choice or explicitly delegates it. Continue independently
+authorized work while waiting.
+
+In a scoped L2/L3 task, the agent can record case-specific choices in
+`docs/changes/<SCOPE>/owner-decisions.json`. For example, choosing a data layer after
+the frontend and backend are settled:
+
+```json
+{
+  "schemaVersion": 1,
+  "decisions": [
+    {
+      "id": "data-store",
+      "question": "Which storage model fits the confirmed order requirements?",
+      "options": [
+        { "id": "relational", "label": "Relational", "tradeoff": "Enforce record relationships in the database." },
+        { "id": "document", "label": "Document", "tradeoff": "Keep each order and its details in one document." }
+      ],
+      "recommendation": "relational"
+    }
+  ]
+}
+```
+
+Run `aicg handoff` or `aicg delivery assess` with matching task text, semantic assessment, scope and paths
+to inspect `ownerDecisions`. After the owner explicitly chooses, record that choice
+using the digest reported for that decision:
+
+```bash
+aicg delivery choose . --text "Build the ordering portal" --assessment local/task-assessments/ordering.json --paths apps/web,apps/server --scope ORDERING --id data-store --choice relational --approve 'DIGEST_FROM_ASSESSMENT'
+```
+
+Use the recorded choice when preparing the affected plan. A decision and recommendation
+identify the scope and available trade-offs. The selected option records the operator's
+declaration of what the owner authorized. A task with fully specified choices and no
+other material uncertainty needs no additional selection round.
+
+### Choosing a homepage design
+
+For a new website, mobile app or desktop app with an open page-design direction
+and no existing design system, prepare three homepage or primary-screen drafts
+before planning implementation. Vary only the open dimensions. Preserve a supplied
+style while exploring layout or retain a chosen layout while comparing visual
+themes. Follow a fully specified direction in one preview. Reuse the same brief,
+scope and paths throughout the steps below when the route requires a comparison.
+
+```bash
+aicg delivery prepare . --text "Build the customer portal home page" --assessment local/task-assessments/portal.json --paths apps/web --scope PORTAL --yes
+aicg delivery assess . --text "Build the customer portal home page" --assessment local/task-assessments/portal.json --paths apps/web --scope PORTAL
+```
+
+Between these commands, the executing agent replaces the placeholders in
+`docs/changes/PORTAL/homepage-designs/a.html`, `b.html` and `c.html` with three actual
+previews. Use the same core user tasks and representative content so the owner can
+compare information hierarchy, layout, navigation and interaction priorities. Check
+each preview at the target device sizes. Present all three previews and their trade-offs.
+
+When the assessment reports a current `homepageDesign.digest`, use it after the
+owner explicitly chooses a direction. The command below records choice A.
+
+```bash
+aicg delivery select-design . --text "Build the customer portal home page" --assessment local/task-assessments/portal.json --paths apps/web --scope PORTAL --choice a --approve 'DIGEST_FROM_ASSESSMENT'
+aicg delivery prepare . --text "Build the customer portal home page" --assessment local/task-assessments/portal.json --paths apps/web --scope PORTAL --yes
+```
+
+Preparation defers the implementation plan and test drafts until the choice is recorded.
+Technical architecture approval remains a separate decision. The digest binds the
+choice to the reviewed previews. Keep the previews with design material.
 
 Schema-v2 module test manifests may reuse local actor, environment and data dictionaries
 with `imports: [{ "path": "qa/shared.json", "sha256": "<raw-file-sha256>" }]`.

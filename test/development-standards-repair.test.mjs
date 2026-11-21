@@ -94,23 +94,44 @@ test('an explicit project production floor overrides the generic bounded bugfix 
   assert.ok(task.route.reasonCodes.includes('path-evidence:project-production-floor'));
 });
 
+test('generated Workflow carries comparable owner choices and preserves settled dimensions', () => {
+  const en = workflowDocument({ artifactLanguage: 'en' });
+  assert.match(en, /explicit instructions and adopted rules/);
+  assert.match(en, /compare only the database/);
+  assert.match(en, /Keep a prescribed visual style across layout options/);
+  assert.match(en, /preserve the layout across style options/);
+  assert.match(en, /pause dependent work and continue independently authorized steps/);
+  assert.match(en, /owner-decisions\.json/);
+
+  const zh = workflowDocument({ artifactLanguage: 'zh-CN' });
+  assert.match(zh, /只比较当前仍需确定的数据库/);
+  assert.match(zh, /布局已选而风格未定就保持布局并比较风格/);
+  assert.match(zh, /继续有授权且独立的步骤/);
+  assert.match(zh, /aicg delivery choose/);
+});
+
 test('known earlier Workflow templates remain valid without changing approved bytes or accepting removed baseline gates', t => {
   const { root, config } = fixture(t);
   const current = workflowDocument(config);
-  const legacy = current.split('\n').filter(line => !line.startsWith('Architecture documentation and development standards share analysis.') && !line.startsWith('New projects present the concrete design for customer confirmation')).join('\n');
-  assert.notEqual(legacy, current);
   const approve = content => {
     fs.writeFileSync(path.join(root, 'docs/WORKFLOW.md'), content);
     const receipt = JSON.stringify({ kind: 'workflow-content-preservation', status: 'APPROVED', source: 'owner-message', path: 'docs/WORKFLOW.md', sha256: sha256(content) });
     fs.writeFileSync(path.join(root, 'workflow-approval.json'), receipt);
     config.workflowPreservation = { contentSha256: sha256(content), approvalPath: 'workflow-approval.json', approvalSha256: sha256(receipt) };
   };
-  approve(legacy);
-  const built = buildWorkflowArtifacts(config, root);
-  assert.equal(built.artifacts[0].content, legacy);
-  assert.equal(built.compatibility.status, 'preserved-legacy');
-  approve(legacy.replace('## Definition of done', '## Removed'));
-  assert.throws(() => buildWorkflowArtifacts(config, root), /template/i);
+  approve(current);
+  assert.equal(buildWorkflowArtifacts(config, root).compatibility.templateVersion, 4);
+  for (const [version, file] of [[1, 'en'], [2, 'en'], [2, 'en-pre-semantic'], [3, 'en']]) {
+    const legacy = fs.readFileSync(new URL(`../assets/workflows/v${version}/${file}.md`, import.meta.url), 'utf8');
+    assert.notEqual(legacy, current);
+    approve(legacy);
+    const built = buildWorkflowArtifacts(config, root);
+    assert.equal(built.artifacts[0].content, legacy);
+    assert.equal(built.compatibility.status, 'preserved-legacy');
+    assert.equal(built.compatibility.templateVersion, version);
+    approve(legacy.replace('## Definition of done', '## Removed'));
+    assert.throws(() => buildWorkflowArtifacts(config, root), /template/i);
+  }
 });
 
 test('archived governance evidence is not business implementation while product inputs remain in scope', () => {

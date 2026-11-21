@@ -4,7 +4,11 @@ import { assertNoLinkAncestor } from '../../preconditions.mjs';
 import { usageError } from '../../kernel/index.mjs';
 import { isSafeRelative, normalizeRelative, sha256 } from '../../shared/index.mjs';
 import { defaultTestCaseManifest } from '../testing/index.mjs';
+import { assessHomepageDesign, homepagePreviewDraft } from './homepage-design.mjs';
+import { assessDeliveryOwnerDecisions } from './project-direction.mjs';
 import { architectureDocument } from './architecture-documentation.mjs';
+
+const AFTER_OWNER_SELECTION = new Set(['development-plan', 'module-test-cases', 'verification-report']);
 
 const SECTIONS = {
   ba: ['Business problem and measurable outcome', 'Actors and permissions', 'Current and target flow', 'Business rules and terminology', 'Scope and non-goals', 'Acceptance criteria and requirement IDs', 'Assumptions and owner questions'],
@@ -27,6 +31,14 @@ export function prepareDeliveryArtifacts(root, { delivery, scope, text, caseRoot
   if (!/^[A-Z0-9][A-Z0-9_-]{0,63}$/.test(scope ?? '')) throw usageError('Preparation scope must use 1-64 uppercase letters, digits, underscores or dashes.');
   if (!['aicg-json-v2', 'markdown-plus-json'].includes(caseFormat)) throw usageError('Preparation test-case format must be aicg-json-v2 or markdown-plus-json.');
   const base = `docs/changes/${scope}`;
+  const homepageDesign = delivery.homepageDesignRequired ? assessHomepageDesign(root, scope, { dimensions: delivery.homepageDesignDimensions }) : null;
+  const homepagePreviews = new Map(homepageDesign?.candidates.map((candidate) => [candidate.id, candidate]));
+  const ownerDecisions = ['L2', 'L3'].includes(delivery.level)
+    ? assessDeliveryOwnerDecisions(root, scope, delivery).review : null;
+  const decisionsBlocked = ownerDecisions?.status === 'awaiting-selection';
+  const designBlocked = homepageDesign && homepageDesign.status !== 'selected';
+  const planningReadiness = decisionsBlocked ? 'blocked-on-owner-decisions' : designBlocked ? 'blocked-on-homepage-design'
+    : homepageDesign || ownerDecisions?.status === 'selected' ? 'ready-for-planning' : null;
   const references = [];
   const files = [];
   const addFile = (id, relative, content) => {
@@ -36,6 +48,13 @@ export function prepareDeliveryArtifacts(root, { delivery, scope, text, caseRoot
     files.push({ id, path: relative, action: exists ? 'keep' : 'create', status: 'needs-evidence', content, target });
   };
   for (const artifact of delivery.artifacts) {
+    if ((decisionsBlocked || designBlocked) && AFTER_OWNER_SELECTION.has(artifact.id)) continue;
+    const candidate = homepagePreviews.get(artifact.id);
+    if (candidate) {
+      if (homepageDesign.status === 'selected') references.push({ ...artifact, path: candidate.path, status: 'reviewed-preview' });
+      else addFile(artifact.id, candidate.path, homepagePreviewDraft(candidate.choice, language));
+      continue;
+    }
     if (artifact.mode === 'reference') {
       if (artifact.authority === 'openspec' && artifact.path === 'openspec/changes') throw usageError('OpenSpec authority is unresolved: bind active_change and implementation_task_list to a specific change and its task document before preparation.');
       const target = safe(root, artifact.path);
@@ -64,6 +83,16 @@ export function prepareDeliveryArtifacts(root, { delivery, scope, text, caseRoot
     } else {
       const sections = SECTIONS[artifact.id] ?? ['Evidence and decisions'];
       content = `# ${scope}: ${artifact.id}\n\nStatus: draft / needs-evidence. This scaffold is not owner approval or verified behavior.\n\nTask: ${String(text).replace(/[\r\n]+/g, ' ')}\n\n${sections.map((section) => `## ${section}\n\nTODO: complete from confirmed intent, repository sources and tests.\n`).join('\n')}`;
+      if (artifact.id === 'development-plan' && ownerDecisions?.status === 'selected') {
+        const choices = ownerDecisions.decisions.map(({ question, options, selection }) =>
+          `- ${question} ${options.find((option) => option.id === selection.choice).label}`);
+        content += `\n${choices.join('\n')}\n`;
+      }
+      if (artifact.id === 'development-plan' && homepageDesign?.selectedPreview) {
+        const preview = path.posix.relative(path.posix.dirname(relative), homepageDesign.selectedPreview);
+        const selection = language === 'zh-CN' ? '负责人选定的首页方向' : 'Owner-selected homepage direction';
+        content = content.replace(`## ${sections[0]}\n\n`, `## ${sections[0]}\n\n[${selection}](${preview})\n\n`);
+      }
       if (language === 'zh-CN') content = content.replace('Status: draft / needs-evidence. This scaffold is not owner approval or verified behavior.', '状态：草稿 / 待补证据。模板不代表负责人批准或行为验证。').replaceAll('TODO: complete from confirmed intent, repository sources and tests.', 'TODO：依据已确认需求、项目源码和测试补全，并引用证据。');
     }
     addFile(artifact.id, relative, content);
@@ -86,5 +115,10 @@ export function prepareDeliveryArtifacts(root, { delivery, scope, text, caseRoot
   }
   return { schemaVersion: 1, status: write ? 'prepared-needs-evidence' : 'preview', level: delivery.level, scope, references,
     files: files.map(({ content, target, ...file }) => file), readiness: 'unverified',
-    next: 'Complete the selected artifacts from project evidence, then run delivery assess with the same text, scope and paths for structural content findings. Reuse module Case IDs and shared-context imports. Review scope-changing questions before implementation; record fresh execution evidence before completion. Structural readiness is not acceptance.' };
+    ...(homepageDesign ? { homepageDesign } : {}),
+    ...(planningReadiness ? { planningReadiness } : {}),
+    ...(ownerDecisions ? { ownerDecisions } : {}),
+    next: decisionsBlocked ? 'Present the pending options and trade-offs. Record each explicit decision before preparing the dependent implementation plan.'
+      : designBlocked ? 'Complete and present three homepage previews that vary only unresolved dimensions. Record the owner’s selection before preparing an implementation plan.'
+        : 'Complete the selected artifacts from project evidence, then run delivery assess with the same text, scope and paths for structural content findings. Reuse module Case IDs and shared-context imports. Review scope-changing questions before implementation; record fresh execution evidence before completion. Structural readiness is not acceptance.' };
 }

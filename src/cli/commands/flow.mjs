@@ -73,7 +73,12 @@ export function flowCommand(target, action, options) {
     phase: next.phase,
     route,
     process: routed.process[routed.route.level],
-    requiredDecisions: routed.route.level === 'L2' || routed.route.level === 'L3' ? ['requirements', 'plan', 'report'] : [],
+    requiredDecisions: ['L2', 'L3'].includes(routed.route.level) ? [
+      'requirements',
+      ...(routed.delivery.ownerDecisionProposals?.length ? ['owner-decisions'] : []),
+      ...(routed.delivery.homepageDesignRequired ? ['homepage-design'] : []),
+      'plan', 'report',
+    ] : [],
     status: routed.status,
     boundary: 'flow start records the declared task route and required process. It writes no code, approves no plan, and does not satisfy any owner confirmation.',
   };

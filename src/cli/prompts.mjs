@@ -191,6 +191,7 @@ export async function promptGuidedConfig(scan, seed = defaultConfig(scan), {
   preserveArtifactLanguage = false,
   preserveCodeDocumentationPolicy = false,
   preserveInvocation = false,
+  preserveStacks = false,
 } = {}) {
   const rl = readline ?? createInterface({ input, output });
   const ownsReadline = readline === null;
@@ -237,7 +238,7 @@ export async function promptGuidedConfig(scan, seed = defaultConfig(scan), {
       ], defaultIndex);
       initialization = { lifecycle, existingCodeStrategy: null, source: null };
     }
-    const stacks = await promptStacks(rl, scan, initialization, interactionLanguage, { guided: true });
+    const stacks = preserveStacks ? seed.stacks : await promptStacks(rl, scan, initialization, interactionLanguage, { guided: true });
     if (initialization.lifecycle === 'existing' && !initialization.existingCodeStrategy) {
       const existingCodeStrategy = await guidedChoice(rl, interactionLanguage, zh ? '新治理如何对待现有代码？' : 'How should new governance treat existing code?', [
         { label: zh ? '保持现有代码不变（推荐）' : 'Keep existing code unchanged (recommended)', value: 'keep-existing' },
@@ -300,6 +301,7 @@ export async function promptConfig(scan, seed = defaultConfig(scan), {
   locale = null,
   readline = null,
   preserveCodeDocumentationPolicy = false,
+  preserveStacks = false,
 } = {}) {
   const rl = readline ?? createInterface({ input, output });
   const ownsReadline = readline === null;
@@ -343,7 +345,7 @@ export async function promptConfig(scan, seed = defaultConfig(scan), {
       console.log('Repository lifecycle: greenfield (high-confidence scanner result).');
       initialization = { lifecycle: 'greenfield', existingCodeStrategy: null, source: null };
     }
-    const stacks = await promptStacks(rl, scan, initialization, interactionLanguage);
+    const stacks = preserveStacks ? seed.stacks : await promptStacks(rl, scan, initialization, interactionLanguage);
     if (initialization.lifecycle === 'existing' && !initialization.existingCodeStrategy) {
       const strategy = await chooseOne(rl, 'Existing-code strategy', [
         { label: 'Keep existing code unchanged', value: 'keep-existing' },

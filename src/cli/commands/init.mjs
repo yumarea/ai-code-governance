@@ -272,6 +272,7 @@ export async function prepareInit(target, options, { allowDefaults = false, supp
   let decisionSource = existing?.initialization?.source ?? (existing?.initialization?.lifecycle ? 'existing-governance' : null);
   let topologyMigrationDecisionExplicit = false;
   let prompted = false;
+  const preserveStacks = Array.isArray(existing?.stacks) && existing.stacks.some((stack) => stack !== 'generic-unknown');
   if (options.config || suppliedConfig) {
     const supplied = suppliedConfig ?? readJson(path.resolve(options.config));
     if (Object.hasOwn(supplied, 'adaptiveDecisions') && (!existing?.adaptiveDecisions || stableJson(supplied.adaptiveDecisions) !== stableJson(existing.adaptiveDecisions))) throw usageError('adaptiveDecisions must come from the trusted managed config; submit new decisions through adaptiveGovernance and exact approval.');
@@ -302,6 +303,7 @@ export async function prepareInit(target, options, { allowDefaults = false, supp
       preserveDepth: Boolean(existing),
       preserveArtifactLanguage: Boolean(existing),
       preserveCodeDocumentationPolicy: codeDocumentationPolicyExplicit,
+      preserveStacks,
       preserveInvocation: Boolean(existing),
     });
     prompted = true;
@@ -312,6 +314,7 @@ export async function prepareInit(target, options, { allowDefaults = false, supp
     config = await promptConfig(scan, config, {
       locale: options.locale,
       preserveCodeDocumentationPolicy: codeDocumentationPolicyExplicit,
+      preserveStacks,
     });
     prompted = true;
     topologyMigrationDecisionExplicit = true;

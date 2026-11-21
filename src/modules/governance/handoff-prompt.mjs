@@ -33,7 +33,7 @@ function completionGuidance(config, zh) {
   const command = governanceCommand(config);
   return zh ? [
     '交付目标：一次接收本任务后，连续完成当前版本、以实际代码为准的治理框架和已授权项目知识整理；交付实际文件，不只交计划、扫描结果、初始化骨架或一段让我再转交的提示词。当前代码没有实现的功能不得写成已有能力。',
-    '复用页面已保存的选择和本次已有授权，不重复询问相同范围。能从源码、配置或测试查出的事实由你查；只有缺失的负责人决定或实际权限阻塞才询问，并继续完成不依赖该答案的工作。',
+    '沿用已有选择和同范围授权。先自行核对源码、配置和测试中的事实，再就未定的重要事项给出可行选项和取舍，等待负责人选择或明确委托。继续完成已有授权的独立工作。',
     '按下面的完成清单逐项落实：',
     '1. 核对当前工作树、构建清单、锁文件、调用方、关键实现和代表性测试，记录实际版本、开发单元和证据位置。历史知识只作线索；删除的路径和变化的行为须更新，不能直接恢复旧摘要。',
     '2. 根据真实代码完成开发单元说明、选定的系统/模块/业务流程、接口与数据契约、异常和降级分支、现有测试与运行方式；把源码事实、建议和未确认业务决定分开。没有代码的部分按需求或缺口说明，不能画成已经实现。',
@@ -43,7 +43,7 @@ function completionGuidance(config, zh) {
     '6. 收尾再次核对本轮实际源码；期间发生变化的部分须增量更新相关知识。逐项列出交付位置、内容核对结果、实际执行结果与剩余缺口。必需内容仍是占位、断链、陈旧引用或没有项目行为说明时继续补齐；真实阻塞无法消除时明确报告未完成项。结构检查通过、知识整理、真实客户端加载和产品运行分别报告，不把绿色检查当成全部完成。',
   ] : [
     'Delivery goal: accept this task once and carry it through to current-code governance and authorized project knowledge. Deliver actual files, not only a plan, scan, initialized skeleton, or another prompt for me to relay. Never describe unimplemented behavior as an existing capability.',
-    'Reuse saved page choices and existing authorization without asking again about the same scope. Look up repository facts yourself. Ask only for a missing owner decision or actual permission blocker, and continue work independent of that answer.',
+    'Reuse saved choices and existing authorization in the same scope. Look up repository facts yourself. Offer feasible choices with trade-offs for unresolved material decisions and wait for selection or explicit delegation before dependent work. Continue independent work within existing authority.',
     'Complete this checklist:',
     '1. Inspect the current working tree, manifests, lockfiles, callers, critical implementations and representative tests. Record actual versions, development units and evidence paths. Treat historical knowledge as leads; reconcile removed paths and changed behavior instead of restoring old digests.',
     '2. Complete unit guidance, selected system/module/business-flow views, API and data contracts, failure and degradation branches, existing tests and local workflow from source. Separate observed facts, recommendations and unconfirmed business decisions. Requirements or gaps must not masquerade as implemented code.',
@@ -79,7 +79,7 @@ function chinesePrompt({ root, config, phase, configPath, technologies, clients 
     '无论某项技术 AICG 以前是否收录过，都必须针对所有已选择和实际发现的技术重新调研；不要只在遇到未知技术时调研，也不要依赖 AICG 内置的固定内容离线拼装答案。',
     '使用当前 AI 工具可用的联网搜索能力，优先查官方文档或其他一手资料，包括官方仓库、标准和规范，并记录来源 URL、适用版本和查阅日期。',
     '结合当前项目约束形成项目专属建议，至少覆盖：最佳技术栈目录结构、架构备选及取舍、开发、测试、安全、运维和迁移规范、版本兼容与升级风险，以及许可证、付费 SDK、再分发限制和外部成本。',
-    '先比较方案和项目现状，再让负责人确认会改变架构、技术选型、付费依赖或许可证义务的决定；现有项目不得因为通用最佳实践而自动改造业务代码。',
+    '沿用用户明确指定的架构、技术栈及其他已确认约束。只对会改变架构、未定技术层、付费依赖或许可证义务的未定部分给出两到三个可行选项、取舍和依据。收到负责人选择或明确委托后，再纳入受影响的治理规则。独立工作继续，既有项目保持已采用的技术和业务行为。',
     config.features?.knowledge === false || config.features?.brownfieldEnrichment === 'off' || config.brownfieldEnrichmentDecision?.status === 'declined'
       ? '用代码、测试或需求依据补全已选择的开发文档和架构流程图；业务 Memory 整理未授权或已关闭，不扩大该范围。约束与新 Skill 仍需负责人确认。'
       : '用代码和测试证据补全每个开发单元的开发文档、Memory 与项目约束；domainConstraints 必须由负责人确认，无法从证据证明的内容不得写成事实。项目 Skill 先作为候选，只有负责人明确 add 才采纳。',
@@ -115,7 +115,7 @@ function englishPrompt({ root, config, phase, configPath, technologies, clients 
     'Research every selected and actually detected technology whether or not AICG has seen it before. Do not research only unknown technologies, and do not assemble the result offline from AICG fixed content.',
     'Use the AI tool available web/search capability. Prefer official documentation, official repositories, standards, specifications, and other primary sources. Record source URLs, applicable versions, and access dates.',
     'Produce project-specific recommendations covering repository structure, architecture options and tradeoffs, development, testing, security, operations, migration, compatibility and upgrade risks, licensing, paid SDKs, redistribution constraints, and external costs.',
-    'Compare options with the current project before recommending change. Ask the owner to confirm architecture, stack, paid dependency, and license-impact decisions. Never rewrite existing product code merely to match generic best practice.',
+    'Reuse explicitly chosen architecture, stack components and adopted constraints. Compare two or three feasible options and their trade-offs only for material open parts of architecture, technology, paid dependencies or license obligations. Wait for choice or explicit delegation before incorporating recommendations into dependent rules. Preserve adopted technology and behavior in existing projects.',
     config.features?.knowledge === false || config.features?.brownfieldEnrichment === 'off' || config.brownfieldEnrichmentDecision?.status === 'declined'
       ? 'Complete selected development guidance and architecture/business-flow views from source, tests or requirements. Business Memory enrichment is disabled or declined; do not expand that scope. Constraints and new Skills still require owner confirmation.'
       : 'Complete development-unit guidance, Memory, and project constraints from code and test evidence. domainConstraints require owner confirmation. Propose project Skills as candidates until the owner explicitly chooses add.',

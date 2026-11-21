@@ -37,7 +37,7 @@ export function parseArgs(argv, {
     if (!['init', 'validate', 'open', 'launcher'].includes(action)) throw usageError('config requires an action: init, validate, open, or launcher.');
   } else if (command === 'delivery') {
     action = args.shift() ?? null;
-    if (!['prepare', 'assess', 'session', 'inspect', 'work-unit', 'test-case', 'complete', 'hook', 'release-check'].includes(action)) throw usageError('delivery requires an action: prepare, assess, session, inspect, work-unit, test-case, complete, hook, or release-check.');
+    if (!['prepare', 'assess', 'choose', 'select-design', 'session', 'inspect', 'work-unit', 'test-case', 'complete', 'hook', 'release-check'].includes(action)) throw usageError('delivery requires an action: prepare, assess, choose, select-design, session, inspect, work-unit, test-case, complete, hook, or release-check.');
     const SUB_ACTIONS = { session: ['start', 'status', 'step', 'resume', 'cancel'], 'work-unit': ['plan', 'status'], 'test-case': ['init', 'validate', 'select', 'record'], hook: ['install', 'status'] };
     if (SUB_ACTIONS[action]) {
       subAction = args.shift() ?? null;
@@ -108,6 +108,12 @@ export function parseArgs(argv, {
     for (const name of Object.keys(options)) {
       if (!['yes', 'json', 'output', 'help'].includes(name)) throw usageError(`Option --${name} is not valid for config launcher.`);
     }
+  }
+  if (command === 'delivery' && options.choice !== undefined && !['choose', 'select-design'].includes(action)) {
+    throw usageError('Option --choice is only valid for delivery choose or select-design.');
+  }
+  if (command === 'delivery' && options.id !== undefined && action !== 'choose') {
+    throw usageError('Option --id is only valid for delivery choose.');
   }
   if (command === 'config' && action === 'open' && !targetSet) target = null;
   if (action) return { command, action, ...(subAction ? { subAction } : {}), target, options };

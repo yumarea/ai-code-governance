@@ -37,6 +37,8 @@ function body(source) {
 // This reads selected artifacts only. It does not run tests or authenticate document claims.
 export function assessDeliveryArtifacts(root, options) {
   const prepared = prepareDeliveryArtifacts(root, { ...options, write: false });
+  const { homepageDesign, ownerDecisions, planningReadiness } = prepared;
+  const homepagePreviews = new Map(homepageDesign?.candidates.map((candidate) => [candidate.id, candidate]));
   const selected = [...prepared.files, ...prepared.references].filter((entry) => entry.id !== 'verification-report');
   const findings = [];
   const artifacts = [];
@@ -45,6 +47,11 @@ export function assessDeliveryArtifacts(root, options) {
   for (const artifact of selected) {
     const entry = { id: artifact.id, path: artifact.path, authority: artifact.authority ?? 'project-native' };
     artifacts.push(entry);
+    const candidate = homepagePreviews.get(entry.id);
+    if (candidate) {
+      if (candidate.status !== 'reviewable') issue(entry, candidate.status, 'Provide a complete and distinct homepage preview for this option.');
+      continue;
+    }
     let source;
     try { source = readBoundedRepositoryFile(root, artifact.path, 512 * 1024).bytes.toString('utf8'); }
     catch (error) {
@@ -76,6 +83,12 @@ export function assessDeliveryArtifacts(root, options) {
   if (plan) {
     requireSection(plan, 'modules', 'missing-modules');
     requireSection(plan, 'verification', 'missing-verification');
+    if (homepageDesign?.selectedPreview) {
+      const links = [...plan.source.matchAll(/\[[^\]]*\]\(<?([^)>]+)>?\)/g)].map((match) => match[1].split('#')[0]);
+      if (!links.some((link) => normalizeRelative(path.posix.join(path.posix.dirname(plan.path), link)) === homepageDesign.selectedPreview)) {
+        issue(plan, 'missing-selected-homepage', 'Reference the owner-selected homepage preview and use it to update the implementation plan.');
+      }
+    }
   }
   const design = documents.get('product-design');
   if (design) {
@@ -139,16 +152,20 @@ export function assessDeliveryArtifacts(root, options) {
   }
   const confirmationRequired = ['L2', 'L3'].includes(prepared.level)
     && (options.delivery.lifecycle === 'greenfield' || selected.some((entry) => entry.id === 'architecture'));
-  const approval = confirmationRequired && !findings.length ? evaluateArchitectureApproval(root, {
+  const planningBlocked = planningReadiness?.startsWith('blocked-on-');
+  const approval = confirmationRequired && !planningBlocked && !findings.length ? evaluateArchitectureApproval(root, {
     prepared, text: options.text, lifecycle: options.delivery.lifecycle,
     approvalEvidence: options.approvalEvidence, approve: options.approve,
   }) : null;
   return { schemaVersion: 1, scope: options.scope, level: prepared.level,
     readiness: !selected.length ? 'not-required' : findings.length ? 'needs-content' : 'structurally-ready',
     acceptance: 'not-assessed', artifacts, findings,
+    ...(homepageDesign ? { homepageDesign } : {}),
+    ...(planningReadiness ? { planningReadiness } : {}),
+    ...(ownerDecisions ? { ownerDecisions } : {}),
     ...(architecture ? { diagramRendering: 'unverified' } : {}),
-    ...(confirmationRequired ? { approval, implementationReadiness: findings.length ? 'needs-content'
-      : approval?.ok ? 'approved-scope-operator-declared' : 'awaiting-customer-confirmation' } : {}),
+    ...(confirmationRequired || planningBlocked ? { approval, implementationReadiness: planningBlocked ? planningReadiness
+      : findings.length ? 'needs-content' : approval?.ok ? 'approved-scope-operator-declared' : 'awaiting-customer-confirmation' } : {}),
     limitations: ['Structural heuristics do not prove business accuracy, source authenticity, design quality, requirement completeness or owner approval.', 'No commands or tests are executed. Fresh runtime evidence and visual/user evaluation remain separate.'] };
 }
 

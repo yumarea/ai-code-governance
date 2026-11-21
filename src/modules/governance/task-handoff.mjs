@@ -17,11 +17,17 @@ export function buildTaskHandoff({ config = null, phase = 'unconfigured', config
   const designConfirmationRequired = configured && ['L2', 'L3'].includes(level)
     && (task.delivery.lifecycle === 'greenfield' || task.delivery.artifacts.some((artifact) => artifact.id === 'architecture'));
   const awaitingConfirmation = designConfirmationRequired && !assessment.approval?.ok;
+  const ownerBlocked = assessment?.planningReadiness === 'blocked-on-owner-decisions';
+  const homepageBlocked = assessment?.planningReadiness === 'blocked-on-homepage-design';
+  const homepageAction = assessment?.homepageDesign?.digest ? 'choose-homepage-design' : 'prepare-homepage-designs';
   const id = semanticsBlocked ? task.nextAction?.id ?? 'host-semantic-assessment' : !configured ? config ? 'apply-existing-config' : 'configure-project'
-    : level === 'L0' ? 'inspect-and-answer' : guidanceBlocked ? 'sync-development-guidance' : assessment.readiness === 'needs-content' ? 'complete-selected-content'
+    : level === 'L0' ? 'inspect-and-answer' : ownerBlocked ? 'choose-owner-decisions' : guidanceBlocked ? 'sync-development-guidance' : homepageBlocked ? homepageAction : assessment.readiness === 'needs-content' ? 'complete-selected-content'
       : awaitingConfirmation ? 'confirm-design-before-implementation' : missingPaths ? 'identify-task-paths' : 'review-scope-and-proceed';
   const semanticInstruction = task?.nextAction?.instruction ?? task?.nextAction?.reason ?? 'Read the semantic host prompt, interpret the original request, then rerun with --assessment. Do not implement while interpretation is unresolved.';
   const instructions = zh ? {
+    'choose-owner-decisions': '只把下列未定事项和各选项的影响交给负责人。收到明确选择后，用 delivery choose 记录，再编制依赖这些选择的计划。',
+    'prepare-homepage-designs': '用 delivery prepare 准备三份首页或主屏预览。按已确认需求只在未明确的维度制作三份有明显差异的预览，沿用已指定的布局或风格，完成后用 delivery assess 核对并提交选择。',
+    'choose-homepage-design': '请负责人选定一版首页或主屏。收到明确选择后，用 delivery select-design 记录当前方案，再进入实施计划。',
     'host-semantic-assessment': semanticInstruction,
     'clarify-task-intent': semanticInstruction,
     'host-semantic-clarification': semanticInstruction,
@@ -34,6 +40,9 @@ export function buildTaskHandoff({ config = null, phase = 'unconfigured', config
     'complete-selected-content': '读取下列已有权威资料，只补本模块的具体缺口；缺失文件先预览草稿，不覆盖原内容。',
     'review-scope-and-proceed': '沿用已确认范围和现有资料；只澄清未解决的关键业务决策，在现有授权内按路由继续并保留验证证据。',
   } : {
+    'choose-owner-decisions': 'Present only the pending decisions and their trade-offs. After the owner explicitly chooses, record each choice with delivery choose before preparing the dependent plan.',
+    'prepare-homepage-designs': 'Use delivery prepare to scaffold three homepage or primary-screen previews. From the confirmed requirements, vary only the unresolved visual or layout dimensions, preserving the specified ones. Assess and present them to the owner.',
+    'choose-homepage-design': 'Present the three homepage or primary-screen previews. After the owner explicitly chooses one, record it with delivery select-design before preparing an implementation plan.',
     'host-semantic-assessment': semanticInstruction,
     'clarify-task-intent': semanticInstruction,
     'host-semantic-clarification': semanticInstruction,
@@ -46,7 +55,7 @@ export function buildTaskHandoff({ config = null, phase = 'unconfigured', config
     'complete-selected-content': 'Read the selected authoritative artifacts and complete only this module’s specific gaps; preview missing drafts and never overwrite owner content.',
     'review-scope-and-proceed': 'Reuse confirmed scope and existing artifacts; clarify only unresolved material business decisions, proceed within existing authorization and retain verification evidence.',
   };
-  const result = { schemaVersion: 1, kind: 'task-handoff', status: semanticsBlocked ? task.status : !configured ? 'needs-setup' : guidanceBlocked ? 'needs-development-guidance' : assessment.readiness === 'needs-content' ? 'needs-content' : awaitingConfirmation ? 'awaiting-customer-confirmation' : missingPaths ? 'needs-path-evidence' : 'prepared-for-agent',
+  const result = { schemaVersion: 1, kind: 'task-handoff', status: semanticsBlocked ? task.status : !configured ? 'needs-setup' : ownerBlocked ? 'blocked-on-owner-decisions' : guidanceBlocked ? 'needs-development-guidance' : homepageBlocked ? 'blocked-on-homepage-design' : assessment.readiness === 'needs-content' ? 'needs-content' : awaitingConfirmation ? 'awaiting-customer-confirmation' : missingPaths ? 'needs-path-evidence' : 'prepared-for-agent',
     frameworkStatus: 'bootstrap-only', phase, configPath, clients: config?.clients ?? [], task: { text, scope, paths },
     route: task?.route ?? null, delivery: task?.delivery ?? null, process: task?.process ?? null,
     semanticAssessment: task?.assessment ?? null, semanticRequest: task?.semanticRequest ?? null,
@@ -55,6 +64,18 @@ export function buildTaskHandoff({ config = null, phase = 'unconfigured', config
   const lines = [zh ? `下一步：${instructions[id]}` : `Next action: ${instructions[id]}`,
     `${zh ? '路由' : 'Route'}: ${level ?? (zh ? '待配置' : 'pending setup')} | ${result.status}`];
   if (semanticsBlocked) lines.push(`Host guide: ${task.semanticRequest?.promptPath ?? 'docs/ai/routing/task-semantics.md'}. Interpret the exact original text, generate the task-scoped assessment, and repeat this command with --assessment; no user-authored JSON or language selection.`);
+  for (const [dimension, detail] of Object.entries(task?.delivery?.homepageDesignDimensions ?? {})) {
+    if (detail.status !== 'fixed') continue;
+    const label = dimension === 'style' ? (zh ? '视觉风格' : 'visual style') : (zh ? '布局' : 'layout');
+    lines.push(zh ? `沿用已指定${label}：${detail.value}` : `Keep the specified ${label}: ${detail.value}`);
+  }
+  for (const decision of assessment?.ownerDecisions?.pending ?? []) {
+    lines.push(decision.question);
+    decision.options.forEach((option, index) => {
+      const recommended = option.id === decision.recommendation ? (zh ? '（推荐）' : ' (recommended)') : '';
+      lines.push(`${index + 1}. ${option.label}${recommended} — ${option.tradeoff}`);
+    });
+  }
   for (const skill of guidance?.skills ?? []) lines.push(`${zh ? '必读开发 Skill' : 'Required development Skill'}: ${skill.path} (${skill.status})`);
   if (guidance?.skills?.length) lines.push(zh
     ? '实现前读取上述规范并搜索已有能力；在已有计划或评审中说明新增抽象的消费者、模块依赖和组件状态归属。评审实际代码并运行行为与边界检查，不能用声明已读代替应用证据。'

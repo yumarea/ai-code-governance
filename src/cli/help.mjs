@@ -34,7 +34,7 @@ For AI coding agents (drive these from the chat, not by hand):
   aicg flow <start|status> [path] [--text <task>] [--assessment <relative-json>] [--paths <relative-path,...>] [--json]
   aicg telemetry <record|status> [path] [--task-level L0|L1|L2|L3] [--json]
   aicg client verify [path] --client <id> --evidence <relative-json> [--projection <relative> | --canonical <relative>] [--surface <id>] [--yes|--dry-run] [--json]
-  aicg delivery <name> ...   Governed delivery loop; names: session, inspect, work-unit, test-case, complete, hook, release-check.
+  aicg delivery <name> ...   Governed delivery loop; names: prepare, assess, choose, select-design, session, inspect, work-unit, test-case, complete, hook, release-check.
   aicg --version
 
   init    Inspect a repository and initialize tailored AI governance.
@@ -56,6 +56,8 @@ Advanced delivery (agent runtime, optional; each name keeps its full reference b
   aicg delivery work-unit <plan|status> [path] --work-unit <relative-json> [--json] [--enforce]
   aicg delivery prepare [path] --text <task> [--assessment <relative-json>] --scope <MODULE> [--paths <csv>] [--yes]
   aicg delivery assess [path] --text <task> [--assessment <relative-json>] --scope <MODULE> [--paths <csv>] [--enforce]
+  aicg delivery choose [path] --text <task> --assessment <relative-json> --scope <MODULE> [--paths <csv>] --id <decision> --choice <option> --approve <decision-digest>
+  aicg delivery select-design [path] --text <task> --assessment <relative-json> --scope <MODULE> [--paths <csv>] --choice a|b|c --approve <homepage-design-digest>
           Read selected artifacts for placeholders, copied content, missing sections and case references; structural readiness is not acceptance.
   aicg delivery test-case <init|validate|select|record> [path] [--manifest <relative-json>] [--scope <id>] [--output <relative-path>]
   aicg delivery complete [path] [--task-level L0|L1|L2|L3] [--review-mode <mode>] [--approval-evidence <relative-json>] [--work-unit <relative-json>] [--approve <planHash>] [--verify <discovered-command>] [--json] [--enforce]
@@ -133,7 +135,7 @@ export const HELP_ZH = `AI 代码治理 CLI
   aicg flow <start|status> [路径] [--text <任务>] [--assessment <relative-json>] [--paths <相对路径,...>] [--json]
   aicg telemetry <record|status> [路径] [--task-level L0|L1|L2|L3] [--json]
   aicg client verify [路径] --client <id> --evidence <相对路径.json> [--projection <相对路径> | --canonical <相对路径>] [--surface <id>] [--yes|--dry-run] [--json]
-  aicg delivery <任务> ...   受治理交付闭环；任务：session、inspect、work-unit、test-case、complete、hook、release-check。
+  aicg delivery <任务> ...   受治理交付闭环；任务：prepare、assess、choose、select-design、session、inspect、work-unit、test-case、complete、hook、release-check。
   aicg --version
 
   init          扫描仓库并初始化治理；客户端支持范围必须显式选择。--family 为编排仓及所有成员仓生成一个精确计划，全部成功才提交，任一失败则全部回滚。
@@ -151,7 +153,10 @@ export const HELP_ZH = `AI 代码治理 CLI
   aicg delivery session <start|status|step|resume|cancel> [路径] --session <标识> [--agent <标识>] [--profile advisory|production] [--requirement <相对路径.json> | --text <需求>] [--json]
   aicg delivery inspect [路径] [--session <标识>] [--json]
   aicg delivery work-unit <plan|status> [路径] --work-unit <相对路径.json> [--json] [--enforce]
-  aicg delivery prepare [路径] --text <任务> [--assessment <relative-json>] --scope <模块标识> [--paths <csv>] [--yes]
+  aicg delivery prepare [路径] --text <任务> [--assessment <相对路径.json>] --scope <模块标识> [--paths <csv>] [--yes]
+  aicg delivery assess [路径] --text <任务> [--assessment <相对路径.json>] --scope <模块标识> [--paths <csv>] [--enforce]
+  aicg delivery choose [路径] --text <任务> --assessment <相对路径.json> --scope <模块标识> [--paths <csv>] --id <决策标识> --choice <选项标识> --approve <决策摘要>
+  aicg delivery select-design [路径] --text <任务> --assessment <相对路径.json> --scope <模块标识> [--paths <csv>] --choice a|b|c --approve <首页设计稿摘要>
   aicg delivery test-case <init|validate|select|record> [路径] [--manifest <相对路径.json>] [--scope <标识>] [--output <相对路径>]
   aicg delivery complete [路径] --work-unit <相对路径.json> --task-level L2 --approval-evidence <相对路径.json> --approve <planHash> [--verify <已发现命令>] [--json] [--enforce]
   aicg delivery hook <install|status> [路径] [--yes] [--json]

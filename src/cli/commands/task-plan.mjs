@@ -93,6 +93,7 @@ export function planTask(root, { text, paths = [], taskKind = 'feature', bugfix 
   if (securityPaths.length && securityPathLevel === 'L2') {
     warnings.push(`The project sets the security-path floor to L2 (taskRouting.securityPathLevel=L2); the final route is ${effectiveLevel} after all text, path and risk rules. Record the security review (threat/abuse cases, authorization matrix, rotation/expiry) in the task report before completion.`);
   }
+  const delivery = buildDeliveryCapabilityPlan({ text, paths, route: { ...route, level: effectiveLevel }, config, scan, authority: readDeliveryAuthority(scan.root) });
   return {
     schemaVersion: 1,
     task: text,
@@ -103,9 +104,13 @@ export function planTask(root, { text, paths = [], taskKind = 'feature', bugfix 
     ...(warnings.length ? { warnings } : {}),
     roles: recommendation,
     developmentGuidance: buildDevelopmentGuidance(scan.root, config, scan, effectiveLevel, paths),
-    delivery: buildDeliveryCapabilityPlan({ text, paths, route: { ...route, level: effectiveLevel }, config, scan, assessment: validated, authority: readDeliveryAuthority(scan.root) }),
+    delivery,
     process: {
-      [effectiveLevel]: {
+      [effectiveLevel]: (delivery.ownerDecisionProposals?.length
+        ? 'Present unresolved owner decisions before drafting the dependent implementation plan. '
+        : '') + (delivery.homepageDesignRequired
+        ? 'Present three homepage or primary-screen previews varying only the unresolved dimensions, then record the owner’s selection. '
+        : '') + {
         L0: 'Answer or analyze using read-only evidence; no implementation or test run is required.',
         L1: 'Confirm the local change scope, apply a small reversible change, run targeted verification, and write a test result report.',
         'L1.5': 'Reproduce the defect, apply a bounded fix, rerun the reproduction and the affected cases, and write the fix report; requirements, design and architect PK approvals are skipped.',

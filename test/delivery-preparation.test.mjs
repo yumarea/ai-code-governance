@@ -25,15 +25,16 @@ test('preparation previews and creates conditional drafts; repeated preparation 
   assert.equal(prepareDeliveryArtifacts(root, options).status, 'preview');
   assert.deepEqual(fs.readdirSync(root), []);
   const result = prepareDeliveryArtifacts(root, { ...options, write: true });
-  assert.equal(result.files.length, 8);
+  assert.equal(result.files.length, 7);
+  assert.equal(result.planningReadiness, 'blocked-on-homepage-design');
   assert.ok(result.files.some((file) => file.id === 'architecture'));
   assert.equal(result.readiness, 'unverified');
   const ba = path.join(root, 'docs/changes/INVENTORY/ba.md');
   fs.writeFileSync(ba, 'Owner requirements');
   assert.ok(prepareDeliveryArtifacts(root, { ...options, write: true }).files.every((file) => file.action === 'keep'));
   assert.equal(fs.readFileSync(ba, 'utf8'), 'Owner requirements');
-  const cases = JSON.parse(fs.readFileSync(path.join(root, 'docs/ai/testing/INVENTORY-test-cases.json')));
-  assert.deepEqual(cases.cases, []);
+  assert.equal(fs.existsSync(path.join(root, 'docs/ai/testing/INVENTORY-test-cases.json')), false);
+  assert.equal(fs.existsSync(path.join(root, 'docs/changes/INVENTORY/development-plan.md')), false);
 });
 test('read-only work creates nothing and references never create a second canonical design', (t) => {
   const root = fixture(t);

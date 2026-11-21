@@ -1,12 +1,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { usageError } from '../../kernel/index.mjs';
-import { architectureDocumentSource } from './architecture-documentation.mjs';
+import { isImplementationSourcePath, isProductionScopePath } from '../repository/index.mjs';
+import { HOMEPAGE_ARTIFACTS, HOMEPAGE_SELECTION_PATH } from './homepage-design.mjs';
+import { homepageDirection, projectTechnologyChoices } from './project-direction.mjs';
 import { validateTaskAssessment } from './task-semantics.mjs';
+import { architectureDocumentSource } from './architecture-documentation.mjs';
 
 const LEVELS = ['L0', 'L1', 'L1.5', 'L2', 'L3'];
 const UI_PATH = /(?:\.(?:tsx|jsx|vue|svelte|css|scss|sass|html)$|(?:^|\/)(?:pages|views|components|frontend|web)\/)/i;
-const DESIGN_DOCUMENT = /(?:^|\/)(?:design-system|design-guidelines|ui-guidelines|visual-specification|设计规范)\.(?:md|mdx|json)$/i;
+const GREENFIELD_UI_PATH = /(?:^|\/)(?:web|frontend|ui|mobile|ios|android|desktop|screens|miniapp)(?:\/|$)/i;
+const DESIGN_DOCUMENT = /(?:^|\/)(?:(?:design-system|design-guidelines|ui-guidelines|visual-specification|设计规范)|design\/(?:system|guidelines)|(?:design-system|ui-kit)\/readme)\.(?:md|mdx|json)$/i;
+const STORYBOOK_CONFIG = /(?:^|\/)\.storybook\/main\.[cm]?[jt]s$/i;
+const COMPONENT_STORY = /\.stories\.(?:[cm]?[jt]sx?|mdx)$/i;
+const DESIGN_TOKENS = /(?:^|\/)(?:design-tokens|theme\/tokens|(?:design-system|ui-kit)\/(?:src\/)?tokens)\.(?:json|[cm]?[jt]s|s?css)$/i;
+const UI_SCREEN_SOURCE = /(?:^|\/)(?:(?:pages|screens|routes|views)\/.+|app\/(?:.*\/)?page)\.(?:tsx|jsx|vue|svelte|swift|kt|dart|qml|xaml|html)$/i;
+const HOMEPAGE_PREVIEW = /^docs\/changes\/[A-Z0-9][A-Z0-9_-]{0,63}\/homepage-designs\/[abc]\.html$/;
 const OPENSPEC = /^(?:openspec|openspec-change-governance)(?:$|[/:])/;
 
 /** Read only the explicit scalar authority mapping, without executing a YAML provider. */
@@ -61,6 +70,10 @@ export function buildDeliveryCapabilityPlan({ text = '', paths = [], route = { l
   if (!LEVELS.includes(level)) throw usageError(`Unsupported task level: ${level}`);
   const lifecycle = config.initialization?.lifecycle ?? config.initialClassification?.codebase?.lifecycle?.value
     ?? (config.projectMode === 'greenfield' ? 'greenfield' : 'existing');
+  let homepageDesignRequired = false;
+  let homepageDesignDimensions = null;
+  let ownerDecisionProposals = [];
+  let ownerDecisionFollowups = null;
   const capabilities = [];
   const artifacts = [];
   const add = (id, reason, artifactIds) => {
@@ -75,13 +88,45 @@ export function buildDeliveryCapabilityPlan({ text = '', paths = [], route = { l
     add('business-analysis', 'Behavior changes require business rules, scope and acceptance criteria.', ['ba']);
     add('development-planning', 'Implementation needs module responsibilities and verification steps.', ['development-plan']);
     add('module-test-design', 'Changed behavior needs traceable cases grouped by module with shared context references.', ['module-test-cases']);
-    const ui = assessment?.uiImpact === 'yes' || paths.some((relative) => UI_PATH.test(relative));
+    const greenfield = lifecycle === 'greenfield';
+    const uiPath = paths.some((relative) => UI_PATH.test(relative) || (greenfield && GREENFIELD_UI_PATH.test(relative)));
+    const ui = assessment?.uiImpact === 'yes' || uiPath;
+    const designSources = (scan.files ?? [])
+      .map((file) => typeof file === 'string' ? file : file.type === 'file' ? file.relative : null)
+      .filter((relative) => typeof relative === 'string');
+    const newImplementation = greenfield && !designSources.some(isImplementationSourcePath);
+    const directionInput = { text, paths, config, ui, greenfield: newImplementation && Boolean(assessment) };
+    ownerDecisionProposals = projectTechnologyChoices(directionInput);
+    const platformChoice = ownerDecisionProposals.find(({ id }) => id === 'target-platform');
+    if (platformChoice) {
+      const current = new Set(ownerDecisionProposals.map(({ id }) => id));
+      ownerDecisionFollowups = Object.fromEntries(platformChoice.options.map(({ id }) => [id,
+        projectTechnologyChoices({ ...directionInput, platform: id }).filter((choice) => !current.has(choice.id))]));
+    }
     if (ui) {
-      const existingDesign = (scan.files ?? []).map((file) => typeof file === 'string' ? file : file.type === 'file' ? file.relative : null)
-        .filter((relative) => typeof relative === 'string' && DESIGN_DOCUMENT.test(relative)).sort()[0];
-      add('product-design', existingDesign ? 'Inherit the existing design specification.' : lifecycle === 'greenfield' ? 'Establish interaction, component and visual design for the new UI.' : 'Extract the existing UI baseline and identify evidence gaps before extending it.', ['product-design']);
+      const existingDesign = designSources.filter((relative) => DESIGN_DOCUMENT.test(relative)).sort()[0];
+      const documentedComponents = greenfield && [STORYBOOK_CONFIG, COMPONENT_STORY, DESIGN_TOKENS]
+        .every((pattern) => designSources.some((relative) => pattern.test(relative)));
+      // An initial lifecycle label can outlive a project's first release. Use a
+      // real screen as baseline evidence while keeping an already-started review active.
+      const homepageReviewStarted = designSources.some((relative) => relative === HOMEPAGE_SELECTION_PATH || HOMEPAGE_PREVIEW.test(relative));
+      const existingScreens = greenfield && !homepageReviewStarted
+        && designSources.some((relative) => UI_SCREEN_SOURCE.test(relative) && isProductionScopePath(relative));
+      const needsFirstHomepage = greenfield && !documentedComponents && !existingScreens;
+      const designReason = existingDesign ? 'Inherit the existing design specification.'
+        : needsFirstHomepage ? 'Establish interaction, component and visual design for the new UI.'
+          : 'Extract the existing UI baseline and identify evidence gaps before extending it.';
+      add('product-design', designReason, ['product-design']);
       if (existingDesign) Object.assign(artifacts.at(-1), { mode: 'reference', path: existingDesign });
-      else add('visual-preview', 'UI work without an existing design specification needs a reviewable preview.', ['visual-preview']);
+      else if (needsFirstHomepage) {
+        homepageDesignDimensions = homepageDirection(text, config);
+        homepageDesignRequired = Object.values(homepageDesignDimensions).some(({ status }) => status === 'open');
+        if (homepageDesignRequired) {
+          add('homepage-design-selection', 'Present three distinct previews varying only the unresolved homepage dimensions, then record the owner’s choice before implementation planning.', HOMEPAGE_ARTIFACTS);
+        } else {
+          add('visual-preview', 'Create one reviewable preview using the specified homepage style and layout.', ['visual-preview']);
+        }
+      } else if (!documentedComponents) add('visual-preview', 'UI work without an existing design specification needs a reviewable preview.', ['visual-preview']);
     }
     if (level === 'L3' || lifecycle === 'greenfield') add('technical-design', level === 'L3' ? 'Integrated or high-consequence changes need technical decisions and compatibility analysis.' : 'A new project needs an initial architecture and programming conventions.', ['technical-design']);
     if (lifecycle === 'greenfield' || level === 'L3' || assessment?.architectureImpact === 'yes') {
@@ -97,5 +142,9 @@ export function buildDeliveryCapabilityPlan({ text = '', paths = [], route = { l
     if (typeof owner === 'string' && OPENSPEC.test(owner)) Object.assign(artifact, { authority: 'openspec', mode: 'reference', path: openSpecReference(owner, artifact.id) });
   }
   return { schemaVersion: 1, routing: 'conditional', level, lifecycle, capabilities, artifacts,
-    defaults: { worktree: false, multiAgent: false, mandatoryTdd: false }, authority };
+    defaults: { worktree: false, multiAgent: false, mandatoryTdd: false }, authority,
+    ...(homepageDesignRequired ? { homepageDesignRequired } : {}),
+    ...(homepageDesignDimensions ? { homepageDesignDimensions } : {}),
+    ...(ownerDecisionProposals.length ? { ownerDecisionProposals } : {}),
+    ...(ownerDecisionFollowups ? { ownerDecisionFollowups } : {}) };
 }
