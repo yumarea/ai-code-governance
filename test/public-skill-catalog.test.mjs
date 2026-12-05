@@ -150,7 +150,7 @@ test('a non-boolean publicSkillCatalog is rejected before any plan is built', (c
   assert.equal(fs.readdirSync(root).length, 0);
 });
 
-test('selected bundled PM and draw.io Skills enter the project only after exact plan approval', (context) => {
+test('selected draw.io Skill projects only after exact plan approval while PM catalog records remain metadata-only', (context) => {
   const parent = fixture(context);
   const project = path.join(parent, 'project');
   fs.mkdirSync(project);
@@ -172,16 +172,17 @@ test('selected bundled PM and draw.io Skills enter the project only after exact 
   assert.equal(first.adaptiveGovernance.skills.candidates.length, 3);
   config.adaptiveGovernance.decisions.skills = first.adaptiveGovernance.skills.candidates.map(({ id }) => ({ id, action: 'add' }));
   const plan = run('--dry-run');
-  assert.ok(plan.files.some(({ path: file }) => file === 'docs/ai/skills/create-prd/SKILL.md'));
+  assert.equal(plan.files.some(({ path: file }) => file === 'docs/ai/skills/create-prd/SKILL.md'), false);
   assert.ok(plan.files.some(({ path: file }) => file === 'docs/ai/skills/next-ai-draw-io/SKILL.md'));
-  assert.equal(fs.existsSync(path.join(project, 'docs/ai/skills/create-prd/SKILL.md')), false);
+  assert.equal(fs.existsSync(path.join(project, 'docs/ai/skills/next-ai-draw-io/SKILL.md')), false);
   const unapproved = spawnSync(process.execPath, [CLI, 'init', project, '--yes', '--config', configPath], { encoding: 'utf8', timeout: 20000 });
   assert.equal(unapproved.status, 0);
   assert.match(unapproved.stdout, /"approvalRequired": true/);
-  assert.equal(fs.existsSync(path.join(project, 'docs/ai/skills/create-prd/SKILL.md')), false);
+  assert.equal(fs.existsSync(path.join(project, 'docs/ai/skills/next-ai-draw-io/SKILL.md')), false);
   run('--approve', plan.planHash);
-  assert.ok(fs.existsSync(path.join(project, 'docs/ai/skills/create-prd/SKILL.md')));
-  assert.ok(fs.existsSync(path.join(project, 'docs/ai/skills/code-review/references/security-review.md')));
+  assert.equal(fs.existsSync(path.join(project, 'docs/ai/skills/create-prd/SKILL.md')), false);
   assert.ok(fs.existsSync(path.join(project, 'docs/ai/skills/next-ai-draw-io/SKILL.md')));
+  assert.ok(fs.existsSync(path.join(project, 'docs/ai/skills/next-ai-draw-io/LICENSE')));
+  assert.equal(fs.existsSync(path.join(project, 'docs/ai/skills/next-ai-draw-io/UPSTREAM.md')), false);
   assert.equal(fs.existsSync(path.join(project, '.mcp.json')), false);
 });

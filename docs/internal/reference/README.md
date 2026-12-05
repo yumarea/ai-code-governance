@@ -40,6 +40,18 @@ The existing reference filenames remain stable because they are linked from the 
 - `team-orchestration.md`
 - `ui-selection.md`
 
+## Companion standalone Skills (`https://github.com/yumarea`)
+
+These standalone Agent Skills work outside AICG with zero CLI dependency and optionally connect to AICG commands via their own `references/aicg.md` adapters. AICG retains its built-in templates and generation contracts for backward compatibility.
+
+- `https://github.com/yumarea/task-team` — subagent delegation and independent review (also bundled under `assets/skills/task-team/`).
+- `https://github.com/yumarea/skill-authoring` — composable Skill authoring, splitting, and quality auditing.
+- `https://github.com/yumarea/professional-testing` — schema-v2 test planning, minimal AI packets, and idempotent result ledgers.
+- `https://github.com/yumarea/brownfield-onboarding` — evidence-backed understanding and documentation for existing codebases.
+- `https://github.com/yumarea/release-acceptance` — risk-tiered release acceptance and escalation checks.
+- `https://github.com/yumarea/project-memory` — repository-scoped behavioral memory (`docs/memory/INDEX.json` and 8-section module pages, distinct from cross-project `second-brain`).
+
 ## Repository self-governance
 
 - `public-surface-hygiene.md`
+- [deprecation-schedule.md](deprecation-schedule.md) — `1.0.0` removal targets for retired CLI commands, root `src/*.mjs` facades, and legacy configuration compatibility.

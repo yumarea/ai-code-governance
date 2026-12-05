@@ -55,9 +55,9 @@ AICG 是仓库治理 CLI 和 Agent Skill，服务于新建与遗留项目，覆�
 <!-- sync:task-team -->
 ## 复杂任务自动组队
 
-`aicg init .` 会为项目安装独立的 [task-team Skill](https://github.com/YangYuHai-7/task-team)，并为选定的客户端生成发现入口。已治理的项目运行 `aicg sync .` 即可通过正常的同步计划安装。简单任务由主助手直接处理。任务有一定复杂度，或分工、独立复核能明显提高效率或质量时，自动进入团队流程。用户主动要求组队或独立子智能体评审时，也会启动。进入流程后，Skill 通过客户端分派工作，汇总后由一位未参与执行的子智能体独立审核。你可以随时要求单独执行。
+`aicg init .` 会为项目安装独立的 [task-team Skill](https://github.com/yumarea/task-team)，并为选定的客户端生成发现入口。已治理的项目运行 `aicg sync .` 即可通过正常的同步计划安装。简单任务由主助手直接处理。任务有一定复杂度，或分工、独立复核能明显提高效率或质量时，自动进入团队流程。用户主动要求组队或独立子智能体评审时，也会启动。进入流程后，Skill 通过客户端分派工作，汇总后由一位未参与执行的子智能体独立审核。你可以随时要求单独执行。
 
-在普通目录里也可以使用。把 [task-team](https://github.com/YangYuHai-7/task-team) 安装到客户端的 Skill 目录，可以直接用自然语言提出分工或独立评审。「组队：<任务>」和接续当前任务的「组队」也是快捷方式。Skill 自带流程和模板。如果客户端通过用户级指令分流，可在其中说明按任务本身判断是否使用 Task Team。如果项目的客户端目录里已有手动安装的副本，请先将它移到用户级 Skill 目录，再初始化或同步 AICG。
+在普通目录里也可以使用。把 [task-team](https://github.com/yumarea/task-team) 安装到客户端的 Skill 目录，可以直接用自然语言提出分工或独立评审。「组队：<任务>」和接续当前任务的「组队」也是快捷方式。Skill 自带流程和模板。如果客户端通过用户级指令分流，可在其中说明按任务本身判断是否使用 Task Team。如果项目的客户端目录里已有手动安装的副本，请先将它移到用户级 Skill 目录，再初始化或同步 AICG。
 
 有兼容的 AICG CLI 时，可以选用 `aicg team . --config team-plan.json` 检查分工覆盖，加上 `--evidence team-receipt.json --enforce` 可校验审核记录与审核过的答案是否一致。Skill 会说明客户端在分派或审核上的限制。
 
@@ -152,10 +152,10 @@ aicg init . --family --yes --clients codex --no-assist --approve <planHash>
 所有框架均生成扩展后的 `professional-testing` Skill。它使用稳定 Case ID、共享上下文、最小 AI 执行包、证据绑定的 PASS/FAIL、幂等结果账本、自动补齐 `NOT_RUN` 和从账本生成的报告。自动化、AI 模拟真人与真实用户证据严格分开。
 
 ```bash
-aicg test-case init . --scope ACCOUNT --format aicg-json-v2 --output docs/ai/testing --yes
-aicg test-case validate . --manifest docs/ai/testing/ACCOUNT-test-cases.json
-aicg test-case select . --manifest docs/ai/testing/ACCOUNT-test-cases.json --cases ACCOUNT-TC-001 --output reports/testing/ACCOUNT-packet.json
-aicg test-case record . --manifest docs/ai/testing/ACCOUNT-test-cases.json --packet reports/testing/ACCOUNT-packet.json --results reports/testing/ACCOUNT-external-results.json
+aicg delivery test-case init . --scope ACCOUNT --format aicg-json-v2 --output docs/ai/testing --yes
+aicg delivery test-case validate . --manifest docs/ai/testing/ACCOUNT-test-cases.json
+aicg delivery test-case select . --manifest docs/ai/testing/ACCOUNT-test-cases.json --cases ACCOUNT-TC-001 --output reports/testing/ACCOUNT-packet.json
+aicg delivery test-case record . --manifest docs/ai/testing/ACCOUNT-test-cases.json --packet reports/testing/ACCOUNT-packet.json --results reports/testing/ACCOUNT-external-results.json
 ```
 
 开发文档、架构图和业务流程图统一放在 `docs/development/`；开发规则从这些文档正文编译为可执行的 Skills，包含适用条件、约束、正确与错误示例以及验证矩阵。
@@ -229,8 +229,8 @@ aicg init . --yes --config decisions.json --approve <planHash>
 L2/L3 生产功能使用一个范围明确的文档覆盖完整交付。[工作单元 schema](../../assets/contracts/work-unit-schema.json)把范围、成功与失败用例、适用 QA 用例、公共 API/方法可测试性、引用、记忆影响和必要角色绑定到同一个审批哈希。
 
 ```bash
-aicg work-unit plan . --work-unit docs/ai/feature.json --json
-aicg complete . --task-level L2 --work-unit docs/ai/feature.json --approval-evidence docs/ai/approval.json --approve <planHash> --verify "npm run verify" --json
+aicg delivery work-unit plan . --work-unit docs/ai/feature.json --json
+aicg delivery complete . --task-level L2 --work-unit docs/ai/feature.json --approval-evidence docs/ai/approval.json --approve <planHash> --verify "npm run verify" --json
 ```
 
 验证只在功能边界执行一次。必要用例输出结构化 `AICG_QA_RESULT` 标记；缺失、重复、未知、阻塞或失败的必要用例都会阻止完成。之后检查保存的证据时不会再次运行产品测试。需求、用例、命令、范围或输入发生变化后，原审批自动失效。
@@ -252,8 +252,8 @@ aicg sync . --prune --approve <planHash>
 只有明确提出发布任务时才加载发布检查：
 
 ```bash
-aicg release-check . --type feature --evidence docs/ai/release-evidence/candidate.json --json
-aicg release-check . --type feature --evidence docs/ai/release-evidence/candidate.json --replay --approve <planHash>
+aicg delivery release-check . --type feature --evidence docs/ai/release-evidence/candidate.json --json
+aicg delivery release-check . --type feature --evidence docs/ai/release-evidence/candidate.json --replay --approve <planHash>
 ```
 
 推送、发布、部署、安装 hook、发送外部消息和修改 CI 都需要独立授权。

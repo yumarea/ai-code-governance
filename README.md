@@ -5,7 +5,7 @@
 **One set of project rules for your AI coding agents.**
 
 <p>
-  <strong>English</strong> · <a href="https://github.com/YangYuHai-7/ai-code-governance/blob/main/docs/zh-CN/README.md">简体中文</a> · <a href="https://github.com/YangYuHai-7/ai-code-governance/blob/main/docs/ja/README.md">日本語</a> · <a href="https://github.com/YangYuHai-7/ai-code-governance/blob/main/docs/ko/README.md">한국어</a> · <a href="https://github.com/YangYuHai-7/ai-code-governance/blob/main/docs/fr/README.md">Français</a>
+  <strong>English</strong> · <a href="https://github.com/yumarea/ai-code-governance/blob/main/docs/zh-CN/README.md">简体中文</a> · <a href="https://github.com/yumarea/ai-code-governance/blob/main/docs/ja/README.md">日本語</a> · <a href="https://github.com/yumarea/ai-code-governance/blob/main/docs/ko/README.md">한국어</a> · <a href="https://github.com/yumarea/ai-code-governance/blob/main/docs/fr/README.md">Français</a>
 </p>
 
 Set up shared instructions for Codex, Claude Code, Cursor, GitHub Copilot, and DeepSeek Harness. AICG scans your repository, previews the files it will generate, and adds approvals and verification for changes with wider impact.
@@ -55,9 +55,9 @@ AICG is a repository governance CLI and Agent Skill. It supports new and legacy 
 <!-- sync:task-team -->
 ## Automatic task teams
 
-`aicg init .` installs the independent [task-team Skill](https://github.com/YangYuHai-7/task-team) into the project's governance and creates discovery adapters for selected clients. In existing managed projects, run `aicg sync .` to install it through the normal sync plan. Simple tasks are handled directly. When the task is nontrivial, delegation or independent review can materially improve speed or quality, or the user explicitly requests team execution or independent subagent review, the Skill delegates through the client and sends the integrated result to a fresh reviewer. You can ask for solo execution at any time.
+`aicg init .` installs the independent [task-team Skill](https://github.com/yumarea/task-team) into the project's governance and creates discovery adapters for selected clients. In existing managed projects, run `aicg sync .` to install it through the normal sync plan. Simple tasks are handled directly. When the task is nontrivial, delegation or independent review can materially improve speed or quality, or the user explicitly requests team execution or independent subagent review, the Skill delegates through the client and sends the integrated result to a fresh reviewer. You can ask for solo execution at any time.
 
-For use outside managed projects, install [task-team](https://github.com/YangYuHai-7/task-team) in your client's Skill directory. Ask in your own words. The `组队：<task>` and `组队` shortcuts still work. The Skill includes its own workflow and templates. If your client uses user instructions for routing, direct it to choose Task Team from the work itself. If the project already has a manually installed copy at the generated client path, move that copy to the client’s user-level Skill directory before initializing or syncing AICG.
+For use outside managed projects, install [task-team](https://github.com/yumarea/task-team) in your client's Skill directory. Ask in your own words. The `组队：<task>` and `组队` shortcuts still work. The Skill includes its own workflow and templates. If your client uses user instructions for routing, direct it to choose Task Team from the work itself. If the project already has a manually installed copy at the generated client path, move that copy to the client’s user-level Skill directory before initializing or syncing AICG.
 
 With a compatible AICG CLI, `aicg team . --config team-plan.json` optionally checks assignment coverage. Add `--evidence team-receipt.json --enforce` to check the recorded review against the reviewed answer. The Skill reports any limits of client delegation or review.
 
@@ -152,10 +152,10 @@ AICG checks default to advisory exit code 0 and write JSON findings under `repor
 Every framework generates an expanded `professional-testing` Skill. It uses stable Case IDs, shared context, minimal AI execution packets, evidence-bound PASS/FAIL, an idempotent result ledger, automatic `NOT_RUN`, and ledger-derived reports. Automated, AI-simulated-human, and real-user evidence remain separate.
 
 ```bash
-aicg test-case init . --scope ACCOUNT --format aicg-json-v2 --output docs/ai/testing --yes
-aicg test-case validate . --manifest docs/ai/testing/ACCOUNT-test-cases.json
-aicg test-case select . --manifest docs/ai/testing/ACCOUNT-test-cases.json --cases ACCOUNT-TC-001 --output reports/testing/ACCOUNT-packet.json
-aicg test-case record . --manifest docs/ai/testing/ACCOUNT-test-cases.json --packet reports/testing/ACCOUNT-packet.json --results reports/testing/ACCOUNT-external-results.json
+aicg delivery test-case init . --scope ACCOUNT --format aicg-json-v2 --output docs/ai/testing --yes
+aicg delivery test-case validate . --manifest docs/ai/testing/ACCOUNT-test-cases.json
+aicg delivery test-case select . --manifest docs/ai/testing/ACCOUNT-test-cases.json --cases ACCOUNT-TC-001 --output reports/testing/ACCOUNT-packet.json
+aicg delivery test-case record . --manifest docs/ai/testing/ACCOUNT-test-cases.json --packet reports/testing/ACCOUNT-packet.json --results reports/testing/ACCOUNT-external-results.json
 ```
 
 Every project receives the complete framework. Human development documentation and architecture diagrams live together under `docs/development/`; complete implementation Skills are compiled from its action-specific guides. Role definitions and task routing are always present. External integrations remain explicit.
@@ -229,8 +229,8 @@ Optional approved adaptive selections stay within file, byte, and manager-contex
 L2/L3 production delivery uses one bounded document that covers the complete feature. The [work-unit schema](assets/contracts/work-unit-schema.json) binds scope, success and failure cases, applicable QA cases, public API/method testability, references, memory impact, and required roles to one approval hash.
 
 ```bash
-aicg work-unit plan . --work-unit docs/ai/feature.json --json
-aicg complete . --task-level L2 --work-unit docs/ai/feature.json --approval-evidence docs/ai/approval.json --approve <planHash> --verify "npm run verify" --json
+aicg delivery work-unit plan . --work-unit docs/ai/feature.json --json
+aicg delivery complete . --task-level L2 --work-unit docs/ai/feature.json --approval-evidence docs/ai/approval.json --approve <planHash> --verify "npm run verify" --json
 ```
 
 Verification runs once at the feature boundary. Required cases report structured `AICG_QA_RESULT` markers; missing, duplicate, unknown, blocked, or failed required cases prevent completion. Stored evidence is checked later without rerunning the product suite. A changed requirement, case, command, scope, or input invalidates the previous approval.
@@ -252,8 +252,8 @@ Only trusted, unchanged, fully managed relationships are eligible. `--force` can
 Release checks load only for explicit release work:
 
 ```bash
-aicg release-check . --type feature --evidence docs/ai/release-evidence/candidate.json --json
-aicg release-check . --type feature --evidence docs/ai/release-evidence/candidate.json --replay --approve <planHash>
+aicg delivery release-check . --type feature --evidence docs/ai/release-evidence/candidate.json --json
+aicg delivery release-check . --type feature --evidence docs/ai/release-evidence/candidate.json --replay --approve <planHash>
 ```
 
 Pushing, publishing, deployment, hook installation, external messages, and CI changes remain separate authorizations.

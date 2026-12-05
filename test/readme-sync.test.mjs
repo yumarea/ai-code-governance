@@ -3,7 +3,7 @@ import { access, readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
 
 const ROOT_URL = new URL('../', import.meta.url);
-const PUBLIC_DOCS_URL = new URL('https://github.com/YangYuHai-7/ai-code-governance/blob/main/');
+const PUBLIC_DOCS_URL = new URL('https://github.com/yumarea/ai-code-governance/blob/main/');
 const ENGLISH_URL = new URL('README.md', ROOT_URL);
 const CHINESE_URL = new URL('docs/zh-CN/README.md', ROOT_URL);
 const PROJECT_HOMES = [

@@ -3,12 +3,11 @@ import { governanceBootstrapCommand } from '../generator.mjs';
 // The recommended entry point for new and brownfield repositories is `aicg config open`, which
 // opens the visual editor at 127.0.0.1, lets the owner walk through every decision, and on save
 // invokes the same `aicg init` flow that an experienced user would drive by hand. The remaining
-// commands below are the small daily surface: configuration, apply, sync, verify, complete, and
-// diagnostics, plus the agent-runtime helpers (`request`, `route`, `work-unit`, `test-case`,
-// `hook`, `release-check`). Commands previously named `assess`, `architecture`, `enrich`,
-// `evidence`, `standards`, `team`, `harvest`, and `promote` were thin wrappers and have been
-// folded into `doctor` + `check` + `sync`; if a script still calls them, the CLI exits with a
-// usage error pointing at the replacement.
+// commands below are the small daily surface: configuration, apply, sync, verify, handoff,
+// studio, team, diagnostics, client evidence, and the `aicg delivery` workflow (`session`,
+// `inspect`, `work-unit`, `prepare`, `assess`, `test-case`, `complete`, `hook`, `release-check`).
+// Legacy top-level commands listed in `RETIRED_COMMANDS` (`src/cli/command-registry.mjs`) emit
+// a deprecation notice on stderr while staying wired for backward compatibility.
 export const HELP = `AI Code Governance CLI
 
 Usage:
@@ -152,6 +151,8 @@ export const HELP_ZH = `AI 代码治理 CLI
   aicg delivery inspect [路径] [--session <标识>] [--json]
   aicg delivery work-unit <plan|status> [路径] --work-unit <相对路径.json> [--json] [--enforce]
   aicg delivery prepare [路径] --text <任务> [--assessment <relative-json>] --scope <模块标识> [--paths <csv>] [--yes]
+  aicg delivery assess [路径] --text <任务> [--assessment <relative-json>] --scope <模块标识> [--paths <csv>] [--enforce]
+          检查所选产物是否存在占位符、照搬内容、缺失章节与用例引用；结构就绪不等于验收通过。
   aicg delivery test-case <init|validate|select|record> [路径] [--manifest <相对路径.json>] [--scope <标识>] [--output <相对路径>]
   aicg delivery complete [路径] --work-unit <相对路径.json> --task-level L2 --approval-evidence <相对路径.json> --approve <planHash> [--verify <已发现命令>] [--json] [--enforce]
   aicg delivery hook <install|status> [路径] [--yes] [--json]
