@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { CLIENT_SUPPORT_MODES, CLIENT_SUPPORT_SOURCES, CONFIG_PATH, CONFIG_SCHEMA_VERSION, INVOCATION_MODES, SUPPORTED_CODE_DOCUMENTATION_POLICIES, SUPPORTED_CONFIRMED_RISK_SIGNALS, SUPPORTED_DEPTHS, SUPPORTED_GOVERNANCE_FOOTPRINTS, SUPPORTED_INTERACTION_LANGUAGES, SUPPORTED_LANGUAGES, SUPPORTED_OSES, SUPPORTED_TEST_CASE_FORMATS, TOOL_NAME, TOOL_VERSION } from '../../constants.mjs';
-import { allBuiltInClientIds, resolveAgents, resolvePacks } from '../../catalogs/index.mjs';
+import { allBuiltInClientIds, resolveAgents, resolvePacks, validateOptionalSkills } from '../../catalogs/index.mjs';
 import { validateArchitectureDecision } from '../architecture/index.mjs';
 import { validateCapabilityEvolution, validateProjectCapabilities } from '../capabilities/index.mjs';
 import { classifyProject, EXISTING_CODE_STRATEGIES, INITIALIZATION_LIFECYCLES, INITIALIZATION_SOURCES } from '../repository/index.mjs';
@@ -117,6 +117,7 @@ export function defaultConfig(scan) {
     },
     supportedOs: ['macos', 'windows', 'linux'],
     technologyPackages: [],
+    optionalSkills: [],
     projectCapabilities: [],
     skillDiscovery: { enabled: false },
     agentTeam: { enabled: false },
@@ -166,6 +167,7 @@ export function normalizeConfigDefaults(config, scan) {
   }
   return {
     ...config,
+    optionalSkills: config.optionalSkills ?? [],
     governanceFootprint: config.governanceFootprint ?? 'preserve',
     testing: {
       schemaVersion: 1,
@@ -273,6 +275,7 @@ export function validateConfig(config) {
   if (config.technologyPackages !== undefined && (!Array.isArray(config.technologyPackages) || config.technologyPackages.some((value) => typeof value !== 'string' || !value))) {
     throw usageError('technologyPackages must be an array of non-empty package names when provided.');
   }
+  if (config.optionalSkills !== undefined) validateOptionalSkills(config.optionalSkills);
   validateProjectCapabilities(config.projectCapabilities);
   validateCapabilityEvolution(config.capabilityEvolution, config.projectCapabilities ?? []);
   validateArchitectureDecision(config.architecture, config.initialization ?? null);

@@ -10,6 +10,7 @@ import { classifyProject } from '../../project-assessment.mjs';
 import { buildExecutionPlan } from '../../execution-plan.mjs';
 import { buildGovernanceHandoff } from '../../modules/governance/handoff-prompt.mjs';
 import { buildTemplate, safeOutput } from './configuration.mjs';
+import { optionalBundledSkills } from '../../catalogs/index.mjs';
 import { applyRepositoryFamilyInit, detectsRepositoryFamily, initCommand, prepareInit, prepareRepositoryFamilyInit } from './init.mjs';
 import { clientSupportFromClients, inspectManagedConfigTrust, loadExistingConfig, mergeConfig, normalizeClientSupport } from '../shared.mjs';
 
@@ -333,6 +334,9 @@ export async function openConfigurationPage(root, options = {}) {
       managedTrust: inspectManagedConfigTrust(scan.root),
       detectedClients,
       agents: agentEntries,
+      optionalSkills: optionalBundledSkills().map(({ id, labels, descriptions, permissions, externalDependencies }) => ({
+        id, labels, descriptions, permissions, externalDependencies,
+      })),
       stacks: JSON.parse(readText(path.join(PACKAGE_ROOT, 'assets/registries/capability-pack-registry.json'))).packs.map(({ id, family }) => ({ id, family })) };
   };
   const close = () => {

@@ -197,6 +197,10 @@ export function contextMap(config, selected) {
   const conditional = [...conditionalArtifactRoutes(selected, 'behavior_change')]
     .flatMap(([condition, paths]) => [`      ${condition}:`, ...paths.map((relative) => `        - ${relative}`)]);
   const bugfix = selected.filter(definition => /\/skills\/standards\/(?:proportionate-design|module-boundaries|component-reuse|dotnet-development)\/SKILL\.md$/.test(definition.path));
+  const releaseRequired = [
+    ...(selectedPaths.has(releasePath) ? [releasePath] : []),
+    ...selected.filter((definition) => definition.routeProfiles.includes('release') && definition.path !== releasePath).map((definition) => definition.path),
+  ];
   return `version: 1
 context_budget:
   startup_max_tokens: 3500
@@ -224,7 +228,7 @@ profiles:
   release:
     extends: ordinary
     description: ${languageTitle(config, '部署或发布前，验证对应风险等级的证据。', 'Validate risk-tiered evidence before deployment or publication.')}
-    required:${selectedPaths.has(releasePath) ? `\n      - ${releasePath}` : ' []'}
+    required:${releaseRequired.length ? `\n${releaseRequired.map((relative) => `      - ${relative}`).join('\n')}` : ' []'}
     commandTemplate: ${releaseCommand}
 `;
 }

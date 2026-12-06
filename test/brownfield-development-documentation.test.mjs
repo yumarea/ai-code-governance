@@ -46,12 +46,13 @@ test('existing monorepos receive one evidence baseline and README entrypoint per
   }
   assert.match(byPath.get('apps/web/AGENTS.md').content, /vue-component-composition\/SKILL\.md/);
   assert.doesNotMatch(byPath.get('services/api/AGENTS.md').content, /vue-component-composition\/SKILL\.md/);
-  const skill = byPath.get('docs/ai/skills/brownfield-understanding/SKILL.md').content;
-  assert.match(skill, /Implementation Skills require correct, incorrect, and exception code shapes/);
-  assert.match(skill, /Unknown content remains `unverified`/);
-  const adapter = byPath.get('.agents/skills/brownfield-understanding/SKILL.md').content;
-  assert.match(adapter, /Read the complete Skill at `docs\/ai\/skills\/brownfield-understanding\/SKILL\.md`/);
-  assert.doesNotMatch(adapter, /Implementation Skills require correct/);
+  assert.equal(byPath.has('docs/ai/skills/brownfield-understanding/SKILL.md'), false);
+  const skill = byPath.get('docs/ai/skills/brownfield-onboarding/SKILL.md').content;
+  assert.match(skill, /Process one indexed development unit/);
+  assert.match(skill, /unverified items stay `unverified`/);
+  const adapter = byPath.get('.agents/skills/brownfield-onboarding/SKILL.md').content;
+  assert.match(adapter, /Read the complete Skill at `docs\/ai\/skills\/brownfield-onboarding\/SKILL\.md`/);
+  assert.doesNotMatch(adapter, /Process one indexed development unit/);
 });
 test('a Maven aggregator is one development unit and its modules become inventory, not duplicate files', (context) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-maven-aggregator-'));
@@ -97,6 +98,7 @@ test('greenfield projects do not receive inferred brownfield documentation', (co
   const artifacts = buildArtifacts({ ...defaultConfig(scan), clients: ['codex'] }, scan);
   assert.equal(artifacts.some((artifact) => artifact.path.startsWith('docs/ai/development/')), false);
   assert.equal(artifacts.some((artifact) => artifact.path === 'docs/ai/skills/brownfield-understanding/SKILL.md'), false);
+  assert.equal(artifacts.some((artifact) => artifact.path === 'docs/ai/skills/brownfield-onboarding/SKILL.md'), false);
 });
 
 test('explicitly selected Agent can be planned for an existing project', async (context) => {

@@ -1,4 +1,4 @@
-import { declaredSkillDirectories, loadCapabilityRegistry } from '../../catalogs/index.mjs';
+import { declaredSkillDirectories, loadBundledSkillsRegistry, loadCapabilityRegistry } from '../../catalogs/index.mjs';
 import { loadTechnicalStandardRegistry } from '../standards/index.mjs';
 
 /**
@@ -10,6 +10,11 @@ import { loadTechnicalStandardRegistry } from '../standards/index.mjs';
  * post-apply verification must report a cleanup warning instead of an "unmanaged executable
  * governance artifact" error, and `sync --prune` must keep authority over them.
  */
+export const RETIRED_TECHNICAL_STANDARD_IDS = [
+  'standard-skill-authoring',
+  'professional-testing',
+];
+
 export const RETIRED_PROCESS_SKILL_IDS = [
   'project-flow',
   'requirements',
@@ -55,7 +60,12 @@ function firstPartySuffixSet() {
   firstPartySuffixes = new Set();
   for (const pack of loadCapabilityRegistry().packs) firstPartySuffixes.add(pack.id + '/SKILL.md');
   for (const id of RETIRED_PROCESS_SKILL_IDS) firstPartySuffixes.add(id + '/SKILL.md');
+  for (const skill of loadBundledSkillsRegistry().skills) firstPartySuffixes.add(skill.id + '/SKILL.md');
   for (const standard of loadTechnicalStandardRegistry().standards) firstPartySuffixes.add('standard-' + standard.id + '/SKILL.md');
+  for (const id of RETIRED_TECHNICAL_STANDARD_IDS) {
+    firstPartySuffixes.add('standard-' + id + '/SKILL.md');
+    firstPartySuffixes.add('standards/' + id + '/SKILL.md');
+  }
   return firstPartySuffixes;
 }
 

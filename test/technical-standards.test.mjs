@@ -248,16 +248,19 @@ test('Maven dependency facts select Spring and MyBatis implementation Skills', (
 test('professional testing asks about simulated humans and recommends roles and real-user cohorts', (context) => {
   const root = fixture('professional-testing');
   context.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const registryIds = loadTechnicalStandardRegistry().standards.map((entry) => entry.id);
+  assert.equal(registryIds.includes('professional-testing'), false);
+  assert.equal(registryIds.includes('standard-skill-authoring'), false);
   const scan = scanProject(root);
-  const built = buildTechnicalStandardArtifacts({ ...defaultConfig(scan), artifactLanguage: 'zh-CN' }, scan);
-  const skill = built.artifacts.find((artifact) => artifact.path === 'docs/ai/skills/standards/professional-testing/SKILL.md');
-  assert.match(skill.content, /确认是否需要模拟真人测试/);
-  assert.match(skill.content, /质量工程师、领域专家、可用性或无障碍测试者/);
-  assert.match(skill.content, /新用户、高频用户、边界场景用户/);
-  assert.match(skill.content, /不得.*联系或招募/);
-  const decisionFlow = skill.content.split('## Decision flow')[1]?.split('## Exceptions and escalation')[0];
-  assert.match(decisionFlow, /推荐测试人员角色及真实用户群体/);
-  assert.doesNotMatch(decisionFlow, /Ask the customer|recommend tester roles/);
+  const artifacts = buildArtifacts({ ...defaultConfig(scan), artifactLanguage: 'zh-CN' }, scan);
+  const skill = artifacts.find((artifact) => artifact.path === 'docs/ai/skills/professional-testing/SKILL.md');
+  const workflow = artifacts.find((artifact) => artifact.path === 'docs/ai/skills/professional-testing/references/workflow.md');
+  assert.ok(skill);
+  assert.ok(workflow);
+  assert.match(skill.content, /Do not contact, recruit, record, or compensate real users/);
+  assert.match(skill.content, /simulation never substitutes for real-user validation/);
+  assert.match(workflow.content, /simulated-human testing is requested/);
+  assert.match(workflow.content, /recommend roles\/cohorts without fabricating identities/);
 });
 
 test('full-owned reusable standards stay stable when project verification scripts change', (context) => {
@@ -265,11 +268,11 @@ test('full-owned reusable standards stay stable when project verification script
   context.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const beforeScan = scanProject(root);
   const before = buildTechnicalStandardArtifacts(defaultConfig(beforeScan), beforeScan).artifacts
-    .find((artifact) => artifact.path === 'docs/ai/skills/standards/professional-testing/SKILL.md').content;
+    .find((artifact) => artifact.path === 'docs/ai/skills/standards/software-design-and-verification/SKILL.md').content;
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ scripts: { test: 'node --test' } }));
   const afterScan = scanProject(root);
   const after = buildTechnicalStandardArtifacts(defaultConfig(afterScan), afterScan).artifacts
-    .find((artifact) => artifact.path === 'docs/ai/skills/standards/professional-testing/SKILL.md').content;
+    .find((artifact) => artifact.path === 'docs/ai/skills/standards/software-design-and-verification/SKILL.md').content;
   assert.equal(after, before);
   assert.match(after, /stack router verification matrix/);
 });

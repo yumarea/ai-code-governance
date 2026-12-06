@@ -266,9 +266,11 @@ test('final audit: fresh Standard retains its baseline budget alongside semantic
   const artifacts = buildArtifacts({ ...defaultConfig(freshScan), clients: ['codex'], governanceDepth: 'standard' }, freshScan);
   const semanticPaths = new Set(['docs/ai/routing/task-semantics.md', 'docs/ai/routing/task-assessment.schema.json']);
   const semanticFiles = artifacts.filter((entry) => semanticPaths.has(entry.path));
-  const teamFiles = artifacts.filter((entry) => entry.kind === 'task-team-skill-file' || entry.path === '.agents/skills/task-team/SKILL.md');
+  const teamFiles = artifacts.filter((entry) => entry.kind === 'task-team-skill-file'
+    || entry.kind === 'bundled-skill'
+    || /^\.agents\/skills\/(?:task-team|skill-authoring|professional-testing|project-memory)\/SKILL\.md$/.test(entry.path));
   assert.equal(semanticFiles.length, 2);
-  assert.equal(teamFiles.length, 8);
+  assert.equal(teamFiles.length, 31);
   const baselineFiles = artifacts.length - semanticFiles.length - teamFiles.length + 1;
   assert.ok(baselineFiles <= 52, `fresh Standard baseline including manifest: ${baselineFiles}`);
   assert.equal(artifacts.some((entry) => /^(?:reviews|reports)\/\.gitkeep$/.test(entry.path)), false);

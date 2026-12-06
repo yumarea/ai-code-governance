@@ -500,6 +500,7 @@ function inheritedMemberConfig(parentConfig, unit) {
     invocationMode: parentConfig.invocationMode,
     codeDocumentationPolicy: existing ? 'inherit-existing' : parentConfig.codeDocumentationPolicy,
     testing: { ...parentConfig.testing },
+    optionalSkills: [...(parentConfig.optionalSkills ?? [])],
     features: { ...parentConfig.features, aiAssist: false },
     domainConstraints: [],
     confirmedRiskSignals: [],

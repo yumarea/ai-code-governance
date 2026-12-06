@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { createExclusiveFile, lstatSafe, readJson, readText, writeGateReport } from '../../adapters/filesystem/index.mjs';
+import { optionalBundledSkills } from '../../catalogs/index.mjs';
 import { defaultConfig } from '../../generator.mjs';
 import { classifyProject } from '../../project-assessment.mjs';
 import { scanProject } from '../../scanner.mjs';
@@ -47,6 +48,7 @@ export function buildTemplate(scan, locale) {
     codeDocumentationPolicy: assessment.codebase.lifecycle.value === 'existing' ? 'inherit-existing' : 'en',
     testing: defaults.testing,
     supportedOs: defaults.supportedOs,
+    optionalSkills: [],
     features: defaults.features,
     domainConstraints: [],
     confirmedRiskSignals: [],
@@ -54,10 +56,31 @@ export function buildTemplate(scan, locale) {
   };
 }
 
+function optionalSkillSummaries(locale) {
+  const key = locale === 'zh-CN' ? 'zh-CN' : 'en';
+  return optionalBundledSkills().map((entry) => ({
+    id: entry.id,
+    label: entry.labels[key] ?? entry.labels.en,
+    description: entry.descriptions[key] ?? entry.descriptions.en,
+    permissions: [...entry.permissions],
+    externalDependencies: [...entry.externalDependencies],
+  }));
+}
+
 function print(payload, json) {
   if (json) console.log(JSON.stringify(payload, null, 2));
   else {
     console.log(`configuration=${payload.file ?? payload.config} status=${payload.status ?? (payload.valid ? 'valid' : 'invalid')}`);
+    if (payload.availableOptionalSkills?.length) {
+      const summary = payload.availableOptionalSkills.map((skill) => {
+        const notes = [
+          ...(skill.permissions.length ? [`permissions: ${skill.permissions.join(', ')}`] : []),
+          ...(skill.externalDependencies.length ? [`external: ${skill.externalDependencies.join(', ')}`] : []),
+        ];
+        return notes.length ? `${skill.id} (${notes.join('; ')})` : skill.id;
+      }).join(', ');
+      console.log(`optionalSkills=[] available=${summary}`);
+    }
     if (payload.next) console.log(`next=${payload.next}`);
     if (payload.handoff) console.log(`handoff_status=${payload.handoff.status} framework_status=${payload.handoff.frameworkStatus}\n${payload.handoff.prompt}`);
     for (const error of payload.errors ?? []) console.warn(`WARN: ${error}`);
@@ -72,18 +95,19 @@ function initConfiguration(root, options) {
   const scan = scanProject(root, { probeEnvironment: false });
   const assessment = classifyProject(scan);
   const content = stableJson(buildTemplate(scan, options.locale));
+  const availableOptionalSkills = optionalSkillSummaries(options.locale);
   const current = lstatSafe(absolute);
   if (current) {
     if (!current.isFile() || current.isSymbolicLink()) throw usageError(`Refuse to replace non-regular configuration output: ${relative}.`);
     if (readText(absolute) !== content) throw usageError(`Refuse to replace existing configuration with different content: ${relative}.`);
-    return print({ status: 'unchanged', file: relative, lifecycle: assessment.codebase.lifecycle.value, requiredDecisions: assessment.requiredDecisions, next: `Review the file, then run aicg config validate . --config ${relative}.` }, options.json);
+    return print({ status: 'unchanged', file: relative, lifecycle: assessment.codebase.lifecycle.value, requiredDecisions: assessment.requiredDecisions, availableOptionalSkills, next: `Review the file, then run aicg config validate . --config ${relative}.` }, options.json);
   }
   if (!createExclusiveFile(absolute, content)) {
     const raced = lstatSafe(absolute);
     if (!raced?.isFile() || raced.isSymbolicLink() || readText(absolute) !== content) throw usageError(`Refuse to replace concurrently created configuration: ${relative}.`);
-    return print({ status: 'unchanged', file: relative, lifecycle: assessment.codebase.lifecycle.value, requiredDecisions: assessment.requiredDecisions, next: `Review the file, then run aicg config validate . --config ${relative}.` }, options.json);
+    return print({ status: 'unchanged', file: relative, lifecycle: assessment.codebase.lifecycle.value, requiredDecisions: assessment.requiredDecisions, availableOptionalSkills, next: `Review the file, then run aicg config validate . --config ${relative}.` }, options.json);
   }
-  return print({ status: 'created', file: relative, lifecycle: assessment.codebase.lifecycle.value, requiredDecisions: assessment.requiredDecisions, next: `Review the file, then run aicg config validate . --config ${relative}.` }, options.json);
+  return print({ status: 'created', file: relative, lifecycle: assessment.codebase.lifecycle.value, requiredDecisions: assessment.requiredDecisions, availableOptionalSkills, next: `Review the file, then run aicg config validate . --config ${relative}.` }, options.json);
 }
 
 async function validateConfiguration(root, options) {

@@ -1,11 +1,11 @@
 import path from 'node:path';
 import { CONFIG_PATH, PACKAGE_ROOT } from '../../constants.mjs';
-import { clientGovernanceHomeDirectories, resolvePacks, selectedSkillDirectories, skillDirectoryOwners } from '../../catalogs/index.mjs';
+import { clientGovernanceHomeDirectories, loadBundledSkillFiles, resolveActiveBundledSkills, resolvePacks, selectedSkillDirectories, skillDirectoryOwners } from '../../catalogs/index.mjs';
 import { bundledSkillFiles } from '../../catalogs/bundled-skill-imports.mjs';
 import { architectureProfileDocument, architectureRule, moduleGraphDeclaration } from '../architecture/index.mjs';
 import { buildCapabilityArtifacts } from '../capabilities/index.mjs';
 import { buildDecisionLedger, buildDevelopmentDocumentationArtifacts, buildGreenfieldLayoutArtifacts, discoverDevelopmentUnits, hasDocumentableDevelopmentUnit, resolveGreenfieldDevelopmentUnits, surfaceVerificationProfiles } from '../repository/index.mjs';
-import { assertSkillQuality, buildTechnicalStandardArtifacts, buildProjectConventionArtifacts, loadTechnicalStandardRegistry, selectTechnicalStandards } from '../standards/index.mjs';
+import { buildTechnicalStandardArtifacts, buildProjectConventionArtifacts, loadTechnicalStandardRegistry, selectTechnicalStandards } from '../standards/index.mjs';
 import { buildMemoryArtifacts } from '../memory/index.mjs';
 import { buildProjectDocumentSkills, validateApprovedAgentTeam, validateSkillDecision } from '../skills/index.mjs';
 import { readText } from '../../adapters/filesystem/index.mjs';
@@ -23,7 +23,6 @@ import { buildBrownfieldEnrichmentArtifacts } from './brownfield-enrichment.mjs'
 import { canonicalPath, remapContentPaths } from './layout.mjs';
 import { clientProjectionDefinitions, PROJECTION_TEMPLATE_VERSION, resolveArtifactContent, SKILL_ADAPTER_FLAG } from './projections.mjs';
 import { ARCHITECTURE_DOCUMENT, architectureDocument, architectureDocumentSource } from './architecture-documentation.mjs';
-import { TASK_TEAM_SKILL_PATH, taskTeamSkillFiles } from './task-team-skill.mjs';
 import {
   defaultConfig,
   governanceBootstrapCommand,
@@ -184,9 +183,21 @@ export function artifactDefinitions(config, scan) {
   add('docs/ai/rules/00_always.mdc', 'core', () => checkedRule(alwaysRule(config), '00_always'), { ...core, source: 'template:always-rule' });
   add('docs/ai/verification-profiles.yaml', 'routing', () => verificationProfiles(config), { source: 'template:runtime-verification' });
   add('docs/ai/task-routing-policy.json', 'routing', () => stableJson(taskRoutingPolicy(config)), { ownership: 'full', kind: 'task-routing-policy', source: 'template:task-routing-policy' });
-  for (const file of taskTeamSkillFiles()) {
-    add(file.path, 'routing', () => file.content, { ownership: 'full', kind: file.kind, source: file.source });
-    if (file.path === TASK_TEAM_SKILL_PATH) addSkillAdapters(file.path, () => file.content, 'routing', []);
+  const existingDevelopment = config.initialization?.lifecycle === 'existing' && hasDocumentableDevelopmentUnit(scan);
+  const emittedBundledSkillIds = new Set();
+  for (const entry of resolveActiveBundledSkills({ existingDevelopment, optionalSkills: config.optionalSkills ?? [] })) {
+    emittedBundledSkillIds.add(entry.id);
+    const loaded = loadBundledSkillFiles(entry);
+    for (const file of loaded.files) {
+      const isEntry = file.relative === 'SKILL.md';
+      add(file.path, 'routing', () => file.content, {
+        ownership: 'full',
+        kind: file.kind,
+        source: file.source,
+        routeProfiles: isEntry ? entry.routeProfiles : [],
+      });
+      if (isEntry) addSkillAdapters(file.path, () => file.content, 'routing', []);
+    }
   }
   add('docs/ai/routing/task-semantics.md', 'routing', () => readText(path.join(PACKAGE_ROOT, 'assets/task-semantics/host-prompt.md')).replaceAll('assets/task-semantics/assessment.schema.json', 'docs/ai/routing/task-assessment.schema.json').replaceAll('`assessment.schema.json`', '`docs/ai/routing/task-assessment.schema.json`').replaceAll('(assessment.schema.json)', '(task-assessment.schema.json)').replaceAll('aicg route', governanceCommand(config, 'route')), { ownership: 'full', kind: 'task-semantic-guide', source: 'asset:task-semantics' });
   add('docs/ai/routing/task-assessment.schema.json', 'routing', () => readText(path.join(PACKAGE_ROOT, 'assets/task-semantics/assessment.schema.json')), { ownership: 'full', kind: 'task-semantic-schema', source: 'asset:task-semantics' });
@@ -218,7 +229,7 @@ export function artifactDefinitions(config, scan) {
     if (decision?.status !== 'approved') throw usageError('Bundled Skill imports require an approved discovery decision.');
     for (const candidate of decision.candidates.filter((item) => decision.selectedIds.includes(item.id) && item.sourceKind === 'official-curated')) {
       const bundle = bundledSkillFiles(candidate);
-      if (!bundle) continue;
+      if (!bundle || emittedBundledSkillIds.has(bundle.id)) continue;
       for (const file of bundle.files) {
         const relative = `docs/ai/skills/${bundle.id}/${file.relative}`;
         add(relative, 'skill-management', () => file.content, {
@@ -316,7 +327,6 @@ export function artifactDefinitions(config, scan) {
   // documentation-only repository - has nothing to document, so no development artifacts
   // are generated. brownfieldProgress reports those contracts as not applicable instead
   // of demanding placeholder pages that describe the absence of the code.
-  const existingDevelopment = config.initialization?.lifecycle === 'existing' && hasDocumentableDevelopmentUnit(scan);
   if (config.features?.architectureDocumentation
     && (existingDevelopment || config.initialization?.lifecycle === 'greenfield')) {
     const existingSource = architectureDocumentSource(scan);
@@ -355,8 +365,7 @@ export function artifactDefinitions(config, scan) {
     for (const artifact of development.artifacts) {
       const isSkill = artifact.kind.includes('skill');
       const isLocalGovernance = ['development-unit-rule', 'development-unit-skill', 'development-unit-entrypoint'].includes(artifact.kind);
-      if (artifact.kind === 'brownfield-understanding-skill') assertSkillQuality(artifact.content, { profile: 'workflow', id: 'brownfield-understanding' });
-      const isCanonicalRoute = artifact.path === 'docs/ai/development/index.json' || artifact.path === 'docs/ai/skills/brownfield-understanding/SKILL.md';
+      const isCanonicalRoute = artifact.path === 'docs/ai/development/index.json';
       const capability = isSkill && clientGovernanceHomeDirectories().some((home) => artifact.path.startsWith(`${home}/`)) ? 'integration' : 'core';
       add(artifact.path, capability, () => artifact.content, {
         requires: isSkill || isLocalGovernance ? [(value) => true] : [],

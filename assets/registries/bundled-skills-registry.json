@@ -1,0 +1,268 @@
+{
+  "schemaVersion": 1,
+  "skills": [
+    {
+      "id": "task-team",
+      "tier": "required",
+      "when": "always",
+      "syncMode": "upstream-repo",
+      "repository": "https://github.com/yumarea/task-team",
+      "ref": "e201621515bea20524826d2206a05e77f620e31b",
+      "assetDir": "assets/skills/task-team",
+      "files": [
+        "LICENSE",
+        "SKILL.md",
+        "assets/task-record.md",
+        "assets/team-plan.json",
+        "assets/team-receipt.json",
+        "references/aicg.md",
+        "references/workflow.md"
+      ],
+      "treeSha256": "d52ca1a3cf967c34d299e89f68562a4de9f6221b2503c6353c84ae39976ce96c",
+      "routeProfiles": [],
+      "permissions": [
+        "subagent-delegation"
+      ],
+      "externalDependencies": [],
+      "labels": {
+        "en": "Task Team",
+        "zh-CN": "任务团队协作（Task Team）",
+        "ja": "タスクチーム協働（Task Team）",
+        "ko": "작업 팀 협업 (Task Team)",
+        "fr": "Équipe de tâche (Task Team)"
+      },
+      "descriptions": {
+        "en": "Split nontrivial tasks across subagents and require a fresh independent reviewer before delivery.",
+        "zh-CN": "按任务复杂度拆分子智能体执行，并在交付前由独立新评审者复核。",
+        "ja": "複雑な作業をサブエージェントに分割し、納品前に独立したレビュアーで検証します。",
+        "ko": "복잡한 작업을 하위 에이전트로 분할하고 전달 전 독립 검토자가 검증합니다.",
+        "fr": "Répartit les tâches complexes entre sous-agents et exige une revue indépendante avant livraison."
+      }
+    },
+    {
+      "id": "skill-authoring",
+      "tier": "required",
+      "when": "always",
+      "syncMode": "upstream-repo",
+      "repository": "https://github.com/yumarea/skill-authoring",
+      "ref": "d145de452d66091a1d60e00ca1d50c744fcd5294",
+      "assetDir": "assets/skills/skill-authoring",
+      "files": [
+        "LICENSE",
+        "SKILL.md",
+        "assets/implementation-skill-template.md",
+        "assets/skill-audit-checklist.json",
+        "assets/workflow-skill-template.md",
+        "references/aicg.md",
+        "references/workflow.md"
+      ],
+      "treeSha256": "31a37f9ed1cf2bb97df8bc82f25063fefdb9ac01f4a6ec3c59d3d9d0fe09dd03",
+      "routeProfiles": [
+        "behavior_change:skill_authoring"
+      ],
+      "permissions": [],
+      "externalDependencies": [],
+      "labels": {
+        "en": "Skill Authoring",
+        "zh-CN": "Skill 编写与质量审计",
+        "ja": "Skill 作成と品質監査",
+        "ko": "Skill 작성 및 품질 감사",
+        "fr": "Rédaction et audit de Skill"
+      },
+      "descriptions": {
+        "en": "Author, split, and audit composable repository Skills with explicit triggers and completion criteria.",
+        "zh-CN": "按单一决策面编写、拆分并审计可复用仓库 Skill，明确触发与完成边界。",
+        "ja": "明確なトリガーと完了条件を備えた再利用可能なリポジトリ Skill を作成・分割・監査します。",
+        "ko": "명확한 트리거와 완료 기준을 갖춘 재사용 가능한 저장소 Skill을 작성, 분할 및 감사합니다.",
+        "fr": "Rédige, découpe et audite des Skills de dépôt composables avec déclencheurs et critères clairs."
+      }
+    },
+    {
+      "id": "professional-testing",
+      "tier": "required",
+      "when": "always",
+      "syncMode": "upstream-repo",
+      "repository": "https://github.com/yumarea/professional-testing",
+      "ref": "7f222cf2b96e9e0cfa64991ff6e79bdf2bb29f25",
+      "assetDir": "assets/skills/professional-testing",
+      "files": [
+        "LICENSE",
+        "SKILL.md",
+        "assets/execution-packet.json",
+        "assets/result-ledger.json",
+        "assets/test-cases-manifest.v2.json",
+        "references/aicg.md",
+        "references/workflow.md"
+      ],
+      "treeSha256": "55cc43823af003aed8dd694c9492016230beaf44c9b303bb7a3e7ac86aa6b75c",
+      "routeProfiles": [
+        "behavior_change:professional_testing"
+      ],
+      "permissions": [],
+      "externalDependencies": [],
+      "labels": {
+        "en": "Professional Testing",
+        "zh-CN": "专业测试与模拟真人规划",
+        "ja": "プロフェッショナルテスト計画",
+        "ko": "전문 테스트 및 검증 계획",
+        "fr": "Tests professionnels et planification"
+      },
+      "descriptions": {
+        "en": "Plan schema-v2 cases, minimal AI packets, digest-bound evidence ledgers, and separated human-simulation reporting.",
+        "zh-CN": "生成 schema v2 用例清单、最小 AI 执行包与幂等证据账本，并严格区分自动化与模拟真人报告。",
+        "ja": "schema v2 テストケース、最小実行パケット、ハッシュ紐付け台帳と分離レポートを運用します。",
+        "ko": "schema v2 테스트 케이스, 최소 실행 패킷, 해시 기반 증거 원장 및 분리 보고를 수행합니다.",
+        "fr": "Planifie les cas schema v2, paquets minimaux, journaux de preuves hachés et rapports séparés."
+      }
+    },
+    {
+      "id": "project-memory",
+      "tier": "required",
+      "when": "always",
+      "syncMode": "upstream-repo",
+      "repository": "https://github.com/yumarea/project-memory",
+      "ref": "0949501a91ab28160e91a26941c3413950b9602b",
+      "assetDir": "assets/skills/project-memory",
+      "files": [
+        "LICENSE",
+        "SKILL.md",
+        "assets/memory-index.json",
+        "assets/module-memory-template.md",
+        "references/aicg.md",
+        "references/workflow.md"
+      ],
+      "treeSha256": "c7adea986082f4f14c753bc30c60994f74af5dc0e77d551bfb5cc8dee1e5013d",
+      "routeProfiles": [
+        "behavior_change:memory"
+      ],
+      "permissions": [],
+      "externalDependencies": [],
+      "labels": {
+        "en": "Project Memory",
+        "zh-CN": "项目业务记忆（Project Memory）",
+        "ja": "プロジェクト記憶（Project Memory）",
+        "ko": "프로젝트 메모리 (Project Memory)",
+        "fr": "Mémoire de projet (Project Memory)"
+      },
+      "descriptions": {
+        "en": "Maintain repository-scoped behavioral memory (docs/memory/INDEX.json and eight-section module pages) with drift checks.",
+        "zh-CN": "维护仓库级业务行为记忆（docs/memory/INDEX.json 与 8 章节模块页）并校验源码漂移。",
+        "ja": "リポジトリ単位の振る舞い記憶（docs/memory/INDEX.json と 8 章ページ）とドリフト検証を維持します。",
+        "ko": "저장소 범위의 동작 메모리(docs/memory/INDEX.json 및 8개 섹션 페이지)와 드리프트 검증을 유지합니다.",
+        "fr": "Maintient la mémoire comportementale du dépôt (docs/memory/INDEX.json et pages à 8 sections) avec contrôle de dérive."
+      }
+    },
+    {
+      "id": "brownfield-onboarding",
+      "tier": "required",
+      "when": "existing",
+      "syncMode": "upstream-repo",
+      "repository": "https://github.com/yumarea/brownfield-onboarding",
+      "ref": "10436d12b8e692508fc03b377879ed45c042054d",
+      "assetDir": "assets/skills/brownfield-onboarding",
+      "files": [
+        "LICENSE",
+        "SKILL.md",
+        "assets/brownfield-progress.json",
+        "assets/unit-understanding-template.md",
+        "references/aicg.md",
+        "references/workflow.md"
+      ],
+      "treeSha256": "0ff65eaf38c32dad255167120aa749ecc3fa71eabfce03755d0016d262299c54",
+      "routeProfiles": [
+        "behavior_change:brownfield_understanding"
+      ],
+      "permissions": [],
+      "externalDependencies": [],
+      "labels": {
+        "en": "Brownfield Onboarding",
+        "zh-CN": "存量项目接管与理解",
+        "ja": "既存コードベース理解",
+        "ko": "기존 코드베이스 온보딩",
+        "fr": "Prise en main de l’existant"
+      },
+      "descriptions": {
+        "en": "Understand existing repositories unit by unit from source and test evidence while keeping unverified leads explicit.",
+        "zh-CN": "按开发单元依据源码与测试证据理解存量代码库，保留旧代码并显式记录未验证缺口。",
+        "ja": "ソースとテストの証拠から既存リポジトリを開発単位ごとに把握し、未検証項目を明示します。",
+        "ko": "소스 및 테스트 증거를 바탕으로 개발 단위별 기존 저장소를 파악하고 미검증 격차를 명시합니다.",
+        "fr": "Analyse les dépôts existants unité par unité à partir du code et des tests tout en gardant les écarts explicites."
+      }
+    },
+    {
+      "id": "release-acceptance",
+      "tier": "optional",
+      "when": "selected",
+      "syncMode": "upstream-repo",
+      "repository": "https://github.com/yumarea/release-acceptance",
+      "ref": "dd55d480cb6b1c12e06f009fabe781fcd0334d21",
+      "assetDir": "assets/skills/release-acceptance",
+      "files": [
+        "LICENSE",
+        "SKILL.md",
+        "assets/release-evidence-template.json",
+        "assets/release-policy.json",
+        "references/aicg.md",
+        "references/workflow.md"
+      ],
+      "treeSha256": "d960a2fd34cd653bb5c835469da371ca0bf718d5239678db171da6e8124eb72f",
+      "routeProfiles": [
+        "release"
+      ],
+      "permissions": [],
+      "externalDependencies": [],
+      "labels": {
+        "en": "Release Acceptance",
+        "zh-CN": "发版验收与风险门禁（Release Acceptance）",
+        "ja": "リリース受入とリスクゲート（Release Acceptance）",
+        "ko": "릴리스 인수 및 위험 게이트 (Release Acceptance)",
+        "fr": "Réception de version et contrôle des risques"
+      },
+      "descriptions": {
+        "en": "Risk-tiered release readiness checks, signal escalation, 9-dimension scorecards, and independent review separation.",
+        "zh-CN": "按 bugfix/feature/major 风险分级执行发版验收、9 维评分卡、回滚演练与独立评审隔离。",
+        "ja": "リスク階層別のリリース準備チェック、9 次元スコアカード、ロールバック検証を案内します。",
+        "ko": "위험 등급별 릴리스 준비 점검, 9차원 스코어카드 및 롤백 검증 절차를 안내합니다.",
+        "fr": "Évalue la préparation de version par niveau de risque avec grille 9 dimensions et vérification de retour arrière."
+      }
+    },
+    {
+      "id": "next-ai-draw-io",
+      "tier": "optional",
+      "when": "selected",
+      "syncMode": "local-adapter",
+      "repository": "https://github.com/DayuanJiang/next-ai-draw-io",
+      "ref": "623eb91e579465dabe2794da5aac2dfaceba0f71",
+      "assetDir": "assets/skills/next-ai-draw-io",
+      "files": [
+        "LICENSE",
+        "SKILL.md"
+      ],
+      "treeSha256": "df74fbdc5e7aa2a2c0a7b3ab556f734d57b4671f5ed401f52cbbd4c0dee85478",
+      "routeProfiles": [],
+      "permissions": [
+        "read-project",
+        "write-project",
+        "local-mcp",
+        "external-provider-optional"
+      ],
+      "externalDependencies": [
+        "@next-ai-drawio/mcp-server@0.4.1"
+      ],
+      "labels": {
+        "en": "Next AI Draw.io Diagrams",
+        "zh-CN": "Next AI Draw.io 架构绘图适配器",
+        "ja": "Next AI Draw.io 作図アダプター",
+        "ko": "Next AI Draw.io 다이어그램 어댑터",
+        "fr": "Adaptateur de diagrammes Next AI Draw.io"
+      },
+      "descriptions": {
+        "en": "Adapter Skill for editable .drawio diagrams; requires separately installing and connecting a local draw.io MCP server.",
+        "zh-CN": "用于生成和编辑 .drawio 图表的适配 Skill；需本机另行安装并连接 draw.io MCP 服务。",
+        "ja": "編集可能な .drawio 図を扱うアダプター Skill です。別途ローカル MCP サーバーの接続が必要です。",
+        "ko": "편집 가능한 .drawio 다이어그램용 어댑터 Skill입니다. 로컬 MCP 서버를 별도로 설치·연결해야 합니다.",
+        "fr": "Skill adaptateur pour diagrammes .drawio éditables ; nécessite un serveur MCP local installé séparément."
+      }
+    }
+  ]
+}

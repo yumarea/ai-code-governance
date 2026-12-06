@@ -97,8 +97,11 @@ try {
     assert.ok(fs.readFileSync(asset, 'utf8').length > 0);
   }
 
-  for (const relative of ['assets/config-ui/index.html', 'assets/config-ui/app.js', 'assets/config-ui/locale.mjs', 'assets/config-ui/messages.mjs', 'assets/config-ui/style.css', 'assets/config-ui/selector.css', 'scripts/postinstall-open-config.mjs']) {
+  for (const relative of ['assets/config-ui/index.html', 'assets/config-ui/app.js', 'assets/config-ui/locale.mjs', 'assets/config-ui/messages.mjs', 'assets/config-ui/style.css', 'assets/config-ui/selector.css', 'assets/registries/bundled-skills-registry.json', 'scripts/postinstall-open-config.mjs']) {
     assert.ok(fs.statSync(path.join(installedRoot, relative)).isFile(), `missing installed configuration UI asset: ${relative}`);
+  }
+  for (const skillId of ['task-team', 'skill-authoring', 'professional-testing', 'project-memory', 'brownfield-onboarding', 'release-acceptance', 'next-ai-draw-io']) {
+    assert.ok(fs.statSync(path.join(installedRoot, 'assets/skills', skillId, 'SKILL.md')).isFile(), `missing bundled skill snapshot: ${skillId}`);
   }
   const installedCommand = runNpm(['exec', '--prefix', installDirectory, '--', 'aicg', '--version']);
   assert.equal(installedCommand.stdout.trim(), packageVersion);

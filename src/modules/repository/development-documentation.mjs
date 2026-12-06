@@ -2,8 +2,7 @@ import { retainedHumanDocument } from '../skills/index.mjs';
 import path from 'node:path';
 import { GENERATED_MARKER } from '../../constants.mjs';
 import { usageError } from '../../kernel/index.mjs';
-import { selectedSkillDirectories } from '../../catalogs/index.mjs';
-import { normalizeRelative, sha256, skillAdapterContent, stableJson } from '../../shared/index.mjs';
+import { normalizeRelative, sha256, stableJson } from '../../shared/index.mjs';
 import { readText } from '../../adapters/filesystem/index.mjs';
 import { isGovernanceArchivePath } from './production-scope.mjs';
 
@@ -311,85 +310,8 @@ Use the development Skills selected for this task before changing this unit. Hum
 `;
 }
 
-function understandingSkill(config) {
-  const zh = config.artifactLanguage === 'zh-CN';
-  const content = `---
-name: brownfield-understanding
-description: ${zh ? '理解已有项目、补全各子工程开发文档、同步 README，并从代码证据提取稳定项目 Skill 时使用。' : 'Use when understanding an existing project, completing per-unit development docs, synchronizing READMEs, and extracting stable project Skills from code evidence.'}
----
-
-# ${zh ? '旧项目理解与知识提取' : 'Brownfield understanding and knowledge extraction'}
-
-<!-- ${GENERATED_MARKER} -->
-
-## When to use
-
-- ${zh ? '首次理解已有代码库或新的子工程。' : 'First-time understanding of an existing codebase or a newly discovered development unit.'}
-- ${zh ? '代码变更使开发文档、README 或项目 Skill 可能过期。' : 'Code changes may make development documentation, README guidance, or project Skills stale.'}
-
-## When not to use
-
-- ${zh ? '不要用扫描结果代替业务负责人确认。' : 'Do not use scanner output as a substitute for owner-confirmed business meaning.'}
-- ${zh ? '不要把一次性实现细节或未验证推断提升为 Skill。' : 'Do not promote one-off implementation detail or unverified inference into a Skill.'}
-
-## Evidence and prerequisites
-
-- ${zh ? '先读取 `docs/ai/development/index.json`，然后一次只处理一个子工程文档和它引用的最小代码集合。' : 'Read `docs/ai/development/index.json`, then process one unit document and its minimal referenced code set at a time.'}
-- ${zh ? '代码、测试、构建清单、契约和负责人决策是证据；目录名与框架惯例只是线索。' : 'Code, tests, manifests, contracts, and owner decisions are evidence; directory names and framework conventions are only leads.'}
-
-## Required invariants
-
-- ${zh ? '每个已发现子工程保持独立开发文档，结论引用具体代码或测试路径。' : 'Keep one development document per discovered unit and cite concrete code or test paths for conclusions.'}
-- ${zh ? 'README 只保留短入口和高价值摘要，不复制整份开发文档。' : 'Keep README content to a short entrypoint and high-value summary; do not duplicate the whole development document.'}
-- ${zh ? '项目 Skill 只表达稳定、可复用且有证据的决策面，并明确触发与非触发条件。' : 'A project Skill covers only a stable, reusable, evidence-backed decision surface with explicit triggers and non-triggers.'}
-- ${zh ? '实现型 Skill 必须包含正确、错误和例外代码形状；工作流 Skill 必须包含可执行流程。' : 'Implementation Skills require correct, incorrect, and exception code shapes; workflow Skills require an executable flow.'}
-- ${zh ? '未知内容保持 `unverified` 或 gap，不得补写成事实。' : 'Unknown content remains `unverified` or a gap and is never completed as fact.'}
-
-## Decision flow
-
-1. ${zh ? '从索引选择一个子工程，读取清单、入口候选、源码和测试证据。' : 'Select one unit from the index and inspect its manifests, entrypoint candidates, source, and test evidence.'}
-2. ${zh ? '用代码路径补全职责、调用链、契约、数据、状态、副作用与验证方式，区分观察事实和推断。' : 'Complete responsibilities, call paths, contracts, data, state, side effects, and verification with code citations, separating facts from inference.'}
-3. ${zh ? '更新该子工程 README 的短摘要；保留受管区块外的人工内容。' : 'Update the unit README summary while preserving human content outside the managed block.'}
-4. ${zh ? '把重复出现且稳定的决策聚类为单一决策面的 Skill；代码示例必须来自去业务化的已验证形状。' : 'Cluster repeated stable decisions into one-decision-surface Skills; code examples must use neutralized, verified shapes.'}
-5. ${zh ? '运行文档列出的可信命令和 `aicg check .`，记录失败、未执行项和剩余缺口。' : 'Run trusted commands named by the document plus `aicg check .`, recording failures, unexecuted checks, and residual gaps.'}
-
-## Executable worked flow
-
-1. ${zh ? '打开索引并选择一个 `id`。' : 'Open the index and select one `id`.'}
-2. ${zh ? '加载该记录的 `documentation`，再按文档引用只读取必要的源码、测试与构建清单。' : 'Load that record\'s `documentation`, then read only the source, tests, and manifests referenced by the document.'}
-3. ${zh ? '逐项补全开发文档，以“已核对的业务行为”和“本地开发流程”为标题，每个结论附路径；不确定项写入缺口。' : 'Complete each document with Evidence-reviewed behavior and Local development workflow sections, citing paths for every conclusion and putting uncertainty in gaps.'}
-4. ${zh ? '把现有业务行为及代码证据写入 docs/memory/INDEX.json 和所属模块页；同步 README。如发现稳定规则，通过项目 Skill 发现和批准流程登记。' : 'Record existing business behavior and source evidence in docs/memory/INDEX.json and owning module pages; synchronize README. Register stable rules through project Skill discovery and approval.'}
-5. ${zh ? '运行验证，记录证据，再处理下一个子工程。' : 'Run verification, record evidence, then continue with the next unit.'}
-
-## Exceptions and escalation
-
-- ${zh ? '扫描不完整、清单无效或代码边界重叠时，停止自动归纳并报告精确缺口。' : 'When scanning is incomplete, manifests are invalid, or code boundaries overlap, stop automatic synthesis and report the exact gap.'}
-- ${zh ? '涉及迁移、删除、生产访问或业务规则改变时，需要单独授权。' : 'Migration, deletion, production access, and business-rule changes require separate authorization.'}
-
-## Verification matrix
-
-| Scenario | Expected result | Command or evidence status |
-| --- | --- | --- |
-| Unit inventory | Every indexed unit has one development document and README entrypoint | \`aicg check .\` plus index/path reconciliation |
-| Evidence quality | Every behavioral statement cites code, test, contract, or owner evidence | Manual evidence review; otherwise mark unverified |
-| Skill extraction | Each promoted Skill has one decision surface and required examples or executable flow | Run the repository Skill quality audit |
-
-## Project evidence boundary
-
-- ${zh ? '生成的基线证明文件被扫描，不证明行为已理解或运行。' : 'A generated baseline proves files were scanned, not that behavior was understood or executed.'}
-- ${zh ? 'README 与 Skill 必须随已验证代码变化更新；历史描述不能覆盖当前代码证据。' : 'README and Skills follow verified code changes; historical prose never overrides current code evidence.'}
-
-## Sources
-
-- ${zh ? '当前仓库的代码扫描清单、构建清单、源码、测试和已确认负责人决策。' : 'The current repository scan inventory, build manifests, source, tests, and confirmed owner decisions.'}
-- ${zh ? '每项项目专属结论必须在对应开发文档中引用具体路径。' : 'Every project-specific conclusion must cite concrete paths in the corresponding development document.'}
-`;
-  return content;
-}
-
 export function buildDevelopmentDocumentationArtifacts(config, scan, { guidanceForUnit = () => [] } = {}) {
   const units = discoverDevelopmentUnits(scan);
-  const adapterDirs = selectedSkillDirectories(config.clients ?? []);
   const index = {
     schemaVersion: 1,
     status: scan.scanBudget?.complete ? 'scanned-baseline' : 'incomplete-scan',
@@ -414,10 +336,5 @@ export function buildDevelopmentDocumentationArtifacts(config, scan, { guidanceF
       artifacts.push({ path: `${unit.path}/AGENTS.md`, content: `# ${unit.path} development\n\nUse the task-selected development Skills for implementation and root governance for role assignment. Human project context is documented in \`${unit.documentation}\`. Record verified business behavior in Memory only when enabled.\n${additional}`, ownership: 'managed-block', kind: 'development-unit-entrypoint', source: unit.documentation });
     }
   }
-  const skill = understandingSkill(config);
-  const canonical = 'docs/ai/skills/brownfield-understanding/SKILL.md';
-  artifacts.push({ path: canonical, content: skill, ownership: 'full', kind: 'brownfield-understanding-skill', source: 'repository-code-scan' });
-  const adapter = skillAdapterContent(canonical, skill);
-  for (const directory of adapterDirs) artifacts.push({ path: `${directory}/brownfield-understanding/SKILL.md`, content: adapter, ownership: 'full', kind: 'brownfield-understanding-adapter-skill', source: canonical });
   return { units, index, artifacts };
 }

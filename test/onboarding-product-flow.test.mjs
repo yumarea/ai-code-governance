@@ -153,7 +153,7 @@ test('guided onboarding asks clients first and artifact language second', async 
   const root = fixture('guided-preset');
   context.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const scan = scanProject(root);
-  const readline = scriptedReadline(['1', '', '1', '', '1', '', '1', '1']);
+  const readline = scriptedReadline(['1', '', '1', '', '1', '', '1', '']);
 
   const { labels, value: config } = await capturePromptLabels(
     () => promptGuidedConfig(scan, defaultConfig(scan), { readline }),
@@ -170,6 +170,7 @@ test('guided onboarding asks clients first and artifact language second', async 
   assert.deepEqual(config.clients, ['codex']);
   assert.deepEqual(config.initialization, { lifecycle: 'greenfield', existingCodeStrategy: null, source: null });
   assert.deepEqual(config.stacks, ['generic-unknown']);
+  assert.deepEqual(config.optionalSkills, []);
   assert.equal(Object.hasOwn(config, 'governanceDepth'), false);
   assert.equal(config.invocationMode, 'npm-exec-pinned');
   assert.equal(config.features.aiAssist, false);
@@ -185,7 +186,7 @@ test('guided onboarding only recommends project-local when the package and execu
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ devDependencies: { 'ai-code-governance': '0.2.0' } }));
   const prompt = () => {
     const scan = scanProject(root);
-    return promptGuidedConfig(scan, defaultConfig(scan), { locale: 'en', readline: scriptedReadline(['1', '', '1', '', '1', '', '1', '1']) });
+    return promptGuidedConfig(scan, defaultConfig(scan), { locale: 'en', readline: scriptedReadline(['1', '', '1', '', '1', '', '1', '']) });
   };
   assert.equal((await prompt()).invocationMode, 'npm-exec-pinned', 'a declared dependency is not an installed executable');
   const installed = path.join(root, 'node_modules', 'ai-code-governance');
@@ -223,7 +224,7 @@ test('missing local executable requires an explicit bootstrap or global choice a
   assert.equal(global.invocationMode, 'global');
   for (const invocationMode of ['project-local', 'global', 'npm-exec-pinned']) {
     const existing = await promptGuidedConfig(scan, { ...defaultConfig(scan), invocationMode }, {
-      locale: 'en', preserveInvocation: true, readline: scriptedReadline(['1', '', '1', '', '1', '', '1']),
+      locale: 'en', preserveInvocation: true, readline: scriptedReadline(['1', '', '1', '', '1', '', '']),
     });
     assert.equal(existing.invocationMode, invocationMode);
   }
@@ -252,7 +253,7 @@ test('guided existing-project onboarding shows detected stacks and requires conf
   const confirmed = await capturePromptLabels(() => promptGuidedConfig(
     scan,
     defaultConfig(scan),
-    { locale: 'zh-CN', readline: scriptedReadline(['1', '', '1', '', '2', '1', '1', '1', '1']) },
+    { locale: 'zh-CN', readline: scriptedReadline(['1', '', '1', '', '2', '1', '1', '1', '']) },
   ));
   assert.equal(confirmed.value.artifactLanguage, 'en');
   assert.equal(confirmed.value.codeDocumentationPolicy, 'inherit-existing');
@@ -265,7 +266,7 @@ test('guided existing-project onboarding shows detected stacks and requires conf
   const corrected = await capturePromptLabels(() => promptGuidedConfig(
     scan,
     defaultConfig(scan),
-    { locale: 'en', readline: scriptedReadline(['1', '', '1', '', '2', '2', '4', '1', '1', '1']) },
+    { locale: 'en', readline: scriptedReadline(['1', '', '1', '', '2', '2', '4', '1', '1', '']) },
   ));
   assert.deepEqual(corrected.value.stacks, ['backend-node']);
   assert.ok(corrected.labels.some((label) => label === 'Correct technology stacks'));
@@ -303,7 +304,7 @@ test('guided client multi-select normalizes unordered duplicate input to registr
     const config = await promptGuidedConfig(
       scan,
       defaultConfig(scan),
-      { locale: 'en', readline: scriptedReadline([answer, '', '1', '', '1', '', '1', '1']) },
+      { locale: 'en', readline: scriptedReadline([answer, '', '1', '', '1', '', '1', '']) },
     );
     assert.deepEqual(config.clients, expectedClients);
     assert.deepEqual(config.clientSupport.selectedClients, expectedClients);
@@ -374,7 +375,7 @@ test('guided init confirms the exact plan in the same run and rejects stale or d
     import readline from 'node:readline/promises';
     import { syncBuiltinESMExports } from 'node:module';
     const [root, scenario] = process.argv.slice(1);
-    const answers = ['1', '', '1', '', '1', '', '1'];
+    const answers = ['1', '', '1', '', '1', '', '1', ''];
     Object.defineProperty(process.stdin, 'isTTY', { value: true });
     Object.defineProperty(process.stdout, 'isTTY', { value: true });
     readline.createInterface = () => ({

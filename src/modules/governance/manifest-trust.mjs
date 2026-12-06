@@ -3,7 +3,7 @@ import { CONFIG_PATH, MANIFEST_PATH, MANIFEST_SCHEMA_VERSION, TEMPLATE_VERSION, 
 import { adapterSkillSuffix, isSafeRelative, sha256 } from '../../shared/index.mjs';
 import { assertNoLinkAncestor } from '../../preconditions.mjs';
 import { readText } from '../../adapters/filesystem/index.mjs';
-import { declaredSkillDirectories, loadCapabilityRegistry } from '../../catalogs/index.mjs';
+import { declaredSkillDirectories, loadBundledSkillFiles, loadBundledSkillsRegistry, loadCapabilityRegistry } from '../../catalogs/index.mjs';
 import { buildProjectConventionArtifacts, loadTechnicalStandardRegistry } from '../standards/index.mjs';
 import { buildCapabilityArtifacts } from '../capabilities/index.mjs';
 import { scanProject } from '../repository/index.mjs';
@@ -12,9 +12,9 @@ import { scanProjectMemoryFacts } from '../memory/index.mjs';
 import { BUSINESS_CONSTRAINT_SKILL_PATH } from './business-constraints.mjs';
 import { BROWNFIELD_ENRICHMENT_SKILL } from './brownfield-enrichment.mjs';
 import { WORKFLOW_DOC, WORKFLOW_KIND } from './workflow.mjs';
-import { RETIRED_PROCESS_SKILL_IDS } from './retired.mjs';
+import { RETIRED_PROCESS_SKILL_IDS, RETIRED_TECHNICAL_STANDARD_IDS } from './retired.mjs';
 import { canonicalPath, remapContentPaths } from './layout.mjs';
-import { TASK_TEAM_SKILL_KIND, TASK_TEAM_SKILL_PATH, taskTeamSkillFiles } from './task-team-skill.mjs';
+import { TASK_TEAM_SKILL_KIND } from './task-team-skill.mjs';
 
 /** Normalize an ownership-kind-source relationship so a preserve and compact tree both match. */
 function normalizeRelationship(value) {
@@ -170,7 +170,7 @@ const KNOWN_MANAGED_RELATIONSHIPS = new Set([...[
   'full\0repository-family-index\0repository-family-scan',
 ].map(normalizeRelationship)]);
 
-const SKILL_KINDS = new Set([TASK_TEAM_SKILL_KIND, 'development-skill-index', 'project-document-skill', 'project-document-adapter-skill', 'adapter-skill', 'project-capability-skill', 'project-capability-adapter-skill', 'project-convention-skill', 'technical-standard-skill', 'technical-standard-adapter-skill']);
+const SKILL_KINDS = new Set([TASK_TEAM_SKILL_KIND, 'bundled-skill', 'development-skill-index', 'project-document-skill', 'project-document-adapter-skill', 'adapter-skill', 'project-capability-skill', 'project-capability-adapter-skill', 'project-convention-skill', 'technical-standard-skill', 'technical-standard-adapter-skill']);
 
 function isSameKnownPath(candidate, legacyPath) {
   return canonicalPath(candidate ?? '', 'compact') === canonicalPath(legacyPath, 'compact');
@@ -208,13 +208,22 @@ function supportedSkillDefinitions(root, manifest) {
   for (const pack of loadCapabilityRegistry().packs) adapters(`docs/ai/skills/${pack.id}/SKILL.md`, 'adapter-skill');
   adapters(BUSINESS_CONSTRAINT_SKILL_PATH, 'adapter-skill');
   adapters(BROWNFIELD_ENRICHMENT_SKILL, 'adapter-skill');
-  for (const file of taskTeamSkillFiles()) add(file);
-  adapters(TASK_TEAM_SKILL_PATH, 'adapter-skill');
+  for (const skill of loadBundledSkillsRegistry().skills) {
+    const loaded = loadBundledSkillFiles(skill);
+    for (const file of loaded.files) {
+      add(file);
+      if (skill.id === 'next-ai-draw-io') {
+        add({ path: file.path, kind: 'bundled-skill', source: 'curated:next-ai-draw-io/mcp-adapter' });
+      }
+    }
+    adapters(loaded.entryPath, 'adapter-skill');
+  }
   // The discovery Skill is the first hop of the adaptive chain. Its adapter must be trusted, or
   // fail-closed prune authority is lost for the whole repository.
   adapters('docs/ai/skills/skill-discovery/SKILL.md', 'adapter-skill');
-  for (const standard of loadTechnicalStandardRegistry().standards) {
-    const canonical = `docs/ai/skills/standards/${standard.id}/SKILL.md`;
+  const standardIds = [...new Set([...loadTechnicalStandardRegistry().standards.map((standard) => standard.id), ...RETIRED_TECHNICAL_STANDARD_IDS])];
+  for (const id of standardIds) {
+    const canonical = `docs/ai/skills/standards/${id}/SKILL.md`;
     add({ path: canonical, kind: 'technical-standard-skill', source: 'technical-standard-registry' });
     adapters(canonical, 'technical-standard-adapter-skill');
   }

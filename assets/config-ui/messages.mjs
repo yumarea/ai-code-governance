@@ -257,6 +257,10 @@ export const configurationMessages = {
     "could-not-complete-the-operation": "Could not complete the operation.",
     "save-the-configuration-before-previewing": "Save the configuration before previewing.",
     "select-a-project-directory-first": "Select a project directory first.",
+    "optional-skills": "Optional standalone Skills",
+    "optional-skills-hint": "Not preselected by default. Select only when this project needs them.",
+    "optional-skill-permissions": "Permissions: {items}",
+    "optional-skill-external-deps": "External dependencies: {items}",
   },
   "zh-CN": {
     "aicg-configuration": "AICG 配置",
@@ -515,6 +519,10 @@ export const configurationMessages = {
     "could-not-complete-the-operation": "无法完成操作。",
     "save-the-configuration-before-previewing": "请先保存配置，再进行预览。",
     "select-a-project-directory-first": "请先选择项目文件夹。",
+    "optional-skills": "可选独立 Skill",
+    "optional-skills-hint": "默认不预选，仅在项目实际需要时勾选。",
+    "optional-skill-permissions": "所需权限：{items}",
+    "optional-skill-external-deps": "外部依赖：{items}",
   },
   "ja": {
     "aicg-configuration": "AICG の設定",
@@ -773,6 +781,10 @@ export const configurationMessages = {
     "could-not-complete-the-operation": "操作を完了できませんでした。",
     "save-the-configuration-before-previewing": "プレビュー前に設定を保存してください。",
     "select-a-project-directory-first": "先にプロジェクトフォルダーを選択してください。",
+    "optional-skills": "オプションの独立 Skill",
+    "optional-skills-hint": "初期状態では選択されません。必要な場合のみ選択してください。",
+    "optional-skill-permissions": "権限：{items}",
+    "optional-skill-external-deps": "外部依存：{items}",
   },
   "ko": {
     "aicg-configuration": "AICG 설정",
@@ -1031,6 +1043,10 @@ export const configurationMessages = {
     "could-not-complete-the-operation": "작업을 완료할 수 없습니다.",
     "save-the-configuration-before-previewing": "미리 보기 전에 설정을 저장하세요.",
     "select-a-project-directory-first": "먼저 프로젝트 폴더를 선택하세요.",
+    "optional-skills": "선택형 독립 Skill",
+    "optional-skills-hint": "기본적으로 선택되지 않습니다. 프로젝트에 필요한 경우에만 선택하세요.",
+    "optional-skill-permissions": "권한: {items}",
+    "optional-skill-external-deps": "외부 종속성: {items}",
   },
   "fr": {
     "aicg-configuration": "Configuration AICG",
@@ -1289,5 +1305,9 @@ export const configurationMessages = {
     "could-not-complete-the-operation": "Impossible de terminer l’opération.",
     "save-the-configuration-before-previewing": "Enregistrez la configuration avant de la prévisualiser.",
     "select-a-project-directory-first": "Sélectionnez d’abord un dossier de projet.",
+    "optional-skills": "Skills autonomes optionnels",
+    "optional-skills-hint": "Non présélectionnés par défaut. Cochez uniquement ceux nécessaires au projet.",
+    "optional-skill-permissions": "Permissions : {items}",
+    "optional-skill-external-deps": "Dépendances externes : {items}",
   },
 };

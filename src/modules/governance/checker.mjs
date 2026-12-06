@@ -229,7 +229,7 @@ export function checkProject(scan, options = {}) {
     // instead of silently ignoring the owner edit (for example a rejected Skill decision).
     try {
       const input = JSON.parse(readText(path.join(scan.root, 'aicg.config.json'), ''));
-      for (const key of ['artifactLanguage', 'clients', 'stacks', 'initialization', 'features']) {
+      for (const key of ['artifactLanguage', 'clients', 'stacks', 'initialization', 'features', 'optionalSkills']) {
         if (input[key] === undefined || config[key] === undefined) continue;
         if (stableJson(input[key]) !== stableJson(config[key])) warnings.push('aicg.config.json: ' + key + ' differs from the recorded governance config; the recorded .ai-governance/config.json is authoritative');
       }
@@ -424,6 +424,9 @@ export function checkProject(scan, options = {}) {
       // VCS ignore controls name the runtime output directories on purpose; they are not
       // agent-facing instructions and never load into an agent context.
       if (relative === '.gitignore' || relative === '.gitattributes') return;
+      // Bundled Skill asset templates carry illustrative output path placeholders and never
+      // enter context-map routing directly.
+      if (/^docs\/ai\/skills\/[^/]+\/assets\/[^/]+\.json$/.test(relative) && !contextMapReferencedPaths(contextMapRouting).has(relative)) return;
       const pattern = evidencePlaneReference(content);
       if (!pattern || leakedContextFiles.has(relative)) return;
       leakedContextFiles.add(relative);

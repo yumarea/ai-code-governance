@@ -4,6 +4,7 @@ import { defaultConfig, governanceBootstrapCommand, projectLocalAvailable } from
 import { classifyProject } from '../project-assessment.mjs';
 import { usageError } from '../kernel/index.mjs';
 import { allBuiltInClientIds, loadCapabilityRegistry } from '../registry.mjs';
+import { optionalBundledSkills } from '../catalogs/index.mjs';
 
 /** Recommendations start deferred; inspecting metadata never approves a candidate. */
 export async function promptAdaptiveDecisions(summary, { readline, locale = 'en' } = {}) {
@@ -172,6 +173,32 @@ async function yesNo(rl, label, defaultValue = false) {
   throw usageError(`请输入是或否 / Expected yes or no for: ${label}`);
 }
 
+async function promptOptionalSkills(rl, locale, selected = []) {
+  const entries = optionalBundledSkills();
+  if (entries.length === 0) return [];
+  const key = locale === 'zh-CN' ? 'zh-CN' : 'en';
+  const options = entries.map((entry) => {
+    const labelText = entry.labels[key] ?? entry.labels.en;
+    const descText = entry.descriptions[key] ?? entry.descriptions.en;
+    const notes = [];
+    if (entry.permissions.length) {
+      notes.push(`${localized(locale, 'permissions', '权限')}: ${entry.permissions.join(', ')}`);
+    }
+    if (entry.externalDependencies.length) {
+      notes.push(`${localized(locale, 'external dependencies', '外部依赖')}: ${entry.externalDependencies.join(', ')}`);
+    }
+    const suffix = notes.length ? ` [${notes.join('; ')}]` : '';
+    return { value: entry.id, label: `${entry.id} — ${labelText}: ${descText}${suffix}` };
+  });
+  return chooseMany(
+    rl,
+    localized(locale, 'Optional standalone Skills (press Enter for none)', '可选独立 Skill（直接回车表示不选）'),
+    options,
+    selected,
+    { locale, required: false },
+  );
+}
+
 async function guidedChoice(rl, locale, label, options, defaultIndex = 0) {
   console.log(`\n${label}`);
   options.forEach((option, index) => console.log(`  ${index + 1}. ${option.label}`));
@@ -263,6 +290,8 @@ export async function promptGuidedConfig(scan, seed = defaultConfig(scan), {
         : `Pinned bootstrap help: ${governanceBootstrapCommand(seed)}. This does not install a daily CLI; explicitly install globally before daily work, or install locally and select project-local.`);
     }
 
+    const optionalSkills = await promptOptionalSkills(rl, interactionLanguage, seed.optionalSkills ?? []);
+
     return {
       ...seed,
       interactionLanguage,
@@ -274,6 +303,7 @@ export async function promptGuidedConfig(scan, seed = defaultConfig(scan), {
       clients,
       clientSupport,
       stacks,
+      optionalSkills,
       invocationMode,
       initialization,
       features: {
@@ -376,6 +406,7 @@ export async function promptConfig(scan, seed = defaultConfig(scan), {
       { label: 'Public API', value: 'public-api' },
     ], seed.confirmedRiskSignals ?? [], { locale: interactionLanguage, required: false });
     const aiAssist = await yesNo(rl, 'Run an installed AI agent after deterministic initialization?', false);
+    const optionalSkills = await promptOptionalSkills(rl, interactionLanguage, seed.optionalSkills ?? []);
 
     return {
       ...seed,
@@ -387,6 +418,7 @@ export async function promptConfig(scan, seed = defaultConfig(scan), {
         source: 'interactive',
       },
       stacks,
+      optionalSkills,
       artifactLanguage,
       testing,
       codeDocumentationPolicy: preserveCodeDocumentationPolicy

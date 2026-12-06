@@ -19,12 +19,31 @@ export function adapterSkillSuffix(canonicalPath) {
   return group + '-' + name + '/SKILL.md';
 }
 
+function extractFrontmatterDescription(frontmatterText) {
+  const lines = frontmatterText.split(/\r?\n/);
+  for (let index = 0; index < lines.length; index += 1) {
+    const match = lines[index].match(/^description:\s*(.*)$/);
+    if (!match) continue;
+    const value = match[1].trim();
+    if (!/^[>|][+-]?$/.test(value)) return value;
+    const block = [];
+    while (index + 1 < lines.length && (/^\s+/.test(lines[index + 1]) || lines[index + 1] === '')) {
+      index += 1;
+      if (lines[index].trim()) block.push(lines[index].trim());
+    }
+    const joined = block.join(' ');
+    if (!joined) return '';
+    return /:\s|^["'[{>*|!&#%@`-]/.test(joined) ? JSON.stringify(joined) : joined;
+  }
+  return null;
+}
+
 /** Keep the complete Skill in one canonical file. Client discovery files only route to it. */
 export function skillAdapterContent(canonicalPath, canonicalContent) {
-  const frontmatter = canonicalContent.match(/^---\n([\s\S]*?)\n---\n/);
+  const frontmatter = canonicalContent.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
   if (!frontmatter) throw new Error(`Skill is missing frontmatter: ${canonicalPath}`);
-  const name = frontmatter[1].match(/^name:\s*(.+)$/m)?.[1];
-  const description = frontmatter[1].match(/^description:\s*(.+)$/m)?.[1];
+  const name = frontmatter[1].match(/^name:\s*(.+)$/m)?.[1]?.trim();
+  const description = extractFrontmatterDescription(frontmatter[1]);
   if (!name || !description) throw new Error(`Skill is missing name or description: ${canonicalPath}`);
   return `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n\nRead the complete Skill at \`${canonicalPath}\` before performing this task. This file is a generated discovery adapter; edit the canonical Skill only.\n`;
 }

@@ -113,7 +113,7 @@ export function budgetViolations(report, baseline = null) {
 export function runBaseline({ baseline = null, checksOnly = false } = {}) {
   const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-perf-'));
   try {
-    const fixtures = [fixtureReport(parent, 'small', 64, 250), fixtureReport(parent, '10k', 10000, 1400), fixtureReport(parent, '50k', 50000)];
+    const fixtures = [fixtureReport(parent, 'small', 128, 250), fixtureReport(parent, '10k', 10000, 1400), fixtureReport(parent, '50k', 50000)];
     const routing = sample(() => minimumTaskLevelFromPaths(['src/modules/billing/service.mjs', 'test/billing.test.mjs']));
     const { scripts } = JSON.parse(fs.readFileSync(path.join(packageRoot, 'package.json'), 'utf8'));
     const fastArgs = scripts['test:fast'].split(/\s+/);

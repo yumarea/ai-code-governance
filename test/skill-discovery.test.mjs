@@ -459,8 +459,10 @@ test('approved complete framework costs are exact, capped, localized and outside
       assert.equal(bytes, plan.cost.total.bytes);
       assert.ok(bytes <= 256 * 1024);
       // Complete files stay bounded; approved management remains outside ordinary context.
-      const teamFiles = artifacts.filter((entry) => entry.kind === 'task-team-skill-file' || entry.path === '.agents/skills/task-team/SKILL.md');
-      assert.equal(teamFiles.length, 8);
+      const teamFiles = artifacts.filter((entry) => entry.kind === 'task-team-skill-file'
+        || entry.kind === 'bundled-skill'
+        || /^\.agents\/skills\/(?:task-team|skill-authoring|professional-testing|project-memory)\/SKILL\.md$/.test(entry.path));
+      assert.equal(teamFiles.length, 31);
       assert.ok(transaction.operations.length <= 56 + teamFiles.length, `${governanceDepth} ${artifactLanguage} operations ${transaction.operations.length}`);
       for (const artifact of artifacts.filter((item) => item.path.startsWith('docs/ai/skills/') && /\/(skill-discovery|team-orchestrator)\/SKILL.md$/.test(item.path))) {
         if (artifactLanguage !== 'en') assert.match(artifact.content, /审批/);

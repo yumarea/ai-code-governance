@@ -280,6 +280,7 @@ function fill(config) {
   document.querySelectorAll('input[name="java-frameworks"]').forEach((input) => { input.checked = (config.technologyPackages ?? []).includes(input.value); });
   document.querySelectorAll('input[name="oses"]').forEach((input) => { input.checked = (config.supportedOs ?? []).includes(input.value); });
   document.querySelectorAll('input[name="features"]').forEach((input) => { input.checked = Boolean(config.features?.[input.value]); });
+  document.querySelectorAll('input[name="optional-skills"]').forEach((input) => { input.checked = (config.optionalSkills ?? []).includes(input.value); });
   $('brownfield-enrichment').value = config.features?.brownfieldEnrichment ?? 'ask';
   $('lifecycle').value = config.initialization?.lifecycle ?? (projectAssessment?.codebase.lifecycle.value === 'ambiguous' ? '' : projectAssessment?.codebase.lifecycle.value === 'greenfield' ? 'greenfield' : 'existing');
   $('strategy').value = config.initialization?.existingCodeStrategy ?? 'keep-existing';
@@ -339,6 +340,7 @@ function collect() {
   config.features = { ...(config.features ?? {}) };
   for (const key of Object.keys(featureLabels)) config.features[key] = checked('features').includes(key);
   config.features.brownfieldEnrichment = $('brownfield-enrichment').value;
+  config.optionalSkills = checked('optional-skills');
   config.artifactLanguage = $('artifact-language').value;
   config.interactionLanguage = $('interaction-language').value;
   config.codeDocumentationPolicy = $('code-language').value;
@@ -518,6 +520,19 @@ function showProject(data) {
   choices('oses', 'oses', Object.keys(osLabels).map((id) => ({ id, label: osLabels[id] })), selected.supportedOs ?? []);
   choices('features', 'features', Object.entries(featureLabels).map(([id, values]) => ({ id, label: values[0] })), Object.entries(selected.features ?? {}).filter(([, enabled]) => enabled).map(([id]) => id),
     (id) => featureLabels[id]?.[1] ?? '');
+  const optionalCatalog = data.optionalSkills ?? [];
+  const optionalById = new Map(optionalCatalog.map((entry) => [entry.id, entry]));
+  choices('optional-skills', 'optional-skills', optionalCatalog.map((entry) => ({
+    id: entry.id,
+    label: entry.labels?.[locale] ?? entry.labels?.en ?? entry.id,
+  })), selected.optionalSkills ?? [], (id) => {
+    const entry = optionalById.get(id);
+    if (!entry) return '';
+    const parts = [entry.descriptions?.[locale] ?? entry.descriptions?.en ?? ''];
+    if (entry.permissions?.length) parts.push(t('optional-skill-permissions', { items: entry.permissions.join(', ') }));
+    if (entry.externalDependencies?.length) parts.push(t('optional-skill-external-deps', { items: entry.externalDependencies.join(', ') }));
+    return parts.filter(Boolean).join(' · ');
+  });
   fill(selected);
   updateRouteGuide('configure');
   if (data.handoff) {

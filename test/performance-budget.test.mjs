@@ -56,7 +56,7 @@ test('repeated CLI check and fast-suite samples stay inside absolute performance
   assert.deepEqual(report.violations, []);
   assert.ok(report.routing.p95Ms <= 20);
   assert.equal(report.routing.samplesMs.length, 20);
-  assert.deepEqual(report.fixtures.map(({ name, files }) => [name, files]), [['small', 64], ['10k', 10000], ['50k', 50000]]);
+  assert.deepEqual(report.fixtures.map(({ name, files }) => [name, files]), [['small', 128], ['10k', 10000], ['50k', 50000]]);
   for (const fixture of report.fixtures) {
     assert.equal(fixture.check.processesPerSample, 1);
     assert.equal(fixture.context.files, 3);
