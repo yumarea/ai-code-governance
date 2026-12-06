@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { createExclusiveFile, lstatSafe, readJson, readText, writeGateReport } from '../../adapters/filesystem/index.mjs';
-import { optionalBundledSkills } from '../../catalogs/index.mjs';
+import { inferClientScopeFromRepository, optionalBundledSkills } from '../../catalogs/index.mjs';
 import { defaultConfig } from '../../generator.mjs';
 import { classifyProject } from '../../project-assessment.mjs';
 import { scanProject } from '../../scanner.mjs';
@@ -34,12 +34,13 @@ function initializationTemplate(assessment) {
 export function buildTemplate(scan, locale) {
   const defaults = defaultConfig(scan);
   const assessment = classifyProject(scan);
-  const clients = ['codex'];
+  const inferred = inferClientScopeFromRepository((scan?.files ?? []).map((entry) => entry.relative));
+  const clients = inferred?.clients?.length ? inferred.clients : ['codex'];
   const initialization = initializationTemplate(assessment);
   return {
     schemaVersion: defaults.schemaVersion,
     clients,
-    clientSupport: clientSupportFromClients(clients, 'config'),
+    clientSupport: clientSupportFromClients(clients, inferred?.clients?.length ? 'inferred-repository' : 'config'),
     stacks: defaults.stacks,
 
     governanceFootprint: defaults.governanceFootprint,

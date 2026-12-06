@@ -8,7 +8,7 @@
   <a href="../../README.md">English</a> · <strong>简体中文</strong> · <a href="../ja/README.md">日本語</a> · <a href="../ko/README.md">한국어</a> · <a href="../fr/README.md">Français</a>
 </p>
 
-为 Codex、Claude Code、Cursor、GitHub Copilot 和 DeepSeek Harness 配置共享指令。AICG 先扫描仓库，再预览将生成的文件，并为影响较大的变更增加审批和验证。
+为 Codex、Claude Code、Cursor、GitHub Copilot、Google Antigravity 和 DeepSeek Harness 配置共享指令。AICG 先扫描仓库，再预览将生成的文件，并为影响较大的变更增加审批和验证。
 
 [快速开始](#快速开始) · [任务分流](#自适应任务路由) · [复杂任务组队](#复杂任务自动组队) · [安全更新](#安全维护与显式发布)
 
@@ -163,7 +163,11 @@ aicg delivery test-case record . --manifest docs/ai/testing/ACCOUNT-test-cases.j
 <!-- sync:clients-and-footprint -->
 ## 客户端、正典布局与证据状态
 
-每个选中的客户端读取同一套正典：`docs/ai/`、`.ai-governance/config.json` 和 `.ai-governance/manifest.json`。客户端文件只是生成的薄投影，绝不是可独立编辑的规则副本。`--clients all` 选择 `codex`、`claude-code`、`cursor` 和 `github-copilot`；既有配置保留已经记录的客户端，不会因升级被悄悄扩大。GitHub Copilot 读取 `.github/copilot-instructions.md` 和 `.github/skills/`，两者都由正典派生；AICG 默认不启用 Copilot 自定义 Agent、Prompt、Hook、MCP 服务或 GitHub Actions。DeepSeek Harness 以 `deepseek` 可选、不进入 `--clients all`：它读取共享 `AGENTS.md`，并从 `.dsh/skills/` 发现 Skill。
+每个选中的客户端读取同一套正典：`docs/ai/`、`.ai-governance/config.json` 和 `.ai-governance/manifest.json`。客户端文件只是生成的薄投影，绝不是可独立编辑的规则副本。`--clients all` 选择 `codex`、`claude-code`、`cursor`、`github-copilot` 和 `antigravity`；既有配置保留已经记录的客户端，不会因升级被悄悄扩大。GitHub Copilot 读取 `.github/copilot-instructions.md` 和 `.github/skills/`，两者都由正典派生；AICG 默认不启用 Copilot 自定义 Agent、Prompt、Hook、MCP 服务或 GitHub Actions。DeepSeek Harness 以 `deepseek` 可选、不进入 `--clients all`：它读取共享 `AGENTS.md`，并从 `.dsh/skills/` 发现 Skill。
+
+在 `aicg config open .` 中可选择 **Google Antigravity**，也可以用 `aicg init . --clients antigravity --yes --dry-run` 预览只选择它的方案。已有治理的项目可以在配置页保留原有选项，再勾选 Antigravity。Antigravity 读取共享的 `AGENTS.md`，并从 `.agents/skills/` 发现项目 Skill。若 PATH 中有 `agy`，可用 `--assist antigravity` 交互启动。见 [Antigravity 项目规则](https://antigravity.google/docs/rules)和 [Agent Skills](https://antigravity.google/docs/skills)。
+
+要在所有 Antigravity 工作区调用 AICG Skill，把完整的 AICG 检出目录放到 `~/.gemini/config/skills/ai-code-governance/`，并保留 `SKILL.md` 和它引用的配套文件。独立 IDE 也支持旧位置 `~/.gemini/antigravity/skills/`。在 Antigravity App 的新对话中输入 `/ai-code-governance` 即可调用。见 [Antigravity Skill 路径和调用方式](https://antigravity.google/docs/skills)。
 
 `governanceFootprint` 记录布局。新项目默认 `compact`：`docs/ai/` 只保留 `README.md` 和 `context-map.yaml`，机器账本移入 `.ai-governance/state/`，策略、路由、证据与集成材料各归其主题目录。上表中的扁平路径是既有项目保留的 `preserve` 布局。普通 `sync` 不会移动、覆盖或删除任何被保留的文件。要收敛既有项目，先用 `aicg sync . --prune --dry-run` 预览，逐项查看旧路径、新路径、来源、哈希、引用与分类（`required`、`reachable`、`dormant-managed`、`historical-or-user`），再批准该精确计划。链接、漂移文件、用户修改和未知内容永远不会被自动处理，而是保留为人工清理候选。
 

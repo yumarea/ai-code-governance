@@ -229,8 +229,13 @@ export function validateConfig(config) {
     resolveAgents(config.clientSupport.selectedClients);
     if (stableJson(config.clientSupport.selectedClients) !== stableJson(config.clients ?? [])) throw usageError('config.clients must match config.clientSupport.selectedClients.');
     const builtIn = allBuiltInClientIds();
-    if (config.clientSupport.mode === 'all-built-in' && stableJson(config.clientSupport.selectedClients) !== stableJson(builtIn)) {
-      throw usageError(`config.clientSupport.mode all-built-in must select ${builtIn.join(', ')} in registry order.`);
+    if (config.clientSupport.mode === 'all-built-in') {
+      const selected = stableJson(config.clientSupport.selectedClients);
+      // The prior built-in snapshot stays valid without silently widening existing configs on sync.
+      const previousBuiltIn = ['codex', 'claude-code', 'cursor', 'github-copilot'];
+      if (selected !== stableJson(builtIn) && selected !== stableJson(previousBuiltIn)) {
+        throw usageError(`config.clientSupport.mode all-built-in must select ${builtIn.join(', ')} in registry order.`);
+      }
     }
   }
   if (config.externalGovernance !== undefined) {

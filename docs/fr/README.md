@@ -8,7 +8,7 @@
   <a href="../../README.md">English</a> · <a href="../zh-CN/README.md">简体中文</a> · <a href="../ja/README.md">日本語</a> · <a href="../ko/README.md">한국어</a> · <strong>Français</strong>
 </p>
 
-Configurez des consignes communes pour Codex, Claude Code, Cursor, GitHub Copilot et DeepSeek Harness. AICG analyse votre dépôt, affiche les fichiers qui seront modifiés et demande une approbation et des vérifications pour les changements à fort impact.
+Configurez des consignes communes pour Codex, Claude Code, Cursor, GitHub Copilot, Google Antigravity et DeepSeek Harness. AICG analyse votre dépôt, affiche les fichiers qui seront modifiés et demande une approbation et des vérifications pour les changements à fort impact.
 
 [Démarrage rapide](#démarrage-rapide) · [Fonctionnalités](#fonctionnalités) · [Langues](#langues)
 

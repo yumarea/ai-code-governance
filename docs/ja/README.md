@@ -8,7 +8,7 @@
   <a href="../../README.md">English</a> · <a href="../zh-CN/README.md">简体中文</a> · <strong>日本語</strong> · <a href="../ko/README.md">한국어</a> · <a href="../fr/README.md">Français</a>
 </p>
 
-Codex、Claude Code、Cursor、GitHub Copilot、DeepSeek Harness 向けに共通の指示を設定できます。AICG はリポジトリをスキャンして変更予定のファイルを表示し、影響の大きい変更には承認と検証を求めます。
+Codex、Claude Code、Cursor、GitHub Copilot、Google Antigravity、DeepSeek Harness 向けに共通の指示を設定できます。AICG はリポジトリをスキャンして変更予定のファイルを表示し、影響の大きい変更には承認と検証を求めます。
 
 [クイックスタート](#クイックスタート) · [できること](#できること) · [言語の設定](#言語の設定)
 

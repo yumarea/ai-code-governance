@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { loadAgentRegistry, loadCapabilityRegistry } from '../../catalogs/index.mjs';
+import { loadAgentRegistry, loadCapabilityRegistry, resolveAgentDetectPaths } from '../../catalogs/index.mjs';
 import { LOCAL_OUTPUT_PREFIXES } from '../../constants.mjs';
 import { commandExists, commandVersion, resolveGitRoot } from '../../adapters/process/index.mjs';
-import { assertNoLinkAncestor, exists, readBoundedRepositoryFile, readText, walkFilesDetailed } from '../../adapters/filesystem/index.mjs';
+import { assertNoLinkAncestor, exists, homeDirectory, readBoundedRepositoryFile, readText, walkFilesDetailed } from '../../adapters/filesystem/index.mjs';
 import { isSafeRelative, matchSimpleGlob, normalizeRelative, sha256, stableJson } from '../../shared/index.mjs';
 import { dependencyFacts } from './dependencies.mjs';
 import { loadAicgIgnore, scanExclusionEvidenceHash } from './aicg-ignore.mjs';
@@ -40,6 +40,15 @@ export function verificationNpmCommands(commands) {
     && !names.has(`pre${candidate.name}`)
     && !names.has(`post${candidate.name}`)
     && candidate.verification?.trust?.level === 'structurally-trusted'
+  ));
+}
+
+export function trustedVerificationCommands(commands) {
+  const safeNpmIds = new Set(verificationNpmCommands(commands).map((candidate) => candidate.verification.id));
+  return commands.filter((candidate) => (
+    candidate.verification?.purpose?.includes('verification')
+    && candidate.verification?.trust?.level === 'structurally-trusted'
+    && (candidate.source !== 'package.json' || safeNpmIds.has(candidate.verification.id))
   ));
 }
 
@@ -97,7 +106,7 @@ function detectProjectMode(files, repositoryFamily = null, packageJson = null) {
   ) {
     return 'monorepo';
   }
-  const manifestNames = ['package.json', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'pyproject.toml', 'go.mod', 'composer.json'];
+  const manifestNames = ['package.json', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'pyproject.toml', 'go.mod', 'Cargo.toml', 'composer.json'];
   return files.some((file) => manifestNames.some((name) => file.relative.endsWith(name))) ? 'brownfield' : 'greenfield';
 }
 
@@ -139,6 +148,21 @@ function detectStacks(files, registry, facts, packageManifests) {
       lifecycle: pack.lifecycle,
       paths: matched.map((file) => file.relative).slice(0, 8),
     });
+  }
+  if (detected.length === 0) {
+    for (const pack of registry.packs) {
+      if (pack.id === 'generic-unknown') continue;
+      const fallbackPatterns = pack.detect?.fallback_manifest_any ?? [];
+      if (fallbackPatterns.length === 0) continue;
+      const { matched } = manifestText(files, fallbackPatterns, packageManifests);
+      if (matched.length === 0) continue;
+      detected.push({
+        id: pack.id,
+        evidence: pack.evidence,
+        lifecycle: pack.lifecycle,
+        paths: matched.map((file) => file.relative).slice(0, 8),
+      });
+    }
   }
   if (detected.length === 0) {
     const fallback = registry.packs.find((pack) => pack.id === 'generic-unknown');
@@ -259,12 +283,45 @@ function detectCommands(root, unitId = 'root', cwd = '.', rootPackage = null) {
       source: { kind: 'declared', path: cwd === '.' ? 'gradlew' : `${cwd}/gradlew` }, purpose: ['verification'], scopeGlobs: [], sideEffects: ['build-output'],
     }, {}, { name: 'gradle-test', command: `${executable} test`, source: 'gradlew' }));
   }
-  if (exists(path.join(root, 'go.mod'))) commands.push(trustedCommand({
-    id: commandId(unitId, 'go', 'test'), unitId, cwd, argv: ['go', 'test', './...'], source: { kind: 'declared', path: cwd === '.' ? 'go.mod' : `${cwd}/go.mod` }, purpose: ['verification'], scopeGlobs: [], sideEffects: ['build-cache'],
-  }, {}, { name: 'go-test', command: 'go test ./...', source: 'go.mod' }));
-  if (exists(path.join(root, 'pyproject.toml'))) commands.push(trustedCommand({
-    id: commandId(unitId, 'python', 'test'), unitId, cwd, argv: ['pytest'], source: { kind: 'declared', path: cwd === '.' ? 'pyproject.toml' : `${cwd}/pyproject.toml` }, purpose: ['verification'], scopeGlobs: [], sideEffects: ['test-cache'],
-  }, {}, { name: 'python-test', command: 'pytest', source: 'pyproject.toml' }));
+  if (exists(path.join(root, 'go.mod'))) {
+    try {
+      assertNoLinkAncestor(root, 'go.mod');
+      const goText = readText(path.join(root, 'go.mod'));
+      const goSha = sha256(goText);
+      commands.push(trustedCommand({
+        id: commandId(unitId, 'go', 'test'), unitId, cwd, argv: ['go', 'test', './...'],
+        source: { kind: 'go-module', path: cwd === '.' ? 'go.mod' : `${cwd}/go.mod`, sha256: goSha }, purpose: ['verification'], scopeGlobs: [], sideEffects: ['build-cache'],
+      }, { goModuleComplete: true, goModuleSha256: goSha }, { name: 'go-test', command: 'go test ./...', source: 'go.mod' }));
+    } catch {
+      // A linked or unreadable go.mod is visible in repository facts but never executable evidence.
+    }
+  }
+  if (exists(path.join(root, 'pyproject.toml'))) {
+    try {
+      assertNoLinkAncestor(root, 'pyproject.toml');
+      const pyText = readText(path.join(root, 'pyproject.toml'));
+      const pySha = sha256(pyText);
+      commands.push(trustedCommand({
+        id: commandId(unitId, 'python', 'test'), unitId, cwd, argv: ['pytest'],
+        source: { kind: 'python-config', path: cwd === '.' ? 'pyproject.toml' : `${cwd}/pyproject.toml`, sha256: pySha }, purpose: ['verification'], scopeGlobs: [], sideEffects: ['test-cache'],
+      }, { pythonConfigComplete: true, pythonConfigSha256: pySha }, { name: 'python-test', command: 'pytest', source: 'pyproject.toml' }));
+    } catch {
+      // A linked or unreadable pyproject.toml is visible in repository facts but never executable evidence.
+    }
+  }
+  if (exists(path.join(root, 'Cargo.toml'))) {
+    try {
+      assertNoLinkAncestor(root, 'Cargo.toml');
+      const cargoText = readText(path.join(root, 'Cargo.toml'));
+      const cargoSha = sha256(cargoText);
+      commands.push(trustedCommand({
+        id: commandId(unitId, 'cargo', 'test'), unitId, cwd, argv: ['cargo', 'test'],
+        source: { kind: 'cargo-manifest', path: cwd === '.' ? 'Cargo.toml' : `${cwd}/Cargo.toml`, sha256: cargoSha }, purpose: ['verification'], scopeGlobs: [], sideEffects: ['build-output'],
+      }, { cargoManifestComplete: true, cargoManifestSha256: cargoSha }, { name: 'cargo-test', command: 'cargo test', source: 'Cargo.toml' }));
+    } catch {
+      // A linked or unreadable Cargo.toml is visible in repository facts but never executable evidence.
+    }
+  }
   return commands;
 }
 
@@ -289,7 +346,7 @@ function exclusionCategory(entry) {
   const base = path.posix.basename(relative);
   const extension = path.posix.extname(relative);
   if (relative === '.gitmodules' || GOVERNANCE_EXCLUSION_PATTERN.test(relative) || ['agents.md', 'claude.md'].includes(relative)) return 'governance-or-repository-boundary';
-  if (['package.json', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts', 'pyproject.toml', 'go.mod', 'go.work', 'composer.json', 'pnpm-workspace.yaml', 'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock'].includes(base)) return 'manifest-or-lockfile';
+  if (['package.json', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts', 'pyproject.toml', 'go.mod', 'go.work', 'cargo.toml', 'cargo.lock', 'composer.json', 'pnpm-workspace.yaml', 'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock'].includes(base)) return 'manifest-or-lockfile';
   if (['.sql', '.tf', '.hcl'].includes(extension)) return 'infrastructure-or-data-source';
   if (['.yaml', '.yml'].includes(extension)) return 'configuration-or-contract';
   if (/\.(?:c|cc|cpp|cs|cjs|cts|dart|go|h|hpp|java|js|jsx|kt|kts|mjs|mts|php|py|rb|rs|sh|svelte|swift|ts|tsx|vue)$/.test(relative)) return 'product-source';
@@ -527,15 +584,29 @@ export function scanProject(target, options = {}) {
   const agentRegistry = loadAgentRegistry();
   const gitCommand = probeEnvironment && commandExists('git');
   const detectedGitRoot = gitCommand ? resolveGitRoot(root) : null;
+  const home = homeDirectory();
   const agents = agentRegistry.agents.map((agent) => {
     const command = probeEnvironment ? agent.detect_commands.find((candidate) => commandExists(candidate)) ?? null : null;
+    const detectedPath = probeEnvironment && !command && agent.id !== 'generic'
+      ? resolveAgentDetectPaths(agent, { home, platform: process.platform, env: process.env }).find((candidate) => exists(candidate)) ?? null
+      : null;
+    const availability = agent.id === 'generic'
+      ? 'built-in'
+      : !probeEnvironment
+        ? 'not-probed'
+        : command
+          ? 'detected'
+          : detectedPath
+            ? 'detected-desktop'
+            : 'not-found';
     return {
       id: agent.id,
       label: agent.label,
-      installed: agent.id === 'generic' || Boolean(command),
-      availability: agent.id === 'generic' ? 'built-in' : probeEnvironment ? (command ? 'detected' : 'not-found') : 'not-probed',
+      installed: agent.id === 'generic' || Boolean(command || detectedPath),
+      availability,
       command,
       version: command ? commandVersion(command) : null,
+      ...(detectedPath ? { detectedPath } : {}),
     };
   });
 

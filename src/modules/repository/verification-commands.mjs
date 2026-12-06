@@ -9,7 +9,7 @@ export const VERIFICATION_COMMAND_TRUST_LEVELS = Object.freeze([
   'execution-verified',
 ]);
 
-const SOURCE_KINDS = new Set(['npm-script', 'maven-pom', 'gradle-wrapper', 'python-config', 'go-module', 'declared']);
+const SOURCE_KINDS = new Set(['npm-script', 'maven-pom', 'gradle-wrapper', 'python-config', 'go-module', 'cargo-manifest', 'declared']);
 const TRUST_LEVELS = new Set(VERIFICATION_COMMAND_TRUST_LEVELS);
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const SCRIPT_NAME = /^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$/;
@@ -487,6 +487,13 @@ function goTrust(command, evidence, reasons) {
   return true;
 }
 
+function cargoTrust(command, evidence, reasons) {
+  const binary = executable(command.argv);
+  if (binary !== 'cargo' || command.argv[1] !== 'test') addReason(reasons, 'cargo-test-runner-required', 'blocking', 'Cargo verification must invoke cargo test.');
+  if (evidence.cargoManifestComplete !== true || evidence.cargoManifestSha256 !== command.source.sha256) addReason(reasons, 'cargo-evidence-incomplete', 'warning', 'The Cargo manifest is not fully bound to the command source.');
+  return true;
+}
+
 /**
  * Evaluate only structural trust. It never executes a command and therefore never
  * returns execution-verified.
@@ -502,6 +509,7 @@ export function evaluateVerificationCommandTrust(input, evidence = {}) {
   if (command.source.kind === 'gradle-wrapper') recognized = gradleTrust(command, evidence, reasons);
   if (command.source.kind === 'python-config') recognized = pythonTrust(command, evidence, reasons);
   if (command.source.kind === 'go-module') recognized = goTrust(command, evidence, reasons);
+  if (command.source.kind === 'cargo-manifest') recognized = cargoTrust(command, evidence, reasons);
   if (!recognized) addReason(reasons, 'verification-runner-unsupported', 'warning', 'No structural trust evaluator exists for this command runner.');
 
   const level = reasons.some((entry) => entry.severity === 'blocking')

@@ -203,36 +203,44 @@ export function clientGovernanceMatchers(registry = loadAgentRegistry()) {
  * Skill still has the client. Roots come from the registry, so registering a client teaches
  * this function about it instead of requiring another branch here.
  *
- * `.agents` is declared by codex, cursor and generic, so on its own it cannot name a client,
- * and neither can `AGENTS.md`. A shared root is only reported when nothing else already
- * covers one of its owners - a Cursor repository carries `.cursor/rules` next to
- * `.agents/skills`, and must not be reported as also using codex.
+ * `.agents` is declared by codex, cursor, antigravity and generic, so on its own it cannot
+ * name a client, and neither can `AGENTS.md`. A shared root is only reported when nothing
+ * else already covers one of its owners - a Cursor repository carries `.cursor/rules` next
+ * to `.agents/skills`, and an Antigravity repository carries `.agents/rules` inside `.agents`,
+ * so neither must be reported as also using codex.
  *
  * Returns null when the repository shows no footprint at all: silence is not ambiguity, and
  * a guess there writes adapter trees for tools that are not present.
  */
 export function inferClientScopeFromRepository(relativePaths, registry = loadAgentRegistry()) {
   const owners = new Map();
-  const add = (root, client) => {
+  const directoryOwners = new Map();
+  const add = (byPath, root, client) => {
     if (!root) return;
-    if (!owners.has(root)) owners.set(root, []);
-    if (!owners.get(root).includes(client)) owners.get(root).push(client);
+    if (!byPath.has(root)) byPath.set(root, new Set());
+    byPath.get(root).add(client);
   };
   for (const agent of registry.agents) {
     // A client can opt out of repository inference when its declared roots are too common to
     // prove anything: `.github/` is present in almost every repository, so seeing it must not
     // silently switch Copilot on.
     if (agent.inferable === false) continue;
-    add(agent.instruction_entry, agent.id);
+    add(owners, agent.instruction_entry, agent.id);
     for (const directory of [...(agent.skill_directories ?? []), ...(agent.rule_directories ?? [])]) {
-      add(String(directory).split('/')[0], agent.id);
+      const normalized = String(directory);
+      add(owners, normalized.split('/')[0], agent.id);
+      add(directoryOwners, normalized, agent.id);
     }
+  }
+  for (const [directory, candidates] of directoryOwners) {
+    const home = directory.split('/')[0];
+    if (owners.get(home).size > 1 && candidates.size === 1) owners.set(directory, candidates);
   }
   const present = [...new Set(relativePaths ?? [])];
   const matched = [];
   for (const [root, candidates] of owners) {
     const path = present.find((relative) => relative === root || relative.startsWith(`${root}/`));
-    if (path !== undefined) matched.push({ root, path, candidates });
+    if (path !== undefined) matched.push({ root, path, candidates: [...candidates] });
   }
   if (matched.length === 0) return null;
   const selected = new Set();
@@ -249,4 +257,21 @@ export function inferClientScopeFromRepository(relativePaths, registry = loadAge
   const order = registry.agents.map((agent) => agent.id);
   const clients = order.filter((id) => selected.has(id));
   return { clients, evidence };
+}
+
+function expandRegistryPath(candidate, { home, env }) {
+  let value = String(candidate)
+    .replace(/[%]([A-Za-z_][A-Za-z0-9_]*)[%]/g, (match, name) => env[name] ?? match)
+    .replace(/[$][{]([A-Za-z_][A-Za-z0-9_]*)[}]|[$]([A-Za-z_][A-Za-z0-9_]*)/g, (match, braced, bare) => env[braced ?? bare] ?? match);
+  if (value === '~') value = home;
+  else if (/^~[\\/]/.test(value)) value = home + '/' + value.slice(2);
+  return value.split('\\').join('/');
+}
+
+/**
+ * Expand registry-declared installation/config paths for an agent on the current platform.
+ */
+export function resolveAgentDetectPaths(agent, { home = '', platform = process.platform, env = process.env } = {}) {
+  const candidates = [...(agent?.detect_paths ?? []), ...((agent?.detect_paths_by_platform ?? {})[platform] ?? [])];
+  return candidates.map((candidate) => expandRegistryPath(candidate, { home, env }));
 }

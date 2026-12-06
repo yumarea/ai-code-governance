@@ -1,6 +1,6 @@
 import { SUPPORTED_INTERACTION_LANGUAGES } from '../constants.mjs';
 import { governanceCommand } from '../generator.mjs';
-import { classifyProject, detectSurfaceSignals, projectSourcePaths, verificationNpmCommands } from '../modules/repository/index.mjs';
+import { classifyProject, detectSurfaceSignals, projectSourcePaths, trustedVerificationCommands } from '../modules/repository/index.mjs';
 import { usageError } from '../kernel/index.mjs';
 import { clientGovernanceMatchers } from '../catalogs/index.mjs';
 import { localizePrerequisites } from '../modules/diagnostics/preflight.mjs';
@@ -159,7 +159,7 @@ export function addReadOnlyGuidance(kind, result, scan, { locale: requestedLocal
   const scanComplete = scan.scanBudget?.complete !== false
     && (scan.repositoryFamily?.issues?.length ?? 0) === 0
     && (scan.governanceUnits ?? []).every((unit) => ['scanned', 'uninitialized'].includes(unit.status));
-  const allowedVerificationCommands = verificationNpmCommands(scan.commands)
+  const allowedVerificationCommands = trustedVerificationCommands(scan.commands)
     .map((candidate) => candidate.command)
     .sort((left, right) => left.localeCompare(right));
   const nextSteps = [];

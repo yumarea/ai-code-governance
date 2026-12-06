@@ -397,8 +397,8 @@ export function checkProject(scan, options = {}) {
     const contextMap = readText(path.join(scan.root, 'docs/ai/context-map.yaml'), '');
     const contextMapRouting = contextMapStructure(contextMap);
     contextUsage = contextBudgetUsage(scan.root, contextMapRouting, contextMap);
-    if (Number.isSafeInteger(contextUsage.declared.profile) && contextUsage.conditional.effectiveBehaviorChangeTokens > contextUsage.declared.profile) {
-      warnings.push(`context budget: behavior_change closure is about ${contextUsage.profiles.behavior_change} tokens, and conditional routes can add ${contextUsage.conditional.files} files (~${contextUsage.conditional.tokens} tokens) for about ${contextUsage.conditional.effectiveBehaviorChangeTokens} tokens, above context_budget.profile_max_tokens ${contextUsage.declared.profile}; conditional routes load on demand and are not bounded by the declared ceiling`);
+    if (Number.isSafeInteger(contextUsage.declared.profile) && contextUsage.conditional.effectiveSingleConditionTokens > contextUsage.declared.profile) {
+      warnings.push(`context budget: behavior_change closure is about ${contextUsage.profiles.behavior_change} tokens, and conditional group ${contextUsage.conditional.maxConditionGroup} adds ~${contextUsage.conditional.maxConditionTokens} tokens for about ${contextUsage.conditional.effectiveSingleConditionTokens} tokens, above context_budget.profile_max_tokens ${contextUsage.declared.profile}; keep each conditional route group bounded`);
     }
     for (const issue of contextMapStructureIssues(contextMapRouting, gateAssertions, config.governanceFootprint ?? 'compact')) {
       structureErrors.push(`docs/ai/context-map.yaml: ${issue}`);

@@ -29,30 +29,27 @@ export function rootInstructions(config) {
 本区块由 \`aicg\` 管理，区块外的项目专属内容会保留。
 
 - 主助手每轮先负责选角色。任务有一定复杂度，分工或独立复核能明显提高效率或质量，或用户明确要求组队、分派子智能体或独立子智能体评审时，使用 \`${TASK_TEAM_SKILL_PATH}\`。其余简单任务直接处理。尊重用户单独执行的要求。
-- 治理正典：\`${config.canonicalRoot}/\`
-- 从 \`${config.canonicalRoot}/context-map.yaml\` 的 \`ordinary\` 配置开始，仅在任务需要时加载更大的配置。
-- 交付流程见 \`docs/WORKFLOW.md\`：需求分析、页面设计、架构师 PK 与 plan、任务拆分与开发、测试、修复都在这一份文档里。
-- 工作流需要的 AICG 命令不可用时，暂停该步骤并请用户明确安装。日常工作不得临时下载包。
+- 治理正典：\`${config.canonicalRoot}/\`；从 \`${config.canonicalRoot}/context-map.yaml\` 的 \`ordinary\` 开始按需加载，交付流程见 \`docs/WORKFLOW.md\`。
+- 所需 AICG 命令不可用时暂停该步骤并请用户明确安装，不得临时下载包。
 - ${taskRoutingSummary(config)}
-- 任务路由前按 \`docs/ai/routing/task-semantics.md\` 自动理解原文并生成语义评估，带 \`--assessment\` 路由；无需用户选语言或写 JSON。
+- 路由前按 \`docs/ai/routing/task-semantics.md\` 自动生成 \`--assessment\`，不要让用户选语言或写 JSON。
 - 每轮首条实质回复和最终答复的首行写“当前角色：role-id（原因）”，列出实际角色。角色变化时在继续回复前同样写明。一词短答、拒绝和恢复也适用。角色称谓不代表真人审核或授权。
-- 只有负责人决策确实缺失时才向其确认；用业务语言说明改什么、影响什么、有什么风险，并给出 2-3 个选项；不要暴露 planHash、manifest、adaptiveDecisions 等内部字段名或证据哈希。
-- “更新治理框架”已授权当前仓库内常规、非破坏性更新。检查源码和决策，预览后更新相关开发文档、Skill 和受管文件，运行测试并保存报告。删除、迁移、覆盖非受管文件或新增外部访问须另行确认。
-- 客户端适配器由工具生成。修改正典后运行 \`${syncCommand}\`，不要直接编辑适配器。
+- 仅缺失负责人决策时用业务语言给出 2-3 个选项确认；勿暴露 planHash、manifest 等内部字段。
+- “更新治理框架”授权当前仓库内常规非破坏性更新（删除、迁移、覆盖非受管文件或外网访问需另确认）。
+- 修改正典后运行 \`${syncCommand}\`，勿直接编辑客户端适配器。
 `;
   return `## ${languageTitle(config, 'AI 编码治理', 'AI coding governance')}
 
 This block is managed by \`aicg\`. Project-specific content outside this block is preserved.
 
 - The main assistant owns the request and selects roles. When the task is nontrivial, delegation or independent review can materially improve speed or quality, or the user explicitly requests team execution, subagent delegation, or independent subagent review, use \`${TASK_TEAM_SKILL_PATH}\`. Handle other simple tasks directly. Honor solo requests.
-- Use \`ordinary\` in \`${config.canonicalRoot}/context-map.yaml\`. Load deeper guidance as needed.
-- Follow \`docs/WORKFLOW.md\` for delivery.
-- If the required AICG command is unavailable, stop that step and request an explicit install. Never fetch it during daily work.
+- Start from \`ordinary\` in \`${config.canonicalRoot}/context-map.yaml\` and follow \`docs/WORKFLOW.md\` for delivery.
+- If the required AICG command is unavailable, stop that step and request an explicit install; never fetch it during daily work.
 - ${taskRoutingSummary(config)}
-- Before every route, follow \`docs/ai/routing/task-semantics.md\`: interpret original text and generate \`--assessment\` automatically. Never ask users for language selection or JSON.
+- Generate \`--assessment\` automatically via \`docs/ai/routing/task-semantics.md\` before routing; never ask users for language selection or JSON.
 - Start each turn's first substantive reply and final answer with "Active roles: role-id (reason)". Keep it for one-word requests. Repeat after role changes. Roles convey no human review or authority.
-- Ask only for missing owner decisions. Explain the impact and give 2-3 options in business terms. Keep internal fields and digests out of the conversation.
-- "Update the governance framework" authorizes routine, non-destructive updates here. Inspect source and decisions, preview and update affected docs, Skills and managed files, then test and save the report. Confirm deletion, migration, foreign-file overwrites or new external access separately.
+- Ask only for missing owner decisions in business terms (2-3 options); keep internal fields and digests out of chat.
+- "Update the governance framework" authorizes routine, non-destructive updates here (confirm deletion, migration, foreign overwrites, or external access separately).
 - Change canonical sources and run \`${syncCommand}\` to refresh generated adapters.
 `;
 }
@@ -375,6 +372,7 @@ export function standardsForPack(pack, selected) {
   if (id === 'generic-unknown') return selected.filter(({ standard }) => standard.appliesTo.always);
   return selected.filter(({ standard }) => {
     if (standard.appliesTo.always) return true;
+    if (Array.isArray(standard.ownedByPacks)) return standard.ownedByPacks.includes(id);
     const packages = standard.appliesTo.packagesAny ?? [];
     const dependencies = standard.appliesTo.dependenciesAny ?? [];
     if (id === 'frontend-vue') return packages.some((name) => ['vue', 'pinia', 'vue-router', 'nuxt'].includes(name));
@@ -382,6 +380,9 @@ export function standardsForPack(pack, selected) {
     if (id === 'frontend-angular') return packages.some((name) => name.startsWith('@angular/'));
     if (id === 'backend-java') return dependencies.some((item) => ['maven', 'gradle'].includes(item.ecosystem));
     if (id === 'platform-dotnet') return dependencies.some(item => item.ecosystem === 'dotnet');
+    if (id === 'backend-python') return dependencies.some((item) => item.ecosystem === 'python');
+    if (id === 'backend-go') return dependencies.some((item) => item.ecosystem === 'go');
+    if (id === 'platform-rust') return dependencies.some((item) => item.ecosystem === 'cargo');
     if (id === 'backend-node') return packages.some((name) => !['react', 'react-dom', 'vue', 'pinia', 'vue-router', 'nuxt', 'next', '@mantine/core', '@mantine/form'].includes(name) && !name.startsWith('@angular/'));
     // Unmapped packs receive only the generic baseline until their exact framework
     // ownership has been reviewed; a nearby language is not enough to borrow Skills.

@@ -154,10 +154,10 @@ v3.1 不自动比 v3.0 更可靠；`active` 也不等于 `certified`。当前 v3
 
 | 能力包 | 成熟度候选 | 声明证据 | 评估记录 | 标准技能覆盖 | 场景证据 | 未决缺口数 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `frontend-react` | `detected` | `unverified` | `none` | `partial` | `synthetic-only` | 3 |
+| `frontend-react` | `detected` | `unverified` | `none` | `partial` | `synthetic-only` | 2 |
 | `frontend-vue` | `detected` | `unverified` | `none` | `unverified` | `none` | 2 |
 | `frontend-angular` | `detected` | `unverified` | `none` | `unverified` | `none` | 2 |
-| `backend-node` | `detected` | `unverified` | `none` | `partial` | `synthetic-only` | 4 |
+| `backend-node` | `detected` | `unverified` | `none` | `partial` | `synthetic-only` | 3 |
 | `backend-java` | `detected` | `unverified` | `none` | `unverified` | `none` | 4 |
 | `frontend-svelte` | `unverified` | `unverified` | `none` | `none` | `none` | 0 |
 | `backend-python` | `unverified` | `unverified` | `none` | `none` | `none` | 0 |
@@ -169,6 +169,7 @@ v3.1 不自动比 v3.0 更可靠；`active` 也不等于 `certified`。当前 v3
 | `platform-hybrid-mobile` | `unverified` | `unverified` | `none` | `none` | `none` | 0 |
 | `platform-desktop` | `unverified` | `unverified` | `none` | `none` | `none` | 0 |
 | `platform-c-cpp` | `unverified` | `unverified` | `none` | `none` | `none` | 0 |
+| `platform-rust` | `unverified` | `unverified` | `none` | `none` | `none` | 0 |
 | `generic-unknown` | `detected` | `unverified` | `none` | `unverified` | `none` | 3 |
 
 <!-- END GENERATED: capability-coverage-summary -->

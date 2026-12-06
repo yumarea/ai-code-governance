@@ -10,7 +10,7 @@ import { classifyProject } from '../../project-assessment.mjs';
 import { buildExecutionPlan } from '../../execution-plan.mjs';
 import { buildGovernanceHandoff } from '../../modules/governance/handoff-prompt.mjs';
 import { buildTemplate, safeOutput } from './configuration.mjs';
-import { optionalBundledSkills } from '../../catalogs/index.mjs';
+import { optionalBundledSkills, resolveAgentDetectPaths } from '../../catalogs/index.mjs';
 import { applyRepositoryFamilyInit, detectsRepositoryFamily, initCommand, prepareInit, prepareRepositoryFamilyInit } from './init.mjs';
 import { clientSupportFromClients, inspectManagedConfigTrust, loadExistingConfig, mergeConfig, normalizeClientSupport } from '../shared.mjs';
 
@@ -27,7 +27,7 @@ let scanProgress = null;
  * so registering a client still needs no generator branch; this list only decides what the
  * visual editor offers.
  */
-const CONFIG_UI_CLIENTS = ['deepseek', 'codex', 'cursor', 'claude-code', 'github-copilot'];
+const CONFIG_UI_CLIENTS = ['deepseek', 'codex', 'cursor', 'claude-code', 'github-copilot', 'antigravity'];
 const MAX_BODY = 128 * 1024;
 const IDLE_MS = 30 * 60 * 1000;
 const ASSETS = new Map([
@@ -71,31 +71,13 @@ async function readBody(request) {
  * Windows %VAR%. Separators are normalised to /, which Node filesystem calls accept on
  * every platform, so a Windows drive path stays comparable in unit tests.
  */
-function expandPath(candidate, { home, env }) {
-  let value = String(candidate)
-    .replace(/[%]([A-Za-z_][A-Za-z0-9_]*)[%]/g, (match, name) => env[name] ?? match)
-    .replace(/[$][{]([A-Za-z_][A-Za-z0-9_]*)[}]|[$]([A-Za-z_][A-Za-z0-9_]*)/g, (match, braced, bare) => env[braced ?? bare] ?? match);
-  if (value === '~') value = home;
-  else if (/^~[\\/]/.test(value)) value = home + '/' + value.slice(2);
-  return value.split('\\').join('/');
-}
-
-/**
- * Clients present on this machine, in registry order.
- *
- * A CLI on PATH and a desktop app or user config directory are separate signals: desktop-only
- * installs (Codex, Claude Code, DSH) never expose a command, but the owner still uses them.
- * The command wins when both match so the evidence names the stronger signal. detect_paths runs
- * on every platform; detect_paths_by_platform[platform] only on that one.
- */
 export function detectInstalledClients(registry, { commandExists: hasCommand, pathExists, home, platform = process.platform, env = process.env } = {}) {
   const present = [];
   for (const agent of registry.agents) {
     if (agent.id === 'generic') continue;
     const command = (agent.detect_commands ?? []).find((candidate) => hasCommand(candidate));
     if (command) { present.push({ id: agent.id, via: 'command' }); continue; }
-    const candidates = [...(agent.detect_paths ?? []), ...((agent.detect_paths_by_platform ?? {})[platform] ?? [])];
-    const match = candidates.map((candidate) => expandPath(candidate, { home, env })).find((candidate) => pathExists(candidate));
+    const match = resolveAgentDetectPaths(agent, { home, platform, env }).find((candidate) => pathExists(candidate));
     if (match) present.push({ id: agent.id, via: 'path', path: match });
   }
   return present;

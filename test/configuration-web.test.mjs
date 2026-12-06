@@ -58,7 +58,7 @@ test('visual editor serves loopback UI and enforces save, preview, exact approva
     assert.equal(boot.scanComplete, true);
     // The tool chooser is curated and ordered, and a greenfield project has no code to scan,
     // so its stacks start unselected for the owner to choose.
-    assert.deepEqual(boot.agents.map((agent) => agent.id), ['deepseek', 'codex', 'cursor', 'claude-code', 'github-copilot']);
+    assert.deepEqual(boot.agents.map((agent) => agent.id), ['deepseek', 'codex', 'cursor', 'claude-code', 'github-copilot', 'antigravity']);
     assert.deepEqual(boot.template.stacks, []);
     // A greenfield owner cannot save without choosing a stack; the scanner fallback is an
     // explicit choice here, not a default.
@@ -248,11 +248,14 @@ test('the page defaults the tool selection to locally installed clients in curat
       return { status: response.status, value: await response.json() };
     };
     const { value: boot } = await request('bootstrap');
-    assert.deepEqual(boot.agents.map((agent) => agent.id), ['deepseek', 'codex', 'cursor', 'claude-code', 'github-copilot']);
+    assert.deepEqual(boot.agents.map((agent) => agent.id), ['deepseek', 'codex', 'cursor', 'claude-code', 'github-copilot', 'antigravity']);
     // Detection keeps registry order internally, and the curated list is what the page renders.
-    assert.deepEqual(boot.detectedClients, ['cursor', 'deepseek']);
-    assert.deepEqual(boot.template.clients, ['cursor', 'deepseek']);
-    assert.deepEqual(boot.template.clientSupport.selectedClients, ['cursor', 'deepseek']);
+    // Host-installed apps under /Applications may also appear alongside fakeHome directories.
+    assert.ok(boot.detectedClients.includes('cursor'));
+    assert.ok(boot.detectedClients.includes('deepseek'));
+    assert.ok(boot.detectedClients.indexOf('cursor') < boot.detectedClients.indexOf('deepseek'));
+    assert.deepEqual(boot.template.clients, boot.detectedClients);
+    assert.deepEqual(boot.template.clientSupport.selectedClients, boot.detectedClients);
     assert.equal((await request('close', {})).status, 200);
   } finally {
     child.kill();

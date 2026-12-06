@@ -9,7 +9,7 @@ import { executeVerificationProcess, runGit, runNpmScript } from '../../adapters
 import { assertNoLinkAncestor, readJson, sameSnapshot, snapshotPath } from '../../adapters/filesystem/index.mjs';
 import { CONFIG_PATH, PACKAGE_ROOT, TOOL_VERSION } from '../../constants.mjs';
 import { clientGovernanceMatchers } from '../../catalogs/index.mjs';
-import { isProductionScopePath, scanProject, SURFACE_EVIDENCE_MARKER_PREFIX, verificationNpmCommands } from '../repository/index.mjs';
+import { isProductionScopePath, scanProject, SURFACE_EVIDENCE_MARKER_PREFIX, trustedVerificationCommands } from '../repository/index.mjs';
 import { writeAtomicFile } from '../../adapters/filesystem/index.mjs';
 import { usageError } from '../../kernel/index.mjs';
 import { isSafeRelative, normalizeRelative, sha256, stableJson } from '../../shared/index.mjs';
@@ -444,12 +444,7 @@ const NPM_SHORTHANDS = new Map([
 ]);
 
 function safeVerifications(scan) {
-  const safeNpmIds = new Set(verificationNpmCommands(scan.commands).map((candidate) => candidate.verification.id));
-  return scan.commands.filter((candidate) => (
-    candidate.verification?.purpose?.includes('verification')
-    && candidate.verification?.trust?.level === 'structurally-trusted'
-    && (candidate.source !== 'package.json' || safeNpmIds.has(candidate.verification.id))
-  ))
+  return trustedVerificationCommands(scan.commands)
     .sort((left, right) => left.command.localeCompare(right.command));
 }
 

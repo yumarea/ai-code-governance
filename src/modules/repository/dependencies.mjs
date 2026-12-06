@@ -16,7 +16,7 @@ function boundedText(root, file, limit) {
   } finally { fs.closeSync(fd); }
 }
 
-const MANIFESTS = /^(?:package\.json|package-lock\.json|npm-shrinkwrap\.json|composer\.json|[^/]+\.csproj|Package\.swift|Podfile|CMakeLists\.txt|pubspec\.yaml|pom\.xml|(?:build|settings)\.gradle(?:\.kts)?|gradle\.lockfile|go\.mod|go\.sum|Pipfile|manage\.py|pyproject\.toml|requirements[^/]*\.txt|poetry\.lock|uv\.lock)$/;
+const MANIFESTS = /^(?:package\.json|package-lock\.json|npm-shrinkwrap\.json|composer\.json|[^/]+\.csproj|Package\.swift|Podfile|CMakeLists\.txt|pubspec\.yaml|pom\.xml|(?:build|settings)\.gradle(?:\.kts)?|gradle\.lockfile|go\.mod|go\.sum|Cargo\.toml|Cargo\.lock|Pipfile|manage\.py|pyproject\.toml|requirements[^/]*\.txt|poetry\.lock|uv\.lock)$/;
 const tag = (text, name) => text.match(new RegExp(`<${name}\\b[^>]*>\\s*([^<]+?)\\s*</${name}>`))?.[1] ?? null;
 
 export function dependencyFacts(root, files, limit) {
@@ -102,6 +102,34 @@ export function dependencyFacts(root, files, limit) {
         // go.sum records downloaded checksums, including historical versions. It
         // does not prove module selection and cannot resolve a go.mod requirement.
         continue;
+      } else if (base === 'Cargo.toml') {
+        const source = withoutComments(text, { hash: true });
+        const cargoTable = /^(dependencies|dev-dependencies|build-dependencies|workspace\.dependencies|target\.[^.\]]+\.(?:dev-|build-)?dependencies)$/;
+        const cargoNamedTable = /^(dependencies|dev-dependencies|build-dependencies|workspace\.dependencies)\.([A-Za-z0-9_-]+)$/;
+        for (const [, sectionRaw, body] of source.matchAll(/^\[([^\]\n]+)\]\s*\n([\s\S]*?)(?=^\[|$(?![\s\S]))/gm)) {
+          const section = sectionRaw.trim();
+          const named = section.match(cargoNamedTable);
+          if (named) {
+            const version = body.match(/^\s*version\s*=\s*["']([^"']+)["']/m)?.[1] ?? null;
+            add('cargo', named[2], version, { section: named[1] });
+            continue;
+          }
+          if (!cargoTable.test(section)) continue;
+          for (const line of body.split(/\r?\n/)) {
+            const inline = line.match(/^\s*([A-Za-z0-9_-]+)\s*=\s*\{([^}\n]*)\}/);
+            if (inline) {
+              const version = inline[2].match(/\bversion\s*=\s*["']([^"']+)["']/)?.[1] ?? null;
+              add('cargo', inline[1], version, { section });
+              continue;
+            }
+            const direct = line.match(/^\s*([A-Za-z0-9_-]+)\s*=\s*["']([^"']+)["']/);
+            if (direct) add('cargo', direct[1], direct[2], { section });
+          }
+        }
+      } else if (base === 'Cargo.lock') {
+        for (const block of text.split(/^\[\[package\]\]\s*$/m).slice(1)) {
+          lock('cargo', block.match(/^name\s*=\s*["']([^"']+)["']/m)?.[1], block.match(/^version\s*=\s*["']([^"']+)["']/m)?.[1]);
+        }
       } else if (['poetry.lock', 'uv.lock'].includes(base)) {
         for (const block of text.split(/^\[\[package\]\]\s*$/m).slice(1)) {
           lock('python', block.match(/^name\s*=\s*["']([^"']+)["']/m)?.[1], block.match(/^version\s*=\s*["']([^"']+)["']/m)?.[1]);

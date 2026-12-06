@@ -17,7 +17,7 @@ test('fresh all-client scope includes Copilot but legacy selection remains uncha
   context.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const scan = scanProject(root);
   assert.deepEqual(allBuiltInClientIds(loadAgentRegistry()), [
-    'codex', 'claude-code', 'cursor', 'github-copilot',
+    'codex', 'claude-code', 'cursor', 'github-copilot', 'antigravity',
   ]);
   const legacy = { ...defaultConfig(scan), clients: ['codex', 'claude-code', 'cursor'] };
   assert.deepEqual(validateConfig(legacy).clients, legacy.clients);

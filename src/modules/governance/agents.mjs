@@ -153,9 +153,9 @@ const ROLES = [
 ];
 
 const FRONTEND_STACK = /^frontend-|^platform-(?:hybrid-mobile|desktop|android|ios)$/;
-const BACKEND_STACK = /^backend-/;
+const BACKEND_STACK = /^backend-|^platform-rust$/;
 const FRONTEND_FILE = /\.(?:tsx|jsx|vue|svelte|css|scss|less|html)$/i;
-const BACKEND_FILE = /\.(?:java|go|rb|php|py|cs)$/i;
+const BACKEND_FILE = /\.(?:java|go|rb|php|py|cs|rs)$/i;
 const TEST_FILE = /(?:^|\/)(?:test|tests|spec|specs)\//;
 // Directory names that describe a layer rather than a business capability. They never become a
 // development unit in the role context or a candidate project role.

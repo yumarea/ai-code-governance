@@ -244,6 +244,22 @@ export function contextBudgetUsage(root, structure, contextMapContent) {
   const conditionalPaths = profileConditionalClosure(structure, 'behavior_change');
   let conditionalTokens = 0;
   for (const relative of conditionalPaths) conditionalTokens += estimateTokens(read(relative));
+  const conditionGroups = {};
+  let maxConditionGroup = null;
+  let maxConditionTokens = 0;
+  for (const line of structure.profiles.get('behavior_change')?.lines ?? []) {
+    const match = line.match(/^      ([A-Za-z0-9_-]+):\s*$/);
+    if (!match) continue;
+    const group = match[1];
+    const groupPaths = profileConditionalPaths(structure, 'behavior_change', group);
+    let groupTokens = 0;
+    for (const relative of groupPaths) groupTokens += estimateTokens(read(relative));
+    conditionGroups[group] = { files: groupPaths.size, tokens: groupTokens };
+    if (groupTokens > maxConditionTokens) {
+      maxConditionTokens = groupTokens;
+      maxConditionGroup = group;
+    }
+  }
   return {
     startup: tokens('base'),
     profiles,
@@ -257,6 +273,10 @@ export function contextBudgetUsage(root, structure, contextMapContent) {
       files: conditionalPaths.size,
       tokens: conditionalTokens,
       effectiveBehaviorChangeTokens: (profiles.behavior_change ?? 0) + conditionalTokens,
+      conditionGroups,
+      maxConditionGroup,
+      maxConditionTokens,
+      effectiveSingleConditionTokens: (profiles.behavior_change ?? 0) + maxConditionTokens,
     },
   };
 }

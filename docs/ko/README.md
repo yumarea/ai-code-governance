@@ -8,7 +8,7 @@
   <a href="../../README.md">English</a> · <a href="../zh-CN/README.md">简体中文</a> · <a href="../ja/README.md">日本語</a> · <strong>한국어</strong> · <a href="../fr/README.md">Français</a>
 </p>
 
-Codex, Claude Code, Cursor, GitHub Copilot, DeepSeek Harness에 공통 지침을 설정할 수 있습니다. AICG는 저장소를 스캔하고 변경될 파일을 미리 보여 주며, 영향이 큰 변경에는 승인과 검증을 요구합니다.
+Codex, Claude Code, Cursor, GitHub Copilot, Google Antigravity, DeepSeek Harness에 공통 지침을 설정할 수 있습니다. AICG는 저장소를 스캔하고 변경될 파일을 미리 보여 주며, 영향이 큰 변경에는 승인과 검증을 요구합니다.
 
 [빠른 시작](#빠른-시작) · [주요 기능](#주요-기능) · [언어 설정](#언어-설정)
 

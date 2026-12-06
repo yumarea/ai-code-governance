@@ -28,46 +28,243 @@ function sourceSnapshot(source) {
   };
 }
 
-const IMPLEMENTATION_EXAMPLES = {
+const UNIVERSAL_IMPLEMENTATION_EXAMPLES = {
   'proportionate-design': {
-    language: 'typescript',
-    correct: `async function renameMember(members: MemberRepository, input: RenameMember) {
+    typescript: {
+      language: 'typescript',
+      correct: `async function renameMember(members: MemberRepository, input: RenameMember) {
   const name = input.name.trim();
   if (!name) throw new Error('A member name is required');
   return members.rename(input.id, name); // policy uses a real persistence boundary
 }`,
-    incorrect: `interface MemberMarker {} // no behavior or consumer contract
+      incorrect: `interface MemberMarker {} // no behavior or consumer contract
 class UniversalMemberPluginFactory {
   // Hypothetical backends add layers to a single local operation.
   create(kind: string) { return new MemberPlugin(new MemberFacade()); }
 }`,
+    },
+    python: {
+      language: 'python',
+      correct: `def rename_member(members: MemberRepository, member_id: str, raw_name: str) -> Member:
+    name = raw_name.strip()
+    if not name:
+        raise ValueError("member name is required")
+    return members.rename(member_id, name)`,
+      incorrect: `class AbstractUniversalPluginFactory:
+    def build_adapter(self, backend_kind: str):
+        return MemberFacadeProxy(PluginRegistry.resolve(backend_kind))`,
+    },
+    go: {
+      language: 'go',
+      correct: `func RenameMember(ctx context.Context, store MemberStore, id, rawName string) error {
+\tname := strings.TrimSpace(rawName)
+\tif name == "" {
+\t\treturn errors.New("member name is required")
+\t}
+\treturn store.Rename(ctx, id, name)
+}`,
+      incorrect: `type UniversalStrategyFactory interface {
+\tBuildAdapter(kind string) MemberPipelineProxy
+}`,
+    },
+    rust: {
+      language: 'rust',
+      correct: `pub fn rename_member(store: &mut impl MemberStore, id: &str, raw_name: &str) -> Result<Member, DomainError> {
+    let name = raw_name.trim();
+    if name.is_empty() {
+        return Err(DomainError::EmptyName);
+    }
+    store.rename(id, name)
+}`,
+      incorrect: `pub trait UniversalBackendFactory {
+    fn create_proxy(&self, kind: &str) -> Box<dyn MemberPluginFacade>;
+}`,
+    },
+    java: {
+      language: 'java',
+      correct: `public Member renameMember(MemberRepository members, String id, String rawName) {
+  String name = rawName == null ? "" : rawName.trim();
+  if (name.isEmpty()) throw new IllegalArgumentException("member name is required");
+  return members.rename(id, name);
+}`,
+      incorrect: `public interface UniversalAdapterFactory {
+  MemberPipelineProxy createForBackend(String backendKind);
+}`,
+    },
+    csharp: {
+      language: 'csharp',
+      correct: `public Task<Member> RenameMemberAsync(IMemberStore store, string id, string rawName, CancellationToken ct)
+{
+    var name = rawName.Trim();
+    if (string.IsNullOrEmpty(name)) throw new ArgumentException("A member name is required", nameof(rawName));
+    return store.RenameAsync(id, name, ct);
+}`,
+      incorrect: `public interface IUniversalAdapterFactory
+{
+    IMemberFacade CreatePluginProxy(string backendKind);
+}`,
+    },
   },
   'module-boundaries': {
-    language: 'typescript',
-    correct: `// application/member-service.ts: depend on a public boundary.
+    typescript: {
+      language: 'typescript',
+      correct: `// application/member-service.ts: depend on a public boundary.
 import { MemberRepository } from '@sample/members';
 export function rename(repo: MemberRepository, id: string, name: string) {
   return repo.rename(id, name);
 }`,
-    incorrect: `// A UI consumer bypasses the application boundary and owns SQL policy.
+      incorrect: `// A UI consumer bypasses the application boundary and owns SQL policy.
 import { connection } from '@sample/members/internal/database';
 export function onRename(id: string, name: string) {
   return connection.query('update members set name = ? where id = ?', [name, id]);
 }`,
+    },
+    python: {
+      language: 'python',
+      correct: `# app/services/member_service.py depends on a public repository protocol.
+from app.members import MemberRepository
+
+def rename(repo: MemberRepository, member_id: str, name: str) -> None:
+    repo.rename(member_id, name)`,
+      incorrect: `# Route handler reaches directly into private DB internals and runs raw SQL.
+from app.members._internal.db import raw_connection
+
+def on_rename(member_id: str, name: str) -> None:
+    raw_connection.execute("update members set name = %s where id = %s", (name, member_id))`,
+    },
+    go: {
+      language: 'go',
+      correct: `// internal/app/member_service.go calls the exported package contract.
+import "example.org/app/internal/members"
+
+func Rename(repo members.Repository, id, name string) error {
+\treturn repo.Rename(id, name)
+}`,
+      incorrect: `// HTTP handler bypasses service policy and issues raw SQL directly.
+func HandleRename(db *sql.DB, id, name string) error {
+\t_, err := db.Exec("UPDATE members SET name = $1 WHERE id = $2", name, id)
+\treturn err
+}`,
+    },
+    rust: {
+      language: 'rust',
+      correct: `// Service module accepts a trait or public crate boundary.
+use crate::members::MemberRepository;
+
+pub fn rename(repo: &mut impl MemberRepository, id: &str, name: &str) -> Result<(), RepoError> {
+    repo.rename(id, name)
+}`,
+      incorrect: `// CLI handler bypasses module privacy and mutates internal storage directly.
+pub fn handle_rename(conn: &mut crate::members::internal_db::Conn, id: &str, name: &str) {
+    let _ = conn.execute_raw("UPDATE members SET name = ?1 WHERE id = ?2", (name, id));
+}`,
+    },
+    java: {
+      language: 'java',
+      correct: `// Depend on the exported service/repository interface rather than internal mappers.
+public final class MemberService {
+  private final MemberRepository members;
+  public void rename(String id, String name) { members.rename(id, name); }
+}`,
+      incorrect: `// Controller directly opens an internal connection and runs ad-hoc SQL.
+public void onRename(DataSource ds, String id, String name) throws SQLException {
+  try (var st = ds.getConnection().prepareStatement("UPDATE members SET name = ?")) { st.executeUpdate(); }
+}`,
+    },
+    csharp: {
+      language: 'csharp',
+      correct: `public sealed class MemberService(IMemberRepository members)
+{
+    public Task RenameAsync(string id, string name, CancellationToken ct) => members.RenameAsync(id, name, ct);
+}`,
+      incorrect: `public async Task OnRename(SqlConnection conn, string id, string name)
+{
+    await using var cmd = new SqlCommand("UPDATE members SET name = @name", conn);
+    await cmd.ExecuteNonQueryAsync();
+}`,
+    },
   },
   'component-reuse': {
-    language: 'typescript',
-    correct: `type SaveResult = { status: 'saved' } | { status: 'rejected'; reason: string };
+    typescript: {
+      language: 'typescript',
+      correct: `type SaveResult = { status: 'saved' } | { status: 'rejected'; reason: string };
 async function onSave(editor: MemberEditor, save: (value: MemberInput) => Promise<SaveResult>) {
   const result = await save(editor.value);
   editor.show(result); // one consumer renders the effective outcome
 }`,
-    incorrect: `async function onSave(editor: any) {
+      incorrect: `async function onSave(editor: any) {
   await database.write(editor.fields); // duplicated business policy and persistence
   globalState.saved = true;
   editor.show('Saved'); // an empty or rejected result becomes success
 }`,
+    },
+    python: {
+      language: 'python',
+      correct: `def on_save(editor: MemberEditor, save: Callable[[MemberInput], SaveResult]) -> None:
+    result = save(editor.read())
+    editor.render(result)  # one handler renders the real typed result`,
+      incorrect: `def on_save(editor: dict) -> None:
+    db.write(editor)  # duplicated validation and persistence
+    global_cache["saved"] = True
+    editor["status"] = "saved"  # masks failures as success`,
+    },
+    go: {
+      language: 'go',
+      correct: `func OnSave(ctx context.Context, editor Editor, save func(context.Context, MemberInput) (SaveResult, error)) error {
+\tresult, err := save(ctx, editor.Input())
+\tif err != nil {
+\t\treturn err
+\t}
+\treturn editor.Render(result)
+}`,
+      incorrect: `func OnSave(editor map[string]any) {
+\t_ = db.Write(editor) // ignores errors and duplicates persistence policy
+\tglobalSaved = true
+\teditor["status"] = "saved"
+}`,
+    },
+    rust: {
+      language: 'rust',
+      correct: `pub fn on_save(editor: &mut impl MemberEditor, save: impl FnOnce(MemberInput) -> Result<SaveResult, SaveError>) {
+    match save(editor.input()) {
+        Ok(result) => editor.render_saved(&result),
+        Err(err) => editor.render_error(&err),
+    }
+}`,
+      incorrect: `pub fn on_save(editor: &mut MemberForm) {
+    let _ = global_db_write(editor); // discards Result and mutates globals
+    editor.status = "saved".into();
+}`,
+    },
+    java: {
+      language: 'java',
+      correct: `public void onSave(MemberEditor editor, MemberSaver saver) {
+  SaveResult result = saver.save(editor.readInput());
+  editor.showResult(result);
+}`,
+      incorrect: `public void onSave(Map<String, Object> editor) {
+  database.writeUnchecked(editor); // duplicated persistence and hidden failures
+  GlobalFlags.saved = true;
+  editor.put("status", "Saved");
+}`,
+    },
+    csharp: {
+      language: 'csharp',
+      correct: `public async Task OnSaveAsync(IMemberEditor editor, IMemberSaver saver, CancellationToken ct)
+{
+    var result = await saver.SaveAsync(editor.ReadInput(), ct);
+    editor.ShowResult(result);
+}`,
+      incorrect: `public async void OnSave(dynamic editor)
+{
+    await Database.WriteAsync(editor); // async void hides errors and duplicates policy
+    GlobalState.Saved = true;
+}`,
+    },
   },
+};
+
+const IMPLEMENTATION_EXAMPLES = {
   'dotnet-development': {
     language: 'csharp',
     correct: `public async Task<SaveResult> SaveAsync(MemberInput input, CancellationToken cancellationToken)
@@ -80,6 +277,103 @@ async function onSave(editor: MemberEditor, save: (value: MemberInput) => Promis
     var connection = store.OpenAsync(CancellationToken.None).Result;
     _ = store.SaveAsync(connection, input, CancellationToken.None);
     view.Status = "Saved"; // no awaited outcome or resource owner
+}`,
+  },
+  'react-component-purity': {
+    language: 'tsx',
+    correct: `export function MemberSummary({ member }: { member: { id: string; name: string } }) {
+  const displayName = member.name.trim() || 'Unnamed member';
+  return <section data-member-id={member.id}>{displayName}</section>;
+}`,
+    incorrect: `export function MemberSummary({ member, cache }: { member: { id: string; name: string }; cache: Record<string, string> }) {
+  cache[member.id] = member.name; // mutating external inputs during render breaks purity
+  fetch(\`/api/members/\${member.id}/seen\`, { method: 'POST' }); // side effect during render
+  return <section>{member.name}</section>;
+}`,
+  },
+  'express-http-boundaries': {
+    language: 'typescript',
+    correct: `app.post('/items', async (req, res, next) => {
+  try {
+    const input = parseCreateItem(req.body);
+    const created = await itemService.create(input);
+    res.status(201).json(created);
+  } catch (error) {
+    next(error); // forward to centralized error middleware
+  }
+});`,
+    incorrect: `app.post('/items', async (req, res) => {
+  const row = await db.query(\`INSERT INTO items VALUES ('\${req.body.name}')\`);
+  res.json(row); // unvalidated input, inline SQL, and unhandled rejection
+});`,
+  },
+  'nextjs-app-router-boundaries': {
+    language: 'tsx',
+    correct: `// Server Component loads authorized data and passes serializable props to Client UI.
+import { ItemEditorClient } from './item-editor-client';
+
+export default async function ItemPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const item = await loadAuthorizedItem(id);
+  return <ItemEditorClient item={{ id: item.id, name: item.name }} />;
+}`,
+    incorrect: `'use client'; // marking the entire route subtree client leaks data fetching to the browser
+import { db } from '@/server/db';
+export default function ItemPage({ id }: { id: string }) {
+  return <div>{String(db)}</div>;
+}`,
+  },
+  'python-fastapi-contracts': {
+    language: 'python',
+    correct: `class CreateItemRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+
+@router.post("/items", response_model=ItemResponse, status_code=201)
+def create_item(payload: CreateItemRequest, service: ItemService = Depends(get_item_service)) -> ItemResponse:
+    return service.create(payload)`,
+    incorrect: `@router.post("/items")
+def create_item(payload: dict, db: Session = Depends(get_db)):
+    return db.execute(text(f"INSERT INTO items VALUES ('{payload['name']}')"))`,
+  },
+  'go-http-service-boundaries': {
+    language: 'go',
+    correct: `func (h *Handler) CreateItem(c *gin.Context) {
+\tvar req CreateItemRequest
+\tif err := c.ShouldBindJSON(&req); err != nil {
+\t\tc.JSON(http.StatusBadRequest, ErrorBody{Code: "invalid_request"})
+\t\treturn
+\t}
+\titem, err := h.service.Create(c.Request.Context(), req)
+\tif err != nil {
+\t\twriteDomainError(c, err)
+\t\treturn
+\t}
+\tc.JSON(http.StatusCreated, item)
+}`,
+    incorrect: `func CreateItem(c *gin.Context) {
+\tvar body map[string]any
+\t_ = c.BindJSON(&body) // ignores bind error, drops context.Context, embeds DB call
+\t_ = globalDB.Exec("INSERT INTO items VALUES (?)", body["name"])
+}`,
+  },
+  'rust-error-and-ownership-boundaries': {
+    language: 'rust',
+    correct: `#[derive(Deserialize)]
+pub struct CreateItemInput {
+    pub name: String,
+}
+
+pub fn create_item(store: &mut impl ItemStore, input: CreateItemInput) -> Result<Item, ServiceError> {
+    let trimmed = input.name.trim();
+    if trimmed.is_empty() {
+        return Err(ServiceError::InvalidName);
+    }
+    store.insert(trimmed).map_err(ServiceError::Storage)
+}`,
+    incorrect: `pub fn create_item(raw: &str) -> Item {
+    let parsed: serde_json::Value = serde_json::from_str(raw).unwrap(); // panics on malformed input
+    GLOBAL_ITEMS.lock().unwrap().push(parsed["name"].as_str().unwrap().to_string());
+    todo!()
 }`,
   },
   'spring-http-contracts': {
@@ -203,6 +497,12 @@ export function validateTechnicalStandardRegistry(registry) {
     if (typeof standard.title !== 'string' || !standard.title) throw usageError(`Technical standard ${standard.id} needs a title.`);
     const applies = standard.appliesTo;
     if (applies?.packsAny !== undefined) throw usageError(`Technical standard ${standard.id} must use exact package selectors, not broad stack selectors.`);
+    if (standard.ownedByPacks !== undefined) {
+      if (!Array.isArray(standard.ownedByPacks) || standard.ownedByPacks.some((id) => typeof id !== 'string' || !STANDARD_ID.test(id))
+        || new Set(standard.ownedByPacks).size !== standard.ownedByPacks.length) {
+        throw usageError(`Technical standard ${standard.id} has an invalid ownedByPacks list.`);
+      }
+    }
     const packagesAny = asSortedStrings(applies?.packagesAny);
     const dependenciesAny = applies?.dependenciesAny ?? [];
     if (!applies || (applies.always !== true && packagesAny.length === 0 && dependenciesAny.length === 0)) {
@@ -332,10 +632,24 @@ function skillProfile(standard) {
   return standard.profile ?? (standard.id === 'software-design-and-verification' || standard.id === 'professional-testing' ? 'workflow' : 'implementation');
 }
 
-function technicalSkill(standard, selection, snapshot, config, commands = []) {
+function primaryExampleLanguage(config, scan) {
+  const stackIds = asSortedStrings(config?.stacks?.length ? config.stacks : scan?.stacks?.map((stack) => stack.id));
+  if (stackIds.some((id) => ['frontend-react', 'frontend-vue', 'frontend-angular', 'frontend-svelte', 'backend-node'].includes(id))) return 'typescript';
+  if (stackIds.includes('platform-rust')) return 'rust';
+  if (stackIds.includes('backend-python')) return 'python';
+  if (stackIds.includes('backend-go')) return 'go';
+  if (stackIds.includes('backend-java')) return 'java';
+  if (stackIds.includes('platform-dotnet')) return 'csharp';
+  return 'typescript';
+}
+
+function technicalSkill(standard, selection, snapshot, config, commands = [], exampleLanguage = 'typescript') {
   const zh = config.artifactLanguage === 'zh-CN';
   const profile = skillProfile(standard);
-  const examples = IMPLEMENTATION_EXAMPLES[standard.id] ?? GENERIC_IMPLEMENTATION_EXAMPLE;
+  const examples = UNIVERSAL_IMPLEMENTATION_EXAMPLES[standard.id]?.[exampleLanguage]
+    ?? UNIVERSAL_IMPLEMENTATION_EXAMPLES[standard.id]?.typescript
+    ?? IMPLEMENTATION_EXAMPLES[standard.id]
+    ?? GENERIC_IMPLEMENTATION_EXAMPLE;
   const flow = standard.decisionFlow ?? (zh ? [
     '确认任务命中本 Skill 的技术证据和代码表面；不匹配则停止使用。',
     '读取相邻实现、测试和项目约定，区分已确认不变量与未验证假设。',
@@ -479,11 +793,12 @@ export function buildTechnicalStandardArtifacts(config, scan, registry = loadTec
     ...entry,
     standard: { ...entry.standard, ...(entry.standard.translations?.[config.artifactLanguage] ?? {}) },
   }));
+  const exampleLanguage = primaryExampleLanguage(config, scan);
   const rendered = new Map(selection.selected.map(({ standard, selection: reason }) => {
     // Reusable technical standards must not drift whenever a project script is
     // added or renamed. Exact repository commands live in the generated stack
     // router, while this full-owned standard keeps a stable verification handoff.
-    const skill = technicalSkill(standard, reason, selection.snapshot, config);
+    const skill = technicalSkill(standard, reason, selection.snapshot, config, [], exampleLanguage);
     standard.quality = skill.quality;
     return [standard.id, skill];
   }));
@@ -529,9 +844,10 @@ export function buildTechnicalStandardArtifacts(config, scan, registry = loadTec
 
 export function technicalStandardsSummary(scan, config, registry = loadTechnicalStandardRegistry()) {
   const selection = selectTechnicalStandards(scan, config, registry);
+  const exampleLanguage = primaryExampleLanguage(config, scan);
   selection.selected = selection.selected.map((entry) => {
     const standard = { ...entry.standard, ...(entry.standard.translations?.[config.artifactLanguage] ?? {}) };
-    const rendered = technicalSkill(standard, entry.selection, selection.snapshot, config);
+    const rendered = technicalSkill(standard, entry.selection, selection.snapshot, config, [], exampleLanguage);
     return { ...entry, standard: { ...standard, quality: rendered.quality } };
   });
   const manifest = technicalStandardsManifest(selection, config);

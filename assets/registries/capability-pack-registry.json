@@ -62,8 +62,8 @@
         "detectionSupport": "supported",
         "standardSkillCoverage": "partial",
         "scenarioEvidence": "synthetic-only",
-        "coveredPackages": ["react", "react-dom"],
-        "gaps": ["next framework-specific guidance", "gatsby framework-specific guidance", "real-project evidence"]
+        "coveredPackages": ["react", "react-dom", "next"],
+        "gaps": ["gatsby framework-specific guidance", "real-project evidence"]
       },
       "specialists": ["react", "web-build", "accessibility"],
       "validation_sources": ["package.json scripts", "workspace task runner", "existing CI documentation"],
@@ -122,14 +122,15 @@
       },
       "detect": {
         "manifest_any": ["package.json"],
+        "fallback_manifest_any": ["tsconfig.json"],
         "dependency_any": ["express", "@nestjs/core", "fastify", "koa", "hapi"]
       },
       "coverage": {
         "detectionSupport": "supported",
         "standardSkillCoverage": "partial",
         "scenarioEvidence": "synthetic-only",
-        "coveredPackages": ["@nestjs/core", "fastify"],
-        "gaps": ["Express technical-standard Skills", "Koa technical-standard Skills", "Hapi technical-standard Skills", "real-project evidence"]
+        "coveredPackages": ["@nestjs/core", "fastify", "express"],
+        "gaps": ["Koa technical-standard Skills", "Hapi technical-standard Skills", "real-project evidence"]
       },
       "specialists": ["nodejs", "api-contract", "application-security"],
       "validation_sources": ["package.json scripts", "workspace task runner", "test configuration"],
@@ -178,6 +179,7 @@
       "evidence": "unverified",
       "detect": {
         "manifest_any": ["pyproject.toml", "requirements.txt", "Pipfile", "manage.py"],
+        "fallback_manifest_any": ["pyproject.toml", "requirements.txt", "Pipfile"],
         "dependency_any": ["fastapi", "django", "flask"]
       },
       "specialists": ["python", "api-contract", "application-security"],
@@ -192,6 +194,7 @@
       "evidence": "unverified",
       "detect": {
         "manifest_any": ["go.mod", "go.work"],
+        "fallback_manifest_any": ["go.mod", "go.work"],
         "dependency_any": ["gin-gonic/gin", "labstack/echo", "gofiber/fiber"]
       },
       "specialists": ["go", "api-contract", "application-security"],
@@ -294,6 +297,20 @@
       },
       "specialists": ["c-cpp", "build-toolchain", "memory-safety", "hardware-testing"],
       "validation_sources": ["build system targets", "compiler diagnostics", "unit tests", "hardware-in-loop tests"],
+      "ui_catalog": null
+    },
+    {
+      "id": "platform-rust",
+      "family": "systems-rust",
+      "release": "v4",
+      "lifecycle": "roadmap",
+      "evidence": "unverified",
+      "detect": {
+        "manifest_any": ["Cargo.toml"],
+        "dependency_any": []
+      },
+      "specialists": ["rust", "cargo-build", "memory-safety", "application-security"],
+      "validation_sources": ["cargo test", "cargo clippy", "Cargo.toml"],
       "ui_catalog": null
     },
     {

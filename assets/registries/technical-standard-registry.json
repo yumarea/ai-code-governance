@@ -201,6 +201,7 @@
     },
     {
       "id": "dotnet-development",
+      "ownedByPacks": ["platform-dotnet"],
       "title": ".NET implementation and verification",
       "profile": "implementation",
       "appliesTo": {
@@ -322,6 +323,7 @@
     },
     {
       "id": "react-component-purity",
+      "ownedByPacks": ["frontend-react"],
       "translations": { "zh-CN": {
         "title": "React 组件纯度与副作用边界",
         "practices": ["保持渲染逻辑纯净：相同的 props、state 和 context 必须产生相同结果。", "渲染期间不得修改 props、state、context 或非局部值。", "用户引起的副作用放在事件处理器中，与外部系统的同步放在 Effects 中，并限制其作用范围。", "当独立状态、数据加载或业务策略形成独立变更原因时，拆分组件。"],
@@ -356,6 +358,7 @@
     },
     {
       "id": "mantine-ui-composition",
+      "ownedByPacks": ["frontend-react"],
       "translations": { "zh-CN": {
         "title": "Mantine 界面组合与表单边界",
         "practices": ["重复的视觉决策优先使用组件 API 和共享主题；重复或复杂样式移入局部 CSS 模块或主题扩展。", "不要将内联样式属性作为功能的主要样式系统。", "每个表单都应具备有类型的值模型、明确的校验错误、等待状态，以及唯一的提交副作用负责人。", "取消或替换过期的异步字段校验，并以服务端校验为准。"],
@@ -397,6 +400,7 @@
     },
     {
       "id": "nestjs-module-boundaries",
+      "ownedByPacks": ["backend-node"],
       "translations": { "zh-CN": {
         "title": "NestJS 模块边界",
         "practices": ["每项业务能力建模为功能模块；控制器作为传输适配器，提供者放在模块边界内部。", "仅导出构成明确公共接口的提供者，避免将便利提供者变为全局依赖。", "授权和用例编排保留在应用服务内，不放入控制器或仓储。", "在传输边界执行 DTO 或契约校验，并在返回响应前映射持久化细节。"],
@@ -438,6 +442,7 @@
     },
     {
       "id": "fastify-contracts-and-serialization",
+      "ownedByPacks": ["backend-node"],
       "translations": { "zh-CN": {
         "title": "Fastify 请求与响应契约",
         "practices": ["为路由参数、查询、请求头和请求体定义输入模式；模式是可信应用代码，不是用户输入。", "公共端点使用响应模式，确保仅序列化预期字段。", "初始校验保持同步且不查询数据库；异步授权或查找放在适当的后续生命周期钩子。", "返回稳定且有文档说明的错误，不泄露内部校验或实现细节。"],
@@ -479,6 +484,7 @@
     },
     {
       "id": "critical-api-integrity-and-replay",
+      "ownedByPacks": ["backend-node"],
       "translations": { "zh-CN": {
         "title": "关键 API 完整性、幂等性与重放防护",
         "practices": ["添加控制前，根据业务影响识别关键写端点；每次此类请求均由服务端强制授权和工作流状态转换。", "可由外部重试的写入必须幂等：将幂等键绑定到已认证主体、操作和规范化请求标识；原子保留首次结果，拒绝同一键对应不同请求。", "威胁模型要求端到端请求完整性时，明确签名覆盖组件、允许算法、密钥解析、创建与过期窗口和验证错误；不得自创签名格式。", "对重放敏感请求，按操作需要在服务端执行有限有效窗口及一次性或幂等状态；不得信任前端保证顺序。", "不得将秘密和签名放在 URL 中，并从日志中脱敏。"],
@@ -522,6 +528,7 @@
     },
     {
       "id": "drizzle-transaction-boundaries",
+      "ownedByPacks": ["backend-node"],
       "translations": { "zh-CN": {
         "title": "Drizzle 数据访问与事务边界",
         "practices": ["查询构造和持久化映射应位于单个模块负责的仓储或数据访问边界内。", "仅将必须共同成功或失败的数据库变更放入事务；尽可能将外部网络调用放在事务外。", "在用例中明确传递事务句柄，不隐式开启嵌套且不相关的工作单元。", "使用数据库约束和冲突处理保证并发正确性，不仅依赖事前读取。"],
@@ -563,6 +570,7 @@
     },
     {
       "id": "postgresql-concurrency-invariants",
+      "ownedByPacks": ["backend-node"],
       "translations": { "zh-CN": {
         "title": "PostgreSQL 并发不变量",
         "practices": ["为关键操作选择锁、约束、隔离级别或重试策略前，先明确并发不变量。", "适当使用唯一约束、条件更新和行锁，避免正确性依赖读写时序。", "选定隔离级别可能产生序列化失败或冲突时，明确处理这些结果。", "将序列值视为标识符，不作为可回滚业务事件或无间隙计数器。"],
@@ -597,6 +605,7 @@
     },
     {
       "id": "socketio-realtime-contracts",
+      "ownedByPacks": ["backend-node"],
       "translations": { "zh-CN": {
         "title": "Socket.IO 实时事件契约",
         "practices": ["在一个共享边界内定义有版本的事件名称及有类型的载荷和确认契约。", "服务端授权房间成员资格，并根据已验证的租户、用户或实体所有权推导房间名；房间不构成客户端授权机制。", "需要明确结果的命令使用确认和超时语义；允许客户端重试时，处理器必须幂等。", "仅对允许丢失的最新状态信号使用 volatile 事件，不用于必须交付的业务状态。"],
@@ -638,6 +647,7 @@
     },
     {
       "id": "livekit-token-boundaries",
+      "ownedByPacks": ["backend-node"],
       "translations": { "zh-CN": {
         "title": "LiveKit 令牌与媒体授权边界",
         "practices": ["仅在可信后端完成用户与房间成员授权后签发访问令牌；不得向浏览器或移动端暴露 API 秘密。", "每个令牌仅具备当前操作所需的最小权限、房间身份和较短有效期。", "房间创建、参与者授权和应用业务状态保留在后端领域边界，不信任客户端房间输入。", "审计令牌签发，但不记录原始令牌或秘密。"],
@@ -672,6 +682,7 @@
     },
     {
       "id": "redis-delivery-semantics",
+      "ownedByPacks": ["backend-node"],
       "translations": { "zh-CN": {
         "title": "Redis 交付语义与所有权",
         "practices": ["根据交付和恢复要求选择 Redis 数据结构，不仅考虑便利性。", "仅在可接受断连期间丢失时使用 Pub/Sub；需要重放、恢复或消费组协调时，使用 Streams 等持久机制。", "与负责模块共同定义键所有权、TTL、序列化、重试和清理规则。", "除非产品明确接受该持久性模型，否则不将 Redis 作为不可逆业务状态的事实来源。"],
@@ -713,6 +724,7 @@
     },
     {
       "id": "bullmq-idempotent-jobs",
+      "ownedByPacks": ["backend-node"],
       "translations": { "zh-CN": {
         "title": "BullMQ 幂等任务处理",
         "practices": ["确保每个任务可安全运行多次，并聚焦于小型、可观测的工作单元。", "根据操作的交付契约选择尝试次数、退避、超时、保留和去重模式；不惯性启用重试。", "在业务边界持久化或推导幂等标识，防止重复处理造成重复效果。", "区分可重试的暂时故障与永久校验或授权失败，并记录操作人员可见的结果。"],
@@ -761,6 +773,7 @@
     },
     {
       "id": "spring-http-contracts",
+      "ownedByPacks": ["backend-java"],
       "translations": { "zh-CN": { "title": "Spring MVC HTTP 契约", "practices": ["普通 JSON 请求使用具名 DTO、@RequestBody 与 @Valid，并保持稳定的响应 DTO。", "控制器只处理传输映射；跨字段校验、授权、状态转换和事务在服务边界执行。", "显式定义错误语义，不向客户端泄露持久化对象或内部异常。"], "verification": ["测试有效、缺字段、非法字段和未授权请求。", "测试响应和错误契约不泄露内部字段。"], "boundaries": ["表单和 multipart 输入应根据 Servlet 语义单独建模。", "项目专属鉴权、租户和错误封装必须由仓库证据确认。"] } },
       "title": "Spring MVC HTTP contracts",
       "appliesTo": { "dependenciesAny": [{ "ecosystem": "maven", "name": "org.springframework.boot:spring-boot-starter-web" }, { "ecosystem": "maven", "name": "org.springframework.boot:spring-boot-starter-webmvc" }, { "ecosystem": "maven", "name": "org.springframework:spring-web" }] },
@@ -771,9 +784,19 @@
     },
     {
       "id": "spring-service-transactions",
+      "ownedByPacks": ["backend-java"],
       "translations": { "zh-CN": { "title": "Spring 服务与事务边界", "practices": ["在应用服务中编排授权、状态转换和必须共同成功的持久化写入。", "明确回滚、传播、隔离和外部副作用边界；网络调用尽量置于数据库事务外。", "验证代理语义，不能假设同类自调用会触发 @Transactional。"], "verification": ["测试成功、回滚、并发冲突和重复调用。", "测试目标方法确实通过事务代理调用。"], "boundaries": ["事务注解本身不能证明运行时事务已启用。", "隔离级别与重试规则必须由业务不变量决定。"] } },
       "title": "Spring service and transaction boundaries",
-      "appliesTo": { "dependenciesAny": [{ "ecosystem": "maven", "name": "org.springframework:spring-tx" }, { "ecosystem": "maven", "name": "org.springframework.boot:spring-boot-starter-jdbc" }] },
+      "appliesTo": {
+        "dependenciesAny": [
+          { "ecosystem": "maven", "name": "org.springframework:spring-tx" },
+          { "ecosystem": "maven", "name": "org.springframework.boot:spring-boot-starter-jdbc" },
+          { "ecosystem": "maven", "name": "org.mybatis.spring.boot:mybatis-spring-boot-starter" },
+          { "ecosystem": "maven", "name": "org.springframework.boot:spring-boot-starter-data-jpa" },
+          { "ecosystem": "gradle", "name": "org.mybatis.spring.boot:mybatis-spring-boot-starter" },
+          { "ecosystem": "gradle", "name": "org.springframework.boot:spring-boot-starter-data-jpa" }
+        ]
+      },
       "sources": [{ "id": "spring-transactional-annotations", "kind": "official-documentation", "title": "Spring Framework: Using @Transactional", "url": "https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html", "retrievedAt": "2026-09-17" }],
       "practices": ["Orchestrate authorization, state transitions, and persistence writes that must succeed together in an application service.", "State rollback, propagation, isolation, and external-effect boundaries explicitly; keep network calls outside database transactions when possible.", "Verify proxy semantics instead of assuming that same-class self-invocation activates @Transactional."],
       "verification": ["Test success, rollback, concurrency conflict, and duplicate invocation.", "Test that the target method is actually invoked through a transaction proxy."],
@@ -781,6 +804,7 @@
     },
     {
       "id": "mybatis-persistence-boundaries",
+      "ownedByPacks": ["backend-java"],
       "translations": { "zh-CN": { "title": "MyBatis 持久化边界", "practices": ["Mapper 方法使用具名参数和明确返回类型，并让 XML statement id 与接口契约对应。", "动态 SQL 仅拼装受控结构；用户输入必须作为绑定参数。", "并发正确性依赖数据库约束或带期望状态的条件更新，不只依赖先查后写。"], "verification": ["测试空结果、多结果、动态条件和字段映射。", "测试重复或并发写入不会违反不变量。"], "boundaries": ["生成器不得从表名推断业务语义。", "缓存、批处理和插件行为需要项目配置证据。"] } },
       "title": "MyBatis persistence boundaries",
       "appliesTo": { "dependenciesAny": [{ "ecosystem": "maven", "name": "org.mybatis:mybatis" }, { "ecosystem": "maven", "name": "org.mybatis.spring.boot:mybatis-spring-boot-starter" }] },
@@ -791,6 +815,7 @@
     },
     {
       "id": "vue-component-composition",
+      "ownedByPacks": ["frontend-vue"],
       "translations": { "zh-CN": { "title": "Vue 组件组合", "practices": ["组件使用有类型的 props 和 emits；可复用状态与副作用进入可测试 composable。", "明确加载、空、错误和等待状态，避免在渲染期间修改外部状态。", "组件只负责一个界面职责，跨页面策略进入领域或状态层。"], "verification": ["测试主要交互及加载、空和错误状态。", "运行项目类型检查与组件测试。"], "boundaries": ["确认项目使用 Options API 还是 Composition API。", "客户端校验不能替代服务端校验。"] } },
       "title": "Vue component composition",
       "appliesTo": { "packagesAny": ["vue"] },
@@ -801,6 +826,7 @@
     },
     {
       "id": "vue-api-client-contracts",
+      "ownedByPacks": ["frontend-vue"],
       "translations": { "zh-CN": { "title": "Vue API 客户端契约", "practices": ["通过领域局部 API 模块集中请求、DTO 和错误映射。", "复用项目 HTTP 客户端、授权和错误封装，不创建平行 fetch/axios 路径。", "可被路由或新请求替换的调用应支持取消并忽略过期结果。"], "verification": ["测试成功、服务端错误、取消和过期响应。", "类型检查请求与响应 DTO 的调用点。"], "boundaries": ["端点、Header 和错误码必须来自项目契约证据。", "不得把真实业务路径写入通用治理模板。"] } },
       "title": "Vue API client contracts",
       "appliesTo": { "packagesAny": ["vue", "axios"] },
@@ -811,6 +837,7 @@
     },
     {
       "id": "pinia-state-routing",
+      "ownedByPacks": ["frontend-vue"],
       "translations": { "zh-CN": { "title": "Pinia 状态与路由边界", "practices": ["Store 保存跨组件共享的领域状态与动作，不保存 DOM、路由对象或临时表单细节。", "路由负责导航和访问入口；授权仍由服务端执行。", "刷新或注销时显式清理用户作用域状态。"], "verification": ["测试 Store 动作、失败恢复、刷新与注销清理。", "测试路由守卫的允许、拒绝和直接 URL 访问。"], "boundaries": ["是否持久化状态必须由数据敏感性和产品需求决定。", "前端路由守卫不能作为唯一授权控制。"] } },
       "title": "Pinia state and routing boundaries",
       "appliesTo": { "packagesAny": ["pinia", "vue-router"] },
@@ -821,6 +848,7 @@
     },
     {
       "id": "taro-react-native-target-boundaries",
+      "ownedByPacks": ["platform-hybrid-mobile", "frontend-react", "backend-node"],
       "translations": { "zh-CN": { "title": "Taro 与 React Native 多端边界", "practices": ["共享领域契约，平台 API 通过窄适配器隔离。", "每个目标分别声明能力、权限、存储和生命周期差异。", "不要假设小程序、H5 与原生端具备相同全局对象或后台行为。"], "verification": ["至少在每个受影响目标运行构建或测试。", "测试权限拒绝、后台恢复和不支持能力的降级。"], "boundaries": ["单端通过不能证明其他目标正确。", "设备和系统版本行为需要真机证据。"] } },
       "title": "Taro and React Native target boundaries",
       "appliesTo": { "packagesAny": ["@tarojs/taro", "react-native"] },
@@ -828,6 +856,277 @@
       "practices": ["Share domain contracts while isolating platform APIs behind narrow adapters.", "Declare capability, permission, storage, and lifecycle differences for each target explicitly.", "Do not assume mini-program, web, and native targets expose the same globals or background behavior."],
       "verification": ["Run a build or test for every affected target.", "Test permission denial, background recovery, and unsupported-capability fallback."],
       "boundaries": ["Passing on one target does not prove correctness on another.", "Device and OS-version behavior requires real-device evidence."]
+    },
+    {
+      "id": "express-http-boundaries",
+      "ownedByPacks": ["backend-node"],
+      "translations": {
+        "zh-CN": {
+          "title": "Express 路由与错误边界",
+          "practices": [
+            "路由处理器仅做显式请求解析并委派应用服务，不内联拼接数据库查询或业务策略。",
+            "异步路由失败统一转交错误中间件（next(error) 或集中封装），保证错误契约不泄露堆栈。",
+            "在输入解析阶段明确 schema 校验，不将未验证的 req.body 或 req.params 直接传入持久化层。"
+          ],
+          "verification": [
+            "测试有效请求、校验失败 400、业务异常与集中错误处理中间件路径。",
+            "验证异步错误不会导致未捕获异常或挂起请求。"
+          ],
+          "boundaries": [
+            "路由器本身不等于鉴权策略；敏感端点仍需显式认证与权限守卫证据。",
+            "生产部署行为需以项目实际中间件顺序测试为准。"
+          ]
+        }
+      },
+      "title": "Express HTTP route and error boundaries",
+      "appliesTo": { "packagesAny": ["express"] },
+      "sources": [
+        {
+          "id": "express-error-handling",
+          "kind": "official-documentation",
+          "title": "Express: Error Handling",
+          "url": "https://expressjs.com/en/guide/error-handling.html",
+          "retrievedAt": "2026-12-06"
+        }
+      ],
+      "practices": [
+        "Keep Express route handlers focused on request parsing and service delegation instead of inline SQL or domain policy.",
+        "Forward synchronous and asynchronous route errors to centralized error-handling middleware without leaking internal stacks.",
+        "Validate request payloads explicitly before passing values to application services or persistence boundaries."
+      ],
+      "verification": [
+        "Test valid requests, 400 validation failures, and centralized error middleware formatting.",
+        "Verify rejected async handlers reach the error boundary without leaving requests hanging."
+      ],
+      "boundaries": [
+        "Express routing does not enforce authorization automatically; protect sensitive routes explicitly.",
+        "Middleware ordering in production requires end-to-end integration tests."
+      ]
+    },
+    {
+      "id": "nextjs-app-router-boundaries",
+      "ownedByPacks": ["frontend-react"],
+      "translations": {
+        "zh-CN": {
+          "title": "Next.js App Router 服务端与客户端边界",
+          "practices": [
+            "默认保持 Server Component 执行数据读取与鉴权检查，仅将交互叶子组件标为 'use client'。",
+            "Server 与 Client 边界只传递可序列化且已脱敏的 props，禁止传入私钥、数据库连接或原始内部实体。",
+            "将服务端变更端点（Server Actions / Route Handlers）视为公开 HTTP 入口执行输入校验与鉴权。"
+          ],
+          "verification": [
+            "运行应用构建与组件/路由测试，确认无服务端专用模块打入客户端包。",
+            "测试未授权访问与非法输入在 Server Action 或 Route Handler 层被拒绝。"
+          ],
+          "boundaries": [
+            "仅隐藏前端入口或客户端路由守卫不能替代服务端授权校验。",
+            "缓存与静态/动态渲染语义需结合具体 Next.js 版本验证。"
+          ]
+        }
+      },
+      "title": "Next.js App Router server and client boundaries",
+      "appliesTo": { "packagesAny": ["next"] },
+      "sources": [
+        {
+          "id": "nextjs-server-client-components",
+          "kind": "official-documentation",
+          "title": "Next.js: Server and Client Components",
+          "url": "https://nextjs.org/docs/app/getting-started/server-and-client-components",
+          "retrievedAt": "2026-12-06"
+        }
+      ],
+      "practices": [
+        "Keep data loading and authorization checks in Server Components by default, pushing 'use client' down to interactive leaf components.",
+        "Pass only serializable, redacted props across the server-client boundary instead of internal entities, secrets, or server handles.",
+        "Treat Server Actions and Route Handlers as public HTTP entrypoints with explicit input validation and authorization."
+      ],
+      "verification": [
+        "Run the Next.js build and boundary tests to confirm server-only modules never enter client bundles.",
+        "Test unauthenticated requests and malformed payloads against Server Actions or Route Handlers."
+      ],
+      "boundaries": [
+        "Client component hiding or middleware redirects never replace server-side authorization checks.",
+        "Caching and dynamic-rendering behavior must be verified against the installed Next.js version."
+      ]
+    },
+    {
+      "id": "python-fastapi-contracts",
+      "ownedByPacks": ["backend-python"],
+      "translations": {
+        "zh-CN": {
+          "title": "FastAPI 与 Pydantic 契约边界",
+          "practices": [
+            "使用显式 Pydantic 模型约束请求体与响应体（response_model），避免接收裸 dict 或直接返回 ORM 实体。",
+            "通过 Depends 注入有明确作用域的数据库会话与业务服务，不把连接或业务策略耦合进路由函数。",
+            "确保同步阻塞 I/O 与异步事件循环路由匹配，防止在 async 路由内执行阻塞调用。"
+          ],
+          "verification": [
+            "使用 pytest 测试正常响应、Pydantic 422 校验错误与服务异常状态码。",
+            "测试依赖覆盖（dependency_overrides）下的隔离行为与会话关闭路径。"
+          ],
+          "boundaries": [
+            "类型标注与响应模型不能替代业务权限校验或跨字段不变式验证。",
+            "并发连接池与事件循环吞吐需结合实际部署配置实测。"
+          ]
+        }
+      },
+      "title": "FastAPI and Pydantic request-response contracts",
+      "appliesTo": {
+        "dependenciesAny": [
+          { "ecosystem": "python", "name": "fastapi" },
+          { "ecosystem": "python", "name": "pydantic" }
+        ]
+      },
+      "sources": [
+        {
+          "id": "fastapi-request-body",
+          "kind": "official-documentation",
+          "title": "FastAPI: Request Body",
+          "url": "https://fastapi.tiangolo.com/tutorial/body/",
+          "retrievedAt": "2026-12-06"
+        },
+        {
+          "id": "pydantic-models",
+          "kind": "official-documentation",
+          "title": "Pydantic: Models",
+          "url": "https://docs.pydantic.dev/latest/concepts/models/",
+          "retrievedAt": "2026-12-06"
+        }
+      ],
+      "practices": [
+        "Declare explicit Pydantic request and response_model contracts instead of accepting untyped dicts or returning raw ORM records.",
+        "Inject scoped database sessions and domain services via Depends rather than embedding persistence policy directly in endpoints.",
+        "Keep blocking I/O out of async route handlers so event-loop responsiveness stays predictable."
+      ],
+      "verification": [
+        "Run pytest covering happy-path responses, 422 validation rejections, and explicit domain error status codes.",
+        "Verify scoped dependency cleanup and isolated service behavior in API tests."
+      ],
+      "boundaries": [
+        "Schema validation alone does not prove authorization or business invariant enforcement.",
+        "Worker concurrency and pool limits depend on runtime server configuration."
+      ]
+    },
+    {
+      "id": "go-http-service-boundaries",
+      "ownedByPacks": ["backend-go"],
+      "translations": {
+        "zh-CN": {
+          "title": "Go HTTP 服务、上下文与错误处理边界",
+          "practices": [
+            "将请求作用域 context.Context 从 HTTP 处理器贯通到存储与外部调用，绝不使用 context.Background() 掩盖取消或超时。",
+            "显式检查并结构化返回或包装 error，禁止用空白标识符静默丢弃绑定、编码或持久化错误。",
+            "把领域与存储逻辑封装在 internal/ 包与小接口后，HTTP 处理器只负责解码、错误映射与状态码输出。"
+          ],
+          "verification": [
+            "运行 go test ./... 覆盖正常路径、非法输入校验及 context 取消/超时传播。",
+            "验证外部包无法越过 internal/ 边界直接依赖内部存储细节。"
+          ],
+          "boundaries": [
+            "编译通过不能替代对超时预算、并发竞争或 SQL 事务语义的运行时测试。",
+            "框架路由（如 Gin/Echo/Fiber）与标准库 net/http 的中间件契约需按当前项目为准。"
+          ]
+        }
+      },
+      "title": "Go HTTP service, context, and error boundaries",
+      "appliesTo": {
+        "dependenciesAny": [
+          { "ecosystem": "go", "name": "github.com/gin-gonic/gin" },
+          { "ecosystem": "go", "name": "github.com/labstack/echo/v4" },
+          { "ecosystem": "go", "name": "github.com/gofiber/fiber/v2" }
+        ]
+      },
+      "sources": [
+        {
+          "id": "effective-go-errors",
+          "kind": "official-documentation",
+          "title": "Effective Go: Errors and Interfaces",
+          "url": "https://go.dev/doc/effective_go",
+          "retrievedAt": "2026-12-06"
+        },
+        {
+          "id": "go-context-pkg",
+          "kind": "official-documentation",
+          "title": "Go Standard Library: context package",
+          "url": "https://pkg.go.dev/context",
+          "retrievedAt": "2026-12-06"
+        }
+      ],
+      "practices": [
+        "Propagate request-scoped context.Context through HTTP handlers, services, and storage calls instead of substituting context.Background().",
+        "Check, wrap, and map every returned error explicitly; never discard bind, decode, or persistence errors with the blank identifier.",
+        "Keep HTTP handlers limited to transport decoding and status mapping, isolating domain and storage rules behind internal/ package interfaces."
+      ],
+      "verification": [
+        "Run go test ./... covering valid requests, invalid payload errors, and context cancellation or deadline propagation.",
+        "Verify handler and service unit tests exercise explicit error mapping without silently ignored errors."
+      ],
+      "boundaries": [
+        "Compilation and interface satisfaction do not verify runtime timeout budgets, race freedom, or database transaction semantics.",
+        "Framework-specific binding quirks (Gin, Echo, Fiber) require handler integration tests."
+      ]
+    },
+    {
+      "id": "rust-error-and-ownership-boundaries",
+      "ownedByPacks": ["platform-rust"],
+      "translations": {
+        "zh-CN": {
+          "title": "Rust 错误处理、反序列化与所有权边界",
+          "practices": [
+            "生产路径通过 Result 与显式领域错误类型传递失败，禁止对外部输入或 I/O 调用 unwrap() / expect() / panic!()。",
+            "使用强类型 Serde 结构体在边界解析并校验数据，拒绝把未验证的 serde_json::Value 透传到核心状态。",
+            "优先通过清晰的所有权移交与借用边界协作，避免用全局可变状态或多余 Mutex 掩盖生命周期设计。"
+          ],
+          "verification": [
+            "运行 cargo test 覆盖正常执行、畸形输入拒绝与显式 Err 变体映射。",
+            "验证 CLI/服务边界返回结构化错误而非进程 panic 退出。"
+          ],
+          "boundaries": [
+            "Rust 借用检查通过仅保证内存与类型安全，不证明业务契约、输入合法性或并发逻辑正确。",
+            "异步运行时或外部 FFI 边界需要集成测试证据。"
+          ]
+        }
+      },
+      "title": "Rust error, serialization, and ownership boundaries",
+      "appliesTo": {
+        "dependenciesAny": [
+          { "ecosystem": "cargo", "name": "serde" },
+          { "ecosystem": "cargo", "name": "clap" },
+          { "ecosystem": "cargo", "name": "tokio" },
+          { "ecosystem": "cargo", "name": "axum" },
+          { "ecosystem": "cargo", "name": "anyhow" },
+          { "ecosystem": "cargo", "name": "thiserror" }
+        ]
+      },
+      "sources": [
+        {
+          "id": "rust-book-result-errors",
+          "kind": "official-documentation",
+          "title": "The Rust Programming Language: Recoverable Errors with Result",
+          "url": "https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html",
+          "retrievedAt": "2026-12-06"
+        },
+        {
+          "id": "serde-data-model",
+          "kind": "official-documentation",
+          "title": "Serde: Overview and Data Model",
+          "url": "https://serde.rs/",
+          "retrievedAt": "2026-12-06"
+        }
+      ],
+      "practices": [
+        "Propagate recoverable failures in production paths via Result and typed domain errors; never call unwrap(), expect(), or panic!() on external input or I/O.",
+        "Deserialize and validate boundary payloads into strongly typed Serde structs rather than forwarding untyped Value objects into core state.",
+        "Model state transitions with explicit ownership and borrowed slices instead of reaching for global mutable locks."
+      ],
+      "verification": [
+        "Run cargo test covering happy paths, malformed payload rejections, and explicit Err error mappings.",
+        "Verify CLI or service entrypoints exit cleanly with structured errors rather than panics."
+      ],
+      "boundaries": [
+        "Borrow-checker acceptance guarantees memory safety, not business invariants or runtime I/O correctness.",
+        "Async executors and FFI boundaries still require integration verification."
+      ]
     }
   ]
 }

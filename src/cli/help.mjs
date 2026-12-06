@@ -20,7 +20,7 @@ Usage:
 For AI coding agents (drive these from the chat, not by hand):
   aicg init [path] [--guided | --config answers.json | --clients all|client,...] [--locale zh-CN|en]
                   [--yes] [--approve planHash] [--dry-run] [--family|--no-family] [--no-assist]
-                  [--assist codex|claude-code|cursor|deepseek] [--review] [--migrate-links] [--force] [--adopt-foreign-governance]
+                  [--assist codex|claude-code|cursor|deepseek|antigravity] [--review] [--migrate-links] [--force] [--adopt-foreign-governance]
   aicg check [path] [--json] [--enforce]
   aicg handoff [path] [--config aicg.config.json] [--locale zh-CN|en] [--json]
   aicg handoff [path] --text "task" [--assessment <relative-json>] --scope MODULE [--paths src/module.js] [--locale zh-CN|en] [--json]
@@ -120,6 +120,7 @@ export const HELP_ZH = `AI 代码治理 CLI
 给 AI 编码助手（由对话驱动，不建议手敲）：
   aicg init [路径] [--guided | --config answers.json | --clients all|客户端,...] [--locale zh-CN|en]
                   [--yes] [--approve planHash] [--dry-run] [--family|--no-family] [--no-assist] [--review] [--adopt-foreign-governance]
+                  [--assist codex|claude-code|cursor|deepseek|antigravity]
   aicg check [路径] [--json] [--enforce]
   aicg handoff [路径] [--config aicg.config.json] [--locale zh-CN|en] [--json]
   aicg handoff [路径] --text "任务" [--assessment <relative-json>] --scope MODULE [--paths src/module.js] [--locale zh-CN|en] [--json]

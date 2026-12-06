@@ -18,14 +18,14 @@ const featureLabels = {
   deliveryLoop: [t('requirements-through-testing'), t('generate-workflow-templates-from-requirements-through-testing')],
   aiAssist: [t('ai-review'), t('after-applying-have-ai-review-and-score')],
 };
-// The page offers a curated five-client order (CONFIG_UI_CLIENTS in configuration-web.mjs);
-// labels come from the agent registry, and these lines only explain each client's entrypoint.
+// Labels come from the agent registry; hints describe each client's entrypoint.
 const clientHints = {
   deepseek: t('generate-agents-md-and-dsh-skills-entrypoints'),
   codex: t('generate-agents-md-and-agents-skills-entrypoints'),
   cursor: t('generate-cursor-rules-and-skill-entrypoints'),
   'claude-code': t('generate-claude-md-and-claude-skills-entrypoints'),
   'github-copilot': t('generate-instructions-and-skills-under-github'),
+  antigravity: t('generate-agents-md-and-agents-skills-entrypoints'),
 };
 const osLabels = { macos: 'macOS', windows: 'Windows', linux: 'Linux' };
 const strategyLabels = { 'keep-existing': t('keep-as-is'), 'new-code-standard': t('new-code-only'), 'staged-migration': t('staged-migration') };

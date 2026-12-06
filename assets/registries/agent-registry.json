@@ -170,6 +170,59 @@
       "assist": null
     },
     {
+      "id": "antigravity",
+      "label": "Google Antigravity",
+      "built_in": true,
+      "detect_commands": [
+        "agy",
+        "antigravity"
+      ],
+      "detect_paths": [
+        "~/.gemini/antigravity",
+        "~/.gemini/antigravity-cli"
+      ],
+      "detect_paths_by_platform": {
+        "darwin": [
+          "/Applications/Antigravity.app",
+          "~/Applications/Antigravity.app",
+          "/Applications/Antigravity IDE.app",
+          "~/Applications/Antigravity IDE.app"
+        ],
+        "win32": [
+          "%LOCALAPPDATA%/agy/bin/agy.exe"
+        ]
+      },
+      "instruction_entry": "AGENTS.md",
+      "skill_directories": [
+        ".agents/skills"
+      ],
+      "rule_directories": [
+        ".agents/rules"
+      ],
+      "surfaces": [
+        "repository-instructions",
+        "skills"
+      ],
+      "runtime": {
+        "status": "unverified",
+        "capabilities": {
+          "structuredRequirement": false,
+          "architectureProposal": false,
+          "boundedPatch": false,
+          "usageEvidence": false,
+          "cancellation": false,
+          "resume": false
+        }
+      },
+      "assist": {
+        "command": "agy",
+        "args": [
+          "-i",
+          "{prompt}"
+        ]
+      }
+    },
+    {
       "id": "generic",
       "label": "Generic AGENTS.md-compatible agent",
       "built_in": false,
