@@ -298,6 +298,7 @@ test('guided client multi-select normalizes unordered duplicate input to registr
 
   for (const [answer, expectedClients, expectedMode] of [
     ['5,3,2,1,1', ['codex', 'claude-code', 'cursor', 'github-copilot'], 'selected'],
+    ['7,5,3,2,1,1', ['codex', 'claude-code', 'cursor', 'github-copilot', 'antigravity'], 'all-built-in'],
     ['3,1,3', ['codex', 'cursor'], 'selected'],
     ['3,2,1,1', ['codex', 'claude-code', 'cursor'], 'selected'],
   ]) {

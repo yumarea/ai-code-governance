@@ -24,6 +24,7 @@ test('every supported client resolves to a Skill directory declared by the agent
   const directories = declaredSkillDirectories();
   assert.deepEqual(directories, ['.agents/skills', '.claude/skills', '.github/skills', '.dsh/skills']);
   assert.deepEqual(selectedSkillDirectories(['codex', 'cursor', 'generic']), ['.agents/skills']);
+  assert.deepEqual(selectedSkillDirectories(['antigravity']), ['.agents/skills']);
   assert.deepEqual(selectedSkillDirectories(['claude-code']), ['.claude/skills']);
   assert.deepEqual(selectedSkillDirectories(['deepseek']), ['.dsh/skills']);
   assert.deepEqual(selectedSkillDirectories(['deepseek', 'claude-code']), ['.claude/skills', '.dsh/skills']);
