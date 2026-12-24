@@ -52,6 +52,19 @@ Task meaning comes from the installed host AI interpreting the original request,
 
 AICG is a repository governance CLI and Agent Skill. It supports new and legacy projects across stacks such as React, Vue, Angular, Node.js, and Java, while keeping macOS, Windows, and Linux evidence separate from marketing claims.
 
+### Install from Git with companion Skills
+
+```bash
+git clone git@github.com:yumarea/ai-code-governance.git
+cd ai-code-governance
+npm run install:git -- --clients codex,antigravity
+aicg companions status --clients codex,antigravity
+```
+
+Requires Node.js 22+, npm, Git and read access to the selected repositories. This installs the global CLI and client companion directories. Keep the checkout for updates. Git uses the checkout transport by default. Set `AICG_SKILL_TRANSPORT=ssh` or `AICG_SKILL_TRANSPORT=https` to override it. Run `npm run update:git -- --clients codex,antigravity` there to fast-forward AICG and refresh the pinned Skills. A bare clone or pull only changes files. The explicit Git installer also works with npm versions that block dependency lifecycle scripts. A direct `npm install` in the checkout also installs companions if lifecycle scripts are allowed. Set `AICG_SKIP_COMPANIONS=1` to skip that hook.
+
+Default Skills are `task-team`, `delivery-director`, `professional-testing` and `project-memory`. Previously installed optional Skills stay updated on their selected clients. Without `--clients` the installer detects Codex and Antigravity, defaulting to both on a fresh home. Use `aicg companions install --id skill-authoring --clients codex` for optional Skills. Use `aicg companions update` to retry or align with the installed AICG pins. Status is offline. Modified files, manual copies and links are preserved. Resolve any conflicts before retrying. Normal project checks and sync never fetch Skills.
+
 <!-- sync:task-team -->
 ## Automatic task teams
 

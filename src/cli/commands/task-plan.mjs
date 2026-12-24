@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { discoverLocalSkills, recommendLocalSkillsForTask, resolveTaskExecutionMode } from '../../modules/skills/index.mjs';
 import { buildDevelopmentGuidance } from '../../modules/governance/development-guidance.mjs';
 import { usageError } from '../../kernel/index.mjs';
 import { scanProject } from '../../scanner.mjs';
@@ -99,7 +100,11 @@ export function planTask(root, { text, paths = [], taskKind = 'feature', bugfix 
     assessment: validated,
     semanticRequest: taskSemanticRequest(text),
     ...(finalReadiness !== 'ready-for-owner-confirmation' ? { nextAction: { id: validated ? 'host-semantic-clarification' : 'host-semantic-assessment', reason: 'Interpret the exact original request using the host prompt; unresolved meaning does not permit implementation.' } } : {}),
-    route: { ...route, level: effectiveLevel },
+    route: { ...route, level: effectiveLevel, executionMode: resolveTaskExecutionMode({ level: effectiveLevel, text, paths, assessment: validated }).mode },
+    localSkills: recommendLocalSkillsForTask({
+      localSkills: discoverLocalSkills({ root: scan.root }), level: effectiveLevel, text, paths, assessment: validated,
+      lifecycle: config.initialization?.lifecycle ?? 'existing',
+    }),
     ...(warnings.length ? { warnings } : {}),
     roles: recommendation,
     developmentGuidance: buildDevelopmentGuidance(scan.root, config, scan, effectiveLevel, paths),

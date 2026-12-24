@@ -27,6 +27,7 @@ For AI coding agents (drive these from the chat, not by hand):
   aicg handoff [path] --text "task" [--assessment <relative-json>] --scope MODULE [--paths src/module.js] [--locale zh-CN|en] [--json]
     Read-only next step: reuse authoritative documents and show scoped content gaps; no execution or approval.
   aicg sync [path] [--dry-run] [--force] [--migrate-links] [--prune] [--approve planHash]
+  aicg companions [status|install|update] [--clients codex,antigravity] [--id <skill>] [--json]
   aicg doctor [path] [--locale zh-CN|en] [--json] [--enforce]
   aicg team [path] --config <relative-json> [--evidence <relative-json> [--enforce]] [--json]
   aicg team --guide [--locale <en|zh-CN>]
@@ -126,6 +127,7 @@ export const HELP_ZH = `AI 代码治理 CLI
   aicg handoff [路径] --text "任务" [--assessment <relative-json>] --scope MODULE [--paths src/module.js] [--locale zh-CN|en] [--json]
     只读给出下一步，复用权威资料并指出模块内容缺口；不执行、不代替批准。
   aicg sync [路径] [--dry-run] [--prune] [--approve planHash]
+  aicg companions [status|install|update] [--clients codex,antigravity] [--id <skill>] [--json]
   aicg doctor [路径] [--locale zh-CN|en] [--json] [--enforce]
   aicg team [路径] --config <相对路径.json> [--evidence <相对路径.json> [--enforce]] [--json]
   aicg team --guide [--locale <en|zh-CN>]

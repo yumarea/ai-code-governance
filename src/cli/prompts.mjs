@@ -81,6 +81,7 @@ function clientOptions(locale) {
     { label: localized(locale, 'Generic AGENTS.md-compatible agent', '通用 AGENTS.md 兼容 Agent'), value: 'generic' },
     { label: 'GitHub Copilot', value: 'github-copilot' },
     { label: 'DeepSeek Harness', value: 'deepseek' },
+    { label: 'Google Antigravity', value: 'antigravity' },
   ];
 }
 

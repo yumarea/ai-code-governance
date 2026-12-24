@@ -52,6 +52,19 @@ aicg config open
 
 AICG 是仓库治理 CLI 和 Agent Skill，服务于新建与遗留项目，覆盖 React、Vue、Angular、Node.js、Java 等技术栈；macOS、Windows 和 Linux 的证据分别管理，不把能力声明当作验证结论。
 
+### 从 Git 安装 AICG 和配套技能
+
+```bash
+git clone git@github.com:yumarea/ai-code-governance.git
+cd ai-code-governance
+npm run install:git -- --clients codex,antigravity
+aicg companions status --clients codex,antigravity
+```
+
+需要 Node.js 22 及以上、npm、Git 和各所选仓库的读取权限。此命令安装全局 CLI 和客户端的配套技能。默认沿用仓库的 Git 连接方式，可用 `AICG_SKILL_TRANSPORT=ssh` 或 `AICG_SKILL_TRANSPORT=https` 指定。请保留克隆目录。以后在目录内运行 `npm run update:git -- --clients codex,antigravity`，即可先快进更新 AICG，再同步锁定版本的技能。单独的 clone 或 pull 只更新文件。明确执行安装命令可兼容默认限制安装脚本的 npm 版本。直接在克隆目录运行 `npm install` 时，若允许安装脚本也会自动安装配套技能。可设 `AICG_SKIP_COMPANIONS=1` 跳过这个钩子。
+
+默认安装 `task-team`、`delivery-director`、`professional-testing` 和 `project-memory`。已选装的技能也会在对应客户端随版本更新。省略 `--clients` 时自动检测 Codex 和 Antigravity，全新环境默认安装到两端。其他技能可按需安装，例如 `aicg companions install --id skill-authoring --clients codex`。执行 `aicg companions update` 可补装失败项并同步当前 AICG 锁定的版本。状态检查离线执行。手工副本、本地改动和链接会保留，请处理冲突后重试。项目的日常检查与同步不下载技能。
+
 <!-- sync:task-team -->
 ## 复杂任务自动组队
 

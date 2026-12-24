@@ -37,6 +37,7 @@ export const COMMAND_HANDLERS = Object.freeze({
   'test-case': handler('./commands/testing.mjs', 'testCaseCommand', ['target', 'action', 'options']),
   hook: handler('./commands/completion.mjs', 'hookCommand', ['target', 'action', 'options']),
   'release-check': handler('./commands/completion.mjs', 'releaseCheckCommand'),
+  companions: handler('./commands/companions.mjs', 'companionsCommand', ['action', 'options']),
   doctor: handler('./commands/read-only.mjs', 'doctorCommand'),
   assess: handler('./commands/read-only.mjs', 'assessCommand'),
   architecture: handler('./commands/read-only.mjs', 'architectureCommand'),

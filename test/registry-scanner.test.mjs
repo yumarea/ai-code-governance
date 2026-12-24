@@ -17,11 +17,25 @@ test('fresh all-client scope includes Copilot but legacy selection remains uncha
   context.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const scan = scanProject(root);
   assert.deepEqual(allBuiltInClientIds(loadAgentRegistry()), [
-    'codex', 'claude-code', 'cursor', 'github-copilot',
+    'codex', 'claude-code', 'cursor', 'github-copilot', 'antigravity',
   ]);
   const legacy = { ...defaultConfig(scan), clients: ['codex', 'claude-code', 'cursor'] };
   assert.deepEqual(validateConfig(legacy).clients, legacy.clients);
   assert.equal(defaultConfig(scan).governanceFootprint, 'compact');
+});
+
+test('upgrades keep the previous built-in snapshot without widening or accepting arbitrary subsets', context => {
+  const root = fixture('previous-client-scope');
+  context.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const base = defaultConfig(scanProject(root));
+  const clients = ['codex', 'claude-code', 'cursor', 'github-copilot'];
+  const config = selectedClients => ({ ...base, clients: selectedClients,
+    clientSupport: { mode: 'all-built-in', source: 'cli', selectedClients } });
+  const restored = validateConfig(config(clients));
+  assert.deepEqual(restored.clients, clients);
+  assert.deepEqual(restored.clientSupport.selectedClients, clients);
+  assert.throws(() => validateConfig(config(clients.slice(1))), /all-built-in/);
+  assert.throws(() => validateConfig(config([...clients].reverse())), /all-built-in/);
 });
 
 test('agent runtime metadata is explicit and never inferred from assist commands', () => {

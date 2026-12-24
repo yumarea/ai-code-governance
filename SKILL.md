@@ -8,6 +8,10 @@ description: >-
 
 Keep one canonical rule source, load only the guidance the task needs, and bind completion claims to observed results. Operate the CLI for the user, reuse existing decisions and authorization, and preserve unrelated work.
 
+## Git installation and updates
+
+From a trusted Git checkout use `npm run install:git -- --clients codex,antigravity` for the CLI and default companions. Use `npm run update:git -- --clients codex,antigravity` in the same checkout for fast-forward upgrades. Inspect `aicg companions status` before claiming availability. Preserve modified or unmanaged copies. Do not install during normal project checks.
+
 ## Quick start
 
 - **Set up a repository.** Ask your coding assistant: “Use AICG to set up this repository for Codex. Scan it and show me the file changes before applying them.” In a terminal, run `aicg config open` or `aicg init . --guided`.
@@ -25,6 +29,7 @@ Inspect the request, repository evidence and existing decisions before asking qu
 | Request | Load when applicable | Completion condition |
 | --- | --- | --- |
 | The task is nontrivial, delegation or independent review can materially improve speed or quality, or the user explicitly requests team execution or independent subagent review | [task-team Skill](assets/skills/task-team/SKILL.md) | Delegate and independently review the integrated result in the host. Use `aicg team` for optional receipt verification. |
+| Explicit multi-round supervision (“你来盯”, “当监工”, “supervise another agent”), or two consecutive verified failures on the same target | Locally installed `delivery-director` for direction across rounds. Keep `task-team` for individual rounds. Skip solo requests, routine edits and critiques of the method. | Check an actual acknowledgement before counting work. Keep development, experimental and accepted versions separate. Verify each result and respect user stops. Missing Skills or host connections never imply dispatch. |
 | Simple questions and narrowly scoped explanations or inspections | The minimum relevant source and L0 below | Answer with evidence and clearly named gaps |
 | Initialize or change managed artifacts | [initializer.md](docs/internal/reference/initializer.md), then [skill-setup.md](docs/internal/reference/skill-setup.md) for Agent selection, installation or capability curation | Exact preview and authorized application, then follow the handoff to complete current-source project understanding; report content and verification gaps, not only bootstrap checks |
 | AICG 更新治理框架 / refresh existing governance | [governance-refresh.md](docs/internal/reference/governance-refresh.md) | Preserve decisions, research affected technologies, apply authorized non-destructive updates, check and report remaining gaps |

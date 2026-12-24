@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { discoverLocalSkills } from '../skills/index.mjs';
 import { clientGovernanceMatchers } from '../../catalogs/index.mjs';
 import { diagnosePrerequisites } from './preflight.mjs';
 
@@ -31,6 +32,7 @@ export function doctor(scan, { locale = 'en' } = {}) {
   return {
     ok: checks.targetDirectory && checks.writable && checks.nodeSupported && checks.gitCommand !== false && checks.repositoryScanComplete,
     target: scan.root,
+    localSkills: discoverLocalSkills({ root: scan.root }),
     currentOs: scan.currentOs,
     architecture: scan.architecture,
     node: process.versions.node,

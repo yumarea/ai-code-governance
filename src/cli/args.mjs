@@ -32,7 +32,10 @@ export function parseArgs(argv, {
 
   let action = null;
   let subAction = null;
-  if (command === 'config') {
+  if (command === 'companions') {
+    action = !args.length || args[0].startsWith('-') ? 'status' : args.shift();
+    if (!['install', 'update', 'status'].includes(action)) throw usageError('companions requires install, update or status.');
+  } else if (command === 'config') {
     action = args.shift() ?? null;
     if (!['init', 'validate', 'open', 'launcher'].includes(action)) throw usageError('config requires an action: init, validate, open, or launcher.');
   } else if (command === 'delivery') {
@@ -103,6 +106,7 @@ export function parseArgs(argv, {
   for (const name of Object.keys(options)) {
     if (!COMMAND_FLAGS[command].has(name)) throw usageError(`Option --${name} is not valid for ${command}.`);
   }
+  if (command === 'companions' && targetSet) throw usageError('companions takes no project path. Use --clients or --id.');
   if (command === 'config' && action === 'launcher') {
     if (targetSet) throw usageError('config launcher does not take a project path; use --output <absolute-directory> for a custom launcher location.');
     for (const name of Object.keys(options)) {

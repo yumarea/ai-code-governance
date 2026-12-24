@@ -19,6 +19,7 @@
     "scripts/public-surface-check.mjs",
     "scripts/prepublish-check.mjs",
     "scripts/postinstall-open-config.mjs",
+    "scripts/companion-install.mjs",
     "SKILL.md",
     "README.md",
     "LICENSE"
@@ -27,6 +28,8 @@
     "node": ">=22"
   },
   "scripts": {
+    "install:git": "npm install --global --ignore-scripts --no-audit --no-fund . && node bin/aicg.js companions install",
+    "update:git": "git pull --ff-only && npm run install:git --",
     "postinstall": "node scripts/postinstall-open-config.mjs",
     "catalog:vendor": "node scripts/skill-catalog.mjs vendor",
     "catalog:build": "node scripts/skill-catalog.mjs build",

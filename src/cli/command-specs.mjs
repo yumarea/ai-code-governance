@@ -18,6 +18,7 @@ export const COMMAND_FLAGS = Object.freeze({
   review: new Set(['evidence', 'session', 'base', 'candidate', 'json', 'help']),
   check: new Set(['json', 'enforce', 'help']),
   sync: new Set(['dry-run', 'force', 'migrate-links', 'prune', 'approve', 'config', 'help']),
+  companions: new Set(['clients', 'id', 'json', 'help']),
   doctor: new Set(['json', 'locale', 'enforce', 'help']),
   assess: new Set(['json', 'locale', 'help']),
   architecture: new Set(['json', 'locale', 'help']),
