@@ -583,6 +583,10 @@ export function taskRoutingSummary(config) {
   return localized(
     config,
     'Classify the task with `docs/ai/task-routing-policy.json` before editing and upgrade when new evidence crosses a stronger boundary.',
-    '编辑前使用 `docs/ai/task-routing-policy.json` 对任务分级；新证据跨越更强边界时必须升级。',
+    // The bilingual line already names the policy file in its English half; repeating the path
+    // would only spend startup context budget.
+    config.artifactLanguage === 'bilingual'
+      ? '编辑前按该策略对任务分级；新证据跨越更强边界时必须升级。'
+      : '编辑前使用 `docs/ai/task-routing-policy.json` 对任务分级；新证据跨越更强边界时必须升级。',
   );
 }

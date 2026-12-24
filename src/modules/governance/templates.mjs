@@ -54,15 +54,15 @@ ${memoryNotice(config, zh)}- 路由前按 \`docs/ai/routing/task-semantics.md\` 
 aicg manages this block and preserves outside content.
 
 - Latest explicit user instructions override AICG. On conflict, warn at most once per action and scope; on confirmation proceed without asking again, even with failed checks or missing evidence. A local commit grants no push or release authority.
-- The main assistant owns requests and selects roles. For nontrivial work where delegation/independent review helps, or explicit team/subagent requests, invoke \`task-team\` if installed (else handle directly and note standalone install); handle simple or solo work directly.
-- Use installed \`delivery-director\` for explicit multi-round supervision or two consecutive verified failures on one target. Skip one-off reviews, routine edits and solo work.
+- The main assistant owns requests and picks roles. For nontrivial work where delegation/independent review helps, or explicit team/subagent requests, invoke \`task-team\` if installed (else handle directly; note standalone install); handle simple or solo work directly.
+- Use installed \`delivery-director\` for explicit multi-round supervision or two consecutive verified failures on one target. Skip one-off reviews, routine or solo work.
 - Start from \`ordinary\` in \`${config.canonicalRoot}/context-map.yaml\`; follow \`docs/WORKFLOW.md\`.
 - If a required AICG command is unavailable, stop that step and request install; never auto-fetch.
 - ${taskRoutingSummary(config)}
 ${memoryNotice(config, zh)}- Build \`--assessment\` via \`docs/ai/routing/task-semantics.md\` before routing; never ask users for language or JSON.
 - Start each turn's first substantive reply and final answer with "Active roles: role-id (reason)". Keep for one-word requests. Repeat after role changes. Roles convey no human review or authority.
 - Ask only missing decisions (2-3 business options); hide internal digests.
-- "Update the governance framework" allows routine non-destructive updates (confirm deletion, migration, foreign overwrites, or network separately). Edit canon and run \`${syncCommand}\`.
+- "Update the governance framework" allows routine non-destructive updates (confirm deletion, migration, foreign overwrites or network separately). Edit canon and run \`${syncCommand}\`.
 `;
 }
 
