@@ -19,15 +19,22 @@ function fixture(t) {
   for (const dir of [repository, path.dirname(codex), path.dirname(antigravity)]) {
     fs.mkdirSync(dir, { recursive: true });
   }
+  // Git for Windows cannot open the Windows null device as a configuration file.
+  const gitConfig = path.join(home, '.gitconfig');
+  fs.writeFileSync(gitConfig, '');
   const env = {
     HOME: home, USERPROFILE: home, PATH: process.env.PATH, GIT_ALLOW_PROTOCOL: 'file',
-    GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_GLOBAL: os.devNull,
+    GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_GLOBAL: gitConfig,
   };
+  for (const key of ['SystemRoot', 'ComSpec', 'PATHEXT', 'TEMP', 'TMP']) {
+    if (process.env[key] !== undefined) env[key] = process.env[key];
+  }
   // Keep child processes isolated even if the installer forgets to forward env.
-  const previous = { ...process.env };
+  // Read through process.env directly: Windows resolves PATH and Path case-insensitively.
+  const previous = Object.fromEntries([...Object.keys(env), 'GIT_PROBE'].map(key => [key, process.env[key]]));
   Object.assign(process.env, env);
   t.after(() => {
-    for (const key of Object.keys(env)) {
+    for (const key of Object.keys(previous)) {
       if (previous[key] === undefined) delete process.env[key];
       else process.env[key] = previous[key];
     }
