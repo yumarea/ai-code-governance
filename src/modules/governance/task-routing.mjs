@@ -1,3 +1,4 @@
+import { businessMemoryEnabled } from '../memory/index.mjs';
 import { usageError } from '../../kernel/index.mjs';
 import { SUPPORTED_CONFIRMED_RISK_SIGNALS } from '../../constants.mjs';
 import { isSafeRelative, matchSimpleGlob, normalizeRelative } from '../../shared/index.mjs';
@@ -534,7 +535,7 @@ export function taskRoutingPolicy(config) {
       bugfix: [...BUGFIX_FIELDS],
     },
     output: ['level', 'profile', 'requiredApprovals', 'verificationClass', 'overlays', 'reasonCodes', 'requiredArtifacts'],
-    workUnits: { L0: 'none', L1: 'lightweight', 'L1.5': 'lightweight-bugfix', L2: 'one-vertical-feature', L3: 'one-vertical-feature', verification: 'one-consolidated-command', completionInput: '--work-unit <relative-json>', ordinaryReview: 'quick-review', evidence: 'canonical-memory-coverage-and-per-case-qa' },
+    workUnits: { L0: 'none', L1: 'lightweight', 'L1.5': 'lightweight-bugfix', L2: 'one-vertical-feature', L3: 'one-vertical-feature', verification: 'one-consolidated-command', completionInput: '--work-unit <relative-json>', ordinaryReview: 'quick-review', evidence: businessMemoryEnabled(config) ? 'canonical-memory-coverage-and-per-case-qa' : 'source-coverage-and-per-case-qa' },
     levels: ORDER.map((id) => ({
       id,
       profile: PROFILE[id],

@@ -197,7 +197,7 @@ test('end-to-end CLI init, check, sync, and client verify support Antigravity an
   const initResult = runCli(['init', explicitRoot, '--clients', 'antigravity', '--yes', '--no-assist']);
   assert.equal(initResult.status, 0, initResult.stderr);
   assert.equal(fs.existsSync(path.join(explicitRoot, 'AGENTS.md')), true);
-  assert.equal(fs.existsSync(path.join(explicitRoot, '.agents/skills/task-team/SKILL.md')), true);
+  assert.equal(fs.existsSync(path.join(explicitRoot, '.agents/skills/standard-module-boundaries/SKILL.md')), true);
   assert.equal(fs.existsSync(path.join(explicitRoot, 'docs/ai/README.md')), true);
   assert.equal(fs.existsSync(path.join(explicitRoot, 'docs/development/README.md')), true);
   assert.equal(fs.existsSync(path.join(explicitRoot, '.claude')), false);
@@ -223,7 +223,7 @@ test('end-to-end CLI init, check, sync, and client verify support Antigravity an
 
   const manifest = JSON.parse(fs.readFileSync(path.join(explicitRoot, '.ai-governance/manifest.json'), 'utf8'));
   const skillProjection = manifest.projections.find(
-    (entry) => entry.clientId === 'antigravity' && entry.path === '.agents/skills/task-team/SKILL.md',
+    (entry) => entry.clientId === 'antigravity' && entry.path === '.agents/skills/standard-module-boundaries/SKILL.md',
   );
   assert.ok(skillProjection, 'Antigravity skill projection receipt must be recorded');
   const evidenceRel = 'reports/antigravity-evidence.json';

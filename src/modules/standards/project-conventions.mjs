@@ -182,11 +182,13 @@ export function discoverProjectConventionCandidates(scan, memory) {
     try {
       const sourceDigests = Object.fromEntries(evidencePaths.map((relative) => [relative, sha256(readMemoryFile(scan.root, relative, 128 * 1024))]));
       if (evidencePaths.some((relative) => memory.sources?.find((source) => source.path === relative)?.sha256 !== sourceDigests[relative])) throw new Error('stale memory source; rescan before proposing project conventions');
+      const exampleCall = calls.find((entry) => typeof entry.example === 'string' && entry.example.trim());
+      const fallbackExample = `${calls[0].clientStyle}(${JSON.stringify(calls[0].apiPath)}, /* ... */)`;
       candidates.push({ id: 'project-api-client', status: 'candidate', skill: 'docs/ai/skills/project-conventions/project-api-client/SKILL.md',
         trigger: `Use when changing HTTP client calls in ${evidencePaths.join(', ')}.`, scope: evidencePaths,
         purpose: 'Keep neighboring API call syntax consistent after review.',
         why: `At least two project call sites use ${calls[0].clientStyle}; this is repeated structural evidence, not a business or correctness claim.`,
-        example: calls[0].example, counterExample: null, evidencePaths, sourceDigests,
+        example: exampleCall?.example ?? fallbackExample, counterExample: null, evidencePaths, sourceDigests,
         verificationBoundary: 'Unverified: inspect current source and neighboring tests; no project command was executed.',
         staleOnChange: 'Any source digest change invalidates the add/defer/reject receipt; request a fresh evidence-bound decision.',
       });
@@ -228,6 +230,17 @@ export function projectConventionIssues(root, scan = null) {
     }
   }
   return issues;
+}
+
+export function projectConventionRouteCondition(candidate) {
+  if (!candidate || typeof candidate !== 'object') return 'project_conventions';
+  if (candidate.kind === 'project-layout') return 'project_conventions_layout';
+  if (candidate.kind === 'project-surface' && typeof candidate.surface === 'string' && candidate.surface.trim()) {
+    const normalized = candidate.surface.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+    if (normalized) return `project_conventions_${normalized}`;
+  }
+  if (candidate.id === 'project-api-client') return 'project_conventions_api_client';
+  return 'project_conventions';
 }
 
 export function buildProjectConventionArtifacts(config, scan, memory) {
@@ -337,7 +350,7 @@ ${candidate.evidencePaths.map((relative) => `- \`${relative}\``).join('\n')}
 
 ## Sources
 
-- \`docs/ai/project-conventions.json\` — ${zh ? '候选目录与证据摘要' : 'candidate catalog and evidence digests'}.
+- \`docs/ai/project-conventions.json\` — ${zh ? '候选目录与证据摘要（仅核查完整证据详情时按需查阅）' : 'candidate catalog and evidence digests (read on demand only when inspecting full evidence details)'}.
 - ${zh ? '证据绑定的 add/defer/reject 负责人回执（按当前证据哈希匹配）' : 'The evidence-bound add/defer/reject owner receipt, matched by the current evidence hash'}.
 
 <!-- evidenceHash: ${adaptiveDecisionEvidenceHash(candidate)} -->
@@ -345,7 +358,7 @@ ${candidate.evidencePaths.map((relative) => `- \`${relative}\``).join('\n')}
       // Conventions describe how code should be written in a surface, so they follow the
       // implementation profile: concrete correct and incorrect shapes are required, not optional.
       assertSkillQuality(content, { profile: 'implementation', id: candidate.id, requireScope: true });
-      return { path: candidate.skill, ownership: adopted ? 'full' : 'seed', kind: adopted ? 'project-convention-skill' : 'project-convention-candidate', source: 'project-convention-evidence', adopted, content };
+      return { path: candidate.skill, ownership: adopted ? 'full' : 'seed', kind: adopted ? 'project-convention-skill' : 'project-convention-candidate', source: 'project-convention-evidence', adopted, routeCondition: projectConventionRouteCondition(candidate), content };
     }
     // Project-layout renders through the shared surface template above so both convention kinds
     // carry the same implementation quality contract. Kept only as a historical reference.
@@ -413,10 +426,10 @@ ${zh ? '证据或命令来源变化后，当前决定立即失效，必须重新
       verificationBoundary: '尚未验证：检查当前源码及相邻测试；生成器没有执行项目命令。',
       staleOnChange: '任一来源摘要变化都会使 add/defer/reject 回执失效；必须根据新证据重新决策。',
     } : candidate;
-    return { path: candidate.skill, ownership: adopted ? 'full' : 'seed', kind: adopted ? 'project-convention-skill' : 'project-convention-candidate', source: 'project-convention-evidence', adopted,
+    return { path: candidate.skill, ownership: adopted ? 'full' : 'seed', kind: adopted ? 'project-convention-skill' : 'project-convention-candidate', source: 'project-convention-evidence', adopted, routeCondition: projectConventionRouteCondition(candidate),
       content: `---\nname: ${candidate.id}\ndescription: ${zh ? '修改 ' + candidate.label + ' 时使用；证据路径：' + concreteScope(candidate.evidencePaths) + '。' : candidate.trigger}\n---\n\n# ${zh ? '项目约定候选' : 'Project convention candidate'}\n\n${zh
         ? `状态：${adopted ? '所有者已批准为新代码标准' : '候选，尚未采纳'}。add/defer/reject 决策必须绑定证据；不得自动执行或提升。`
-        : `Status: ${adopted ? 'owner-approved for new code' : 'candidate, not adopted'}. Bind add/defer/reject decisions to evidence; never execute or promote automatically.`}\n\n${zh ? '决策来源：以 adaptiveDecisions.skills 中证据绑定的 add/defer/reject 回执为准（按当前证据哈希匹配）；此 seed 不缓存可变动作。' : 'Decision source: the evidence-bound add/defer/reject receipt in adaptiveDecisions.skills is authoritative, matched by the current evidence hash; this seed does not cache a mutable action.'}\n\n## Trigger / Scope\n\n${prose.trigger}\n\n## Purpose\n\n${prose.purpose}\n\n## Why\n\n${prose.why}\n\n## Project-local example\n\n\`\`\`javascript\n${candidate.example}\n\`\`\`\n\n## Approved new-code decisions\n\n${adopted ? (zh ? '- 新代码应优先沿用上述相邻调用风格；不得据此迁移既有代码或推断业务语义。' : '- New code should prefer the neighboring observed call style; this does not authorize existing-code migration or imply business semantics.') : (zh ? '- 无；当前证据尚未获得 add 回执。' : '- None; the current evidence has no add receipt.')}\n\n## Evidence\n\n- ${zh ? '修改下列文件中的调用前，先确认相邻调用仍使用同一风格。' : 'Before changing a call in the files below, confirm the neighboring calls still use the same style.'}\n${candidate.evidencePaths.map((relative) => `- ${relative}`).join('\n')}\n- ${zh ? '内容摘要保存在 docs/ai/project-conventions.json；aicg check 报告证据漂移。' : 'Content digests live in docs/ai/project-conventions.json; aicg check reports evidence drift.'}\n\n## Verification\n\n${prose.verificationBoundary}\n\n## Freshness\n\n${prose.staleOnChange}\n\n<!-- evidenceHash: ${adaptiveDecisionEvidenceHash(candidate)} -->\n` };
+        : `Status: ${adopted ? 'owner-approved for new code' : 'candidate, not adopted'}. Bind add/defer/reject decisions to evidence; never execute or promote automatically.`}\n\n${zh ? '决策来源：以 adaptiveDecisions.skills 中证据绑定的 add/defer/reject 回执为准（按当前证据哈希匹配）；此 seed 不缓存可变动作。' : 'Decision source: the evidence-bound add/defer/reject receipt in adaptiveDecisions.skills is authoritative, matched by the current evidence hash; this seed does not cache a mutable action.'}\n\n## Trigger / Scope\n\n${prose.trigger}\n\n## Purpose\n\n${prose.purpose}\n\n## Why\n\n${prose.why}\n\n## Project-local example\n\n\`\`\`javascript\n${candidate.example}\n\`\`\`\n\n## Approved new-code decisions\n\n${adopted ? (zh ? '- 新代码应优先沿用上述相邻调用风格；不得据此迁移既有代码或推断业务语义。' : '- New code should prefer the neighboring observed call style; this does not authorize existing-code migration or imply business semantics.') : (zh ? '- 无；当前证据尚未获得 add 回执。' : '- None; the current evidence has no add receipt.')}\n\n## Evidence\n\n- ${zh ? '修改下列文件中的调用前，先确认相邻调用仍使用同一风格。' : 'Before changing a call in the files below, confirm the neighboring calls still use the same style.'}\n${candidate.evidencePaths.map((relative) => `- ${relative}`).join('\n')}\n- ${zh ? '内容摘要保存在 docs/ai/project-conventions.json（仅核查完整证据详情时按需查阅）；aicg check 报告证据漂移。' : 'Content digests live in docs/ai/project-conventions.json (read on demand only when inspecting full evidence details); aicg check reports evidence drift.'}\n\n## Verification\n\n${prose.verificationBoundary}\n\n## Freshness\n\n${prose.staleOnChange}\n\n<!-- evidenceHash: ${adaptiveDecisionEvidenceHash(candidate)} -->\n` };
   });
   if (kept.length || discovery.gaps.length) artifacts.unshift({ path: 'docs/ai/project-conventions.json', content: stableJson(discoveryKept), ownership: 'seed', kind: 'project-convention-index', source: 'project-convention-evidence', adopted: false });
   if (artifacts.some((artifact) => artifact.adopted === true)) {

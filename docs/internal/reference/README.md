@@ -42,9 +42,9 @@ The existing reference filenames remain stable because they are linked from the 
 
 ## Companion standalone Skills (`https://github.com/yumarea`)
 
-These standalone Agent Skills work outside AICG with zero CLI dependency and optionally connect to AICG commands via their own `references/aicg.md` adapters. AICG retains its built-in templates and generation contracts for backward compatibility.
+These standalone Agent Skills are completely independent of AICG (never statically bundled), are discovered dynamically whenever installed locally, and optionally connect to AICG commands via their own `references/aicg.md` adapters.
 
-- `https://github.com/yumarea/task-team` — subagent delegation and independent review (also bundled under `assets/skills/task-team/`).
+- `https://github.com/yumarea/task-team` — subagent delegation and independent review.
 - `https://github.com/yumarea/skill-authoring` — composable Skill authoring, splitting, and quality auditing.
 - `https://github.com/yumarea/professional-testing` — schema-v2 test planning, minimal AI packets, and idempotent result ledgers.
 - `https://github.com/yumarea/brownfield-onboarding` — evidence-backed understanding and documentation for existing codebases.

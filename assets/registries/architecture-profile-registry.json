@@ -23,6 +23,13 @@
         "entryFiles": ["main", "index", "app", "App", "app.module", "vite-env", "setupTests", "reportWebVitals"],
         "moduleDirectories": ["app", "modules", "features", "entities", "shared", "platform", "bootstrap"]
       },
+      "entryFileStacks": {
+        "App": ["frontend-react", "frontend-vue", "frontend-angular", "frontend-svelte", "platform-hybrid-mobile", "platform-desktop", "platform-dotnet", "platform-ios", "platform-android"],
+        "app.module": ["frontend-angular", "backend-node"],
+        "vite-env": ["frontend-react", "frontend-vue", "frontend-angular", "frontend-svelte", "platform-hybrid-mobile", "platform-desktop"],
+        "setupTests": ["frontend-react", "frontend-vue", "frontend-angular", "frontend-svelte", "backend-node", "platform-hybrid-mobile", "platform-desktop"],
+        "reportWebVitals": ["frontend-react"]
+      },
       "machineVerification": {
         "newFilePlacement": "aicg-check-detects-current-tree",
         "dependencyDirection": "stated-only",

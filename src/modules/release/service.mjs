@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { CLI_ERROR_CODES, requiresAdvancedObservation } from '../../kernel/index.mjs';
 import path from 'node:path';
 import { readJson } from '../../adapters/filesystem/files.mjs';
 import { runNpm } from '../../adapters/process/index.mjs';
@@ -395,7 +396,46 @@ function validatePackageArtifact(root, evidence, errors) {
 }
 
 
-export function runReleaseAcceptance(target, { changeType, evidencePath = null, replayCommands = false, replayApproval = null, verifyPackageArtifact = false } = {}) {
+// Direct calls and natural-language requests share the same gate. Recheck
+// ignored evidence files after any authorized command replays.
+export function runReleaseAcceptance(target, options = {}) {
+  const root = path.resolve(target);
+  const { workUnit, receipt, acceptance, enforce, advancedReleaseHooks = null, advancedHookError = null } = options;
+  const pins = { policy: process.env.AICG_VERIFICATION_POLICY_SHA256,
+    receipt: process.env.AICG_RECEIPT_SHA256, acceptance: process.env.AICG_ACCEPTANCE_SHA256 };
+  if (!requiresAdvancedObservation(root, receipt) && acceptance === undefined && pins.acceptance === undefined) {
+    return evaluateRelease(root, options);
+  }
+  const blocked = (message, code = CLI_ERROR_CODES.ADVANCED_EDITION_REQUIRED) => ({
+    schemaVersion: 1,
+    ok: false,
+    status: 'blocked',
+    code,
+    errors: [message],
+    observedAcceptance: { status: 'BLOCKED' },
+  });
+  if (options.fromChat) return blocked('Chat cannot verify independent acceptance. Use delivery release-check with --work-unit, --receipt, --acceptance and --enforce.', CLI_ERROR_CODES.AICG_USAGE);
+  if (enforce !== true) return blocked('Observed release checks require --enforce. Use delivery release-check with --work-unit, --receipt and --acceptance.', CLI_ERROR_CODES.AICG_USAGE);
+  if (!advancedReleaseHooks || typeof advancedReleaseHooks.verifyAcceptance !== 'function' || typeof advancedReleaseHooks.verifyReviewAuthors !== 'function') {
+    return blocked(
+      advancedHookError?.message ?? 'Observed release checks require edition "advanced" and @aicg/advanced.',
+      advancedHookError?.code ?? CLI_ERROR_CODES.ADVANCED_EDITION_REQUIRED,
+    );
+  }
+  const verify = () => {
+    const out = advancedReleaseHooks.verifyAcceptance({ root, options: { workUnit, receipt, acceptance }, pins, env: process.env });
+    return out?.data ?? out;
+  };
+  try {
+    const observedAcceptance = verify();
+    const result = evaluateRelease(root, options, observedAcceptance, advancedReleaseHooks);
+    return { ...result, observedAcceptance: result.commandReplays?.length ? verify() : observedAcceptance };
+  } catch (error) {
+    return blocked(error.message, error.code ?? CLI_ERROR_CODES.AICG_USAGE);
+  }
+}
+
+function evaluateRelease(target, { changeType, evidencePath = null, replayCommands = false, replayApproval = null, verifyPackageArtifact = false } = {}, review = null, advancedReleaseHooks = null) {
   const root = path.resolve(target);
   const policyInfo = loadProjectReleaseAcceptancePolicy(root);
   const policy = policyInfo.policy;
@@ -436,6 +476,9 @@ export function runReleaseAcceptance(target, { changeType, evidencePath = null, 
       errors,
       boundaries: ['This gate validates evidence structure and references; independent reviewers remain responsible for report semantics.'],
     };
+  }
+  if (review && advancedReleaseHooks?.verifyReviewAuthors) {
+    advancedReleaseHooks.verifyReviewAuthors({ review, implementationAuthors: evidence.implementationAuthors });
   }
   if (evidence.schemaVersion !== 1) errors.push('release evidence schemaVersion must be 1.');
   if (evidence.changeType !== changeType) errors.push(`release evidence changeType ${evidence.changeType ?? 'missing'} does not match ${changeType}.`);

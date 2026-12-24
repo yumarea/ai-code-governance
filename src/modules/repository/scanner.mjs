@@ -128,13 +128,71 @@ function manifestText(files, patterns, packageManifests) {
   return { matched, text };
 }
 
+function extractRootMavenProjectBody(raw) {
+  if (typeof raw !== 'string' || !raw) return null;
+  const cleaned = raw
+    .replace(/^\uFEFF/, '')
+    .replace(/<!--[\s\S]*?--!?>/g, ' ')
+    .replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, ' ')
+    .replace(/<\?[\s\S]*?\?>/g, ' ')
+    .replace(/<!DOCTYPE[^>]*>/gi, ' ')
+    .trim();
+  const match = cleaned.match(/^<project(?:\s[^>]*)?>([\s\S]*)<\/project\s*>$/i);
+  if (!match) return null;
+  const inner = match[1];
+  if (/<\/project\s*>/i.test(inner)) return null;
+  return inner;
+}
+
+function isValidJavaFallbackManifest(file, allFiles) {
+  const base = path.basename(file.relative);
+  let raw = '';
+  try {
+    raw = readText(file.absolute);
+  } catch {
+    return false;
+  }
+  const dir = path.dirname(file.relative);
+  const inModulePrefix = dir === '.' ? '' : `${dir}/`;
+  const childManifestDirs = allFiles
+    .filter((entry) => entry.type === 'file'
+      && entry.relative !== file.relative
+      && (inModulePrefix === '' || entry.relative.startsWith(inModulePrefix))
+      && ['pom.xml', 'build.gradle', 'build.gradle.kts', 'Cargo.toml', 'package.json', 'pyproject.toml', 'go.mod'].includes(path.basename(entry.relative)))
+    .map((entry) => `${path.dirname(entry.relative)}/`);
+  const inSameModule = (candidate) => (inModulePrefix === '' || candidate.startsWith(inModulePrefix))
+    && !childManifestDirs.some((childPrefix) => childPrefix !== './' && candidate.startsWith(childPrefix));
+
+  if (base === 'pom.xml') {
+    const inner = extractRootMavenProjectBody(raw);
+    if (inner === null) return false;
+    return /<artifactId(?:\s[^>]*)?>\s*[^<\s]+\s*<\/artifactId\s*>/i.test(inner)
+      || /<modelVersion(?:\s[^>]*)?>\s*[^<\s]+\s*<\/modelVersion\s*>/i.test(inner);
+  }
+  if (base === 'build.gradle' || base === 'build.gradle.kts') {
+    const clean = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    if (!clean.trim()) return false;
+    if (/\bcom\.android\.(?:application|library)\b/.test(clean)) return false;
+    const hasAndroidManifest = allFiles.some((entry) => entry.type === 'file'
+      && path.basename(entry.relative) === 'AndroidManifest.xml'
+      && inSameModule(entry.relative));
+    if (hasAndroidManifest) return false;
+    const hasGradleJvmSignal = /\b(?:id\s*\(?\s*["'](?:java|java-library|application|groovy|scala|org\.jetbrains\.kotlin\.jvm)["']|java\b\s*(?:\n|;|\{|$)|`java(?:-library)?`|kotlin\s*\(\s*["']jvm["']\s*\)|apply\s+plugin\s*:\s*["'](?:java|java-library|groovy|scala|kotlin)["']|sourceCompatibility\b|targetCompatibility\b|JavaLanguageVersion\b)/.test(clean);
+    const hasJvmSourceInModule = allFiles.some((entry) => entry.type === 'file'
+      && /\.(?:java|kt)$/i.test(entry.relative)
+      && inSameModule(entry.relative));
+    return hasGradleJvmSignal || hasJvmSourceInModule;
+  }
+  return false;
+}
+
 function detectStacks(files, registry, facts, packageManifests) {
   const detected = [];
   for (const pack of registry.packs) {
     if (pack.id === 'generic-unknown') continue;
     const patterns = pack.detect?.manifest_any ?? [];
     if (patterns.length === 0) continue;
-    const { matched, text } = manifestText(files, patterns, packageManifests);
+    const { matched } = manifestText(files, patterns, packageManifests);
     if (matched.length === 0) continue;
     const dependencies = pack.detect?.dependency_any ?? [];
     if (dependencies.length > 0 && !dependencies.some((dependency) => facts.some((fact) => matched.some((file) => file.relative === fact.sourcePath)
@@ -149,20 +207,26 @@ function detectStacks(files, registry, facts, packageManifests) {
       paths: matched.map((file) => file.relative).slice(0, 8),
     });
   }
-  if (detected.length === 0) {
-    for (const pack of registry.packs) {
-      if (pack.id === 'generic-unknown') continue;
-      const fallbackPatterns = pack.detect?.fallback_manifest_any ?? [];
-      if (fallbackPatterns.length === 0) continue;
-      const { matched } = manifestText(files, fallbackPatterns, packageManifests);
-      if (matched.length === 0) continue;
-      detected.push({
-        id: pack.id,
-        evidence: pack.evidence,
-        lifecycle: pack.lifecycle,
-        paths: matched.map((file) => file.relative).slice(0, 8),
-      });
+  for (const pack of registry.packs) {
+    if (pack.id === 'generic-unknown') continue;
+    if (detected.some((entry) => entry.id === pack.id)) continue;
+    const fallbackPatterns = pack.detect?.fallback_manifest_any ?? [];
+    if (fallbackPatterns.length === 0) continue;
+    if (pack.id !== 'backend-java' && detected.length > 0) continue;
+    if (pack.id === 'backend-java' && detected.some((entry) => entry.id === 'platform-android')) {
+      // Only allow backend-java alongside platform-android if an independent non-Android JVM module exists.
     }
+    const { matched } = manifestText(files, fallbackPatterns, packageManifests);
+    const validMatched = pack.id === 'backend-java'
+      ? matched.filter((file) => isValidJavaFallbackManifest(file, files))
+      : matched;
+    if (validMatched.length === 0) continue;
+    detected.push({
+      id: pack.id,
+      evidence: pack.evidence,
+      lifecycle: pack.lifecycle,
+      paths: validMatched.map((file) => file.relative).slice(0, 8),
+    });
   }
   if (detected.length === 0) {
     const fallback = registry.packs.find((pack) => pack.id === 'generic-unknown');
@@ -266,12 +330,15 @@ function detectCommands(root, unitId = 'root', cwd = '.', rootPackage = null) {
     try {
       assertNoLinkAncestor(root, 'pom.xml');
       const pomText = readText(path.join(root, 'pom.xml'));
-      const executable = process.platform === 'win32' ? 'mvn.cmd' : 'mvn';
-      commands.push(trustedCommand({
-        id: commandId(unitId, 'maven', 'test'), unitId, cwd, argv: [executable, 'test'],
-        source: { kind: 'maven-pom', path: cwd === '.' ? 'pom.xml' : `${cwd}/pom.xml`, sha256: sha256(pomText) },
-        purpose: ['verification'], scopeGlobs: [], sideEffects: ['build-output'],
-      }, { pomText, mavenModel: mavenModelEvidence(root, pomText) }, { name: 'maven-test', command: `${executable} test`, source: 'pom.xml' }));
+      const pomBody = extractRootMavenProjectBody(pomText);
+      if (pomBody !== null && /<[A-Za-z][\w:.-]*\b/.test(pomBody)) {
+        const executable = process.platform === 'win32' ? 'mvn.cmd' : 'mvn';
+        commands.push(trustedCommand({
+          id: commandId(unitId, 'maven', 'test'), unitId, cwd, argv: [executable, 'test'],
+          source: { kind: 'maven-pom', path: cwd === '.' ? 'pom.xml' : `${cwd}/pom.xml`, sha256: sha256(pomText) },
+          purpose: ['verification'], scopeGlobs: [], sideEffects: ['build-output'],
+        }, { pomText, mavenModel: mavenModelEvidence(root, pomText) }, { name: 'maven-test', command: `${executable} test`, source: 'pom.xml' }));
+      }
     } catch {
       // A linked or unreadable POM is visible in repository facts but never executable evidence.
     }
@@ -532,7 +599,7 @@ export function scanProject(target, options = {}) {
   let exclusionEvidenceBytes = 0;
   const walked = walkFilesDetailed(root, {
     ...scanBudget,
-    ignoredAtAnyDepth: ['.git', '.hg', '.svn', 'node_modules', '.worktrees', 'worktrees', '.venv', '__pycache__', '.gradle', '.angular', '.mypy_cache', '.pytest_cache', '.swc', 'logs', 'target', 'bin', 'obj', '.superpowers'],
+    ignoredAtAnyDepth: ['.git', '.hg', '.svn', 'node_modules', '.worktrees', 'worktrees', '.venv', '__pycache__', '.gradle', '.angular', '.mypy_cache', '.pytest_cache', '.ruff_cache', '.swc', 'logs', 'target', 'bin', 'obj', '.superpowers'],
     ignoredAtRoot: LOCAL_OUTPUT_PREFIXES.map((prefix) => prefix.replace(/\/$/, '')),
     caseInsensitiveIgnored: true,
     isOversizedFileRelevant: isOversizedFileRelevantToCodeScan,

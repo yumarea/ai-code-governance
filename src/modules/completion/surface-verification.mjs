@@ -1,9 +1,14 @@
 import path from 'node:path';
-import { assertNoLinkAncestor, lstatSafe, readJson } from '../../adapters/filesystem/index.mjs';
+import { lstatSafe, readBoundedRepositoryFile } from '../../adapters/filesystem/index.mjs';
 import { detectSurfaceSignals, surfaceVerificationProfiles, verificationNpmCommands } from '../repository/index.mjs';
 import { readCanonicalPath } from '../governance/index.mjs';
 
 const PROFILES = surfaceVerificationProfiles().profiles;
+const DECLARATION = 'docs/ai/surface-verification.json';
+
+function readSurfaceMap(root, relative) {
+  return JSON.parse(readBoundedRepositoryFile(root, relative, 8 * 1024 * 1024).bytes.toString('utf8'));
+}
 
 function nonEmptyString(value) {
   return typeof value === 'string' && value.trim().length > 0;
@@ -31,12 +36,12 @@ function blocked(signal, reason, extra = {}) {
 }
 
 export function evaluateSurfaceVerification(scan, projectVerification) {
-  const surfaceVerificationRelative = readCanonicalPath(scan.root, 'docs/ai/surface-verification.json');
+  const surfaceVerificationRelative = readCanonicalPath(scan.root, DECLARATION);
   const signals = detectSurfaceSignals(scan);
-  if (signals.length === 0) return { status: 'not-applicable', path: surfaceVerificationRelative, signals, results: [], issues: [] };
   const absolute = path.join(scan.root, surfaceVerificationRelative);
   const stat = lstatSafe(absolute);
   if (!stat) {
+    if (!signals.length) return { status: 'not-applicable', path: surfaceVerificationRelative, signals, results: [], issues: [] };
     const results = signals.map((signal) => ({
       signalId: signal.id,
       kind: signal.kind,
@@ -48,17 +53,18 @@ export function evaluateSurfaceVerification(scan, projectVerification) {
   }
   let declaration;
   try {
-    assertNoLinkAncestor(scan.root, surfaceVerificationRelative);
-    if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('must be a regular repository-local file.');
-    declaration = readJson(absolute);
+    declaration = readSurfaceMap(scan.root, surfaceVerificationRelative);
   } catch (error) {
     const issue = `${surfaceVerificationRelative}: ${error.message}`;
     const results = signals.map((signal) => blocked(signal, issue));
     return { status: 'blocked', path: surfaceVerificationRelative, signals, results, issues: [issue] };
   }
   const issues = [];
-  if (declaration.schemaVersion !== 1) issues.push('schemaVersion must be 1.');
-  if (!Array.isArray(declaration.stories)) issues.push('stories must be an array.');
+  if (![1, 2].includes(declaration?.schemaVersion)) issues.push('schemaVersion must be 1 or 2.');
+  if (!Array.isArray(declaration?.stories)) issues.push('stories must be an array.');
+  if (declaration?.schemaVersion === 2 && (!Array.isArray(declaration.observations) || !declaration.observations.length)) {
+    issues.push('schemaVersion 2 requires observations.');
+  }
   if (issues.length > 0) {
     const results = signals.map((signal) => blocked(signal, `${surfaceVerificationRelative}: ${issues.join(' ')}`));
     return { status: 'blocked', path: surfaceVerificationRelative, signals, results, issues };

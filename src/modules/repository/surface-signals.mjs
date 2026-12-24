@@ -63,12 +63,152 @@ export function loadSurfaceVerificationContract() {
   return contract;
 }
 
+const STATIC_DOC_PREFIX_PATTERN = /^(?:.+\/)?(?:src\/site|site|docs|javadoc)\//;
+const FRONTEND_APP_CONFIG_NAMES = new Set([
+  'vite.config.js', 'vite.config.mjs', 'vite.config.ts', 'vite.config.mts',
+  'webpack.config.js', 'webpack.config.mjs', 'webpack.config.cjs', 'webpack.config.ts',
+  'rollup.config.js', 'rollup.config.mjs', 'rollup.config.ts',
+  'next.config.js', 'next.config.mjs', 'next.config.ts',
+  'nuxt.config.js', 'nuxt.config.mjs', 'nuxt.config.ts',
+  'astro.config.js', 'astro.config.mjs', 'astro.config.ts',
+  'svelte.config.js', 'svelte.config.mjs', 'svelte.config.ts',
+  'angular.json', 'docusaurus.config.js', 'docusaurus.config.ts',
+]);
+const FRONTEND_UI_DEP_PATTERN = /^(?:react|react-dom|vue|@angular\/core|svelte|solid-js|preact|lit|next|nuxt|astro|vite|@vitejs\/|webpack|@docusaurus\/|vitepress)$/;
+
+function staticDocPrefix(relative) {
+  const match = relative.match(/^((?:.+\/)?(?:src\/site|site|docs|javadoc))\//);
+  return match ? `${match[1]}/` : null;
+}
+
+function hasFrontendAppEvidenceInDirectory(allFiles, dirPrefix) {
+  for (const file of allFiles) {
+    if (file.type !== 'file' || !file.relative.startsWith(dirPrefix)) continue;
+    if (GOVERNANCE_PREFIXES.some((prefix) => file.relative.startsWith(prefix))) continue;
+    const base = path.basename(file.relative);
+    const ext = path.extname(base).toLowerCase();
+    if (['.jsx', '.tsx', '.vue', '.svelte'].includes(ext)) return true;
+    if (FRONTEND_APP_CONFIG_NAMES.has(base)) return true;
+    if (file.relative.includes('/.vitepress/')) return true;
+    if (base === 'package.json' && file.contentScannable !== false) {
+      try {
+        const pkg = JSON.parse(readText(file.absolute));
+        const deps = [
+          ...Object.keys(pkg?.dependencies ?? {}),
+          ...Object.keys(pkg?.devDependencies ?? {}),
+        ];
+        const scripts = Object.keys(pkg?.scripts ?? {});
+        if (deps.some((dep) => FRONTEND_UI_DEP_PATTERN.test(dep))
+          || scripts.some((name) => /^(?:dev|start|serve|build|preview)$/.test(name))) {
+          return true;
+        }
+      } catch {
+        // Unreadable or invalid manifest is not frontend app evidence.
+      }
+    }
+  }
+  return false;
+}
+
+const INTERACTIVE_HTML_CONTROL_PATTERN = /<(?:input|button|select|textarea|form|dialog)\b/i;
+const INLINE_HTML_EVENT_ATTR_PATTERN = /\bon(?:click|input|change|submit|keydown|keyup|pointerdown|pointerup)\s*=\s*["'][^"']+["']/i;
+const INTERACTIVE_JS_EVENT_PATTERN = /\baddEventListener\s*\(\s*["'](?:click|input|change|submit|keydown|keyup|pointerdown|pointerup)["']|\.(?:onclick|oninput|onchange|onsubmit|onkeydown|onkeyup)\s*=|\bon(?:click|input|change|submit)\s*=/;
+
+function stripJsComments(source) {
+  return source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/.*$/gm, ' ');
+}
+
+function resolveReferencedLocalScript(htmlRelative, rawSrc) {
+  const cleanSrc = String(rawSrc ?? '').trim().split(/[?#]/)[0].trim();
+  if (!cleanSrc || /^(?:https?:|data:|blob:|javascript:|\/\/)/i.test(cleanSrc)) return null;
+  if (cleanSrc.startsWith('/')) {
+    const normalized = path.posix.normalize(cleanSrc.slice(1));
+    return normalized.startsWith('..') ? null : normalized;
+  }
+  const baseDir = path.posix.dirname(htmlRelative);
+  const joined = baseDir === '.' ? cleanSrc : `${baseDir}/${cleanSrc}`;
+  const normalized = path.posix.normalize(joined);
+  return normalized.startsWith('..') ? null : normalized;
+}
+
+function collectInteractiveDocPaths(allFiles, dirPrefix) {
+  const allowed = new Set();
+  const byRelative = new Map();
+  for (const file of allFiles) {
+    if (file.type === 'file' && file.contentScannable !== false) {
+      byRelative.set(file.relative, file);
+    }
+  }
+  for (const file of allFiles) {
+    if (file.type !== 'file' || file.contentScannable === false || !file.relative.startsWith(dirPrefix)) continue;
+    if (GOVERNANCE_PREFIXES.some((prefix) => file.relative.startsWith(prefix))) continue;
+    const ext = path.extname(file.relative).toLowerCase();
+    if (ext !== '.html' && ext !== '.htm') continue;
+    let rawHtml;
+    try {
+      rawHtml = readText(file.absolute);
+    } catch {
+      continue;
+    }
+    const cleanHtml = rawHtml.replace(/<!--[\s\S]*?-->/g, ' ');
+    if (!INTERACTIVE_HTML_CONTROL_PATTERN.test(cleanHtml)) continue;
+
+    let hasAssociatedInteraction = INLINE_HTML_EVENT_ATTR_PATTERN.test(cleanHtml);
+    if (!hasAssociatedInteraction) {
+      for (const inlineMatch of cleanHtml.matchAll(/<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi)) {
+        if (INTERACTIVE_JS_EVENT_PATTERN.test(stripJsComments(inlineMatch[1]))) {
+          hasAssociatedInteraction = true;
+          break;
+        }
+      }
+    }
+    const matchedScripts = [];
+    for (const srcMatch of cleanHtml.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi)) {
+      const targetRel = resolveReferencedLocalScript(file.relative, srcMatch[1]);
+      if (!targetRel) continue;
+      const scriptFile = byRelative.get(targetRel);
+      if (!scriptFile) continue;
+      try {
+        const scriptText = stripJsComments(readText(scriptFile.absolute));
+        if (INTERACTIVE_JS_EVENT_PATTERN.test(scriptText)) {
+          hasAssociatedInteraction = true;
+          matchedScripts.push(targetRel);
+        }
+      } catch {
+        // Ignore unreadable script candidate.
+      }
+    }
+    if (hasAssociatedInteraction) {
+      allowed.add(file.relative);
+      for (const scriptRel of matchedScripts) allowed.add(scriptRel);
+    }
+  }
+  return allowed;
+}
+
+function isStaticDocumentationOrReportFile(relative, allFiles, appRootCache, interactiveDocCache) {
+  if (!STATIC_DOC_PREFIX_PATTERN.test(relative)) return false;
+  const prefix = staticDocPrefix(relative);
+  if (!prefix) return false;
+  if (!appRootCache.has(prefix)) {
+    appRootCache.set(prefix, hasFrontendAppEvidenceInDirectory(allFiles, prefix));
+  }
+  if (appRootCache.get(prefix) === true) return false;
+  if (!interactiveDocCache.has(prefix)) {
+    interactiveDocCache.set(prefix, collectInteractiveDocPaths(allFiles, prefix));
+  }
+  return !interactiveDocCache.get(prefix).has(relative);
+}
+
 function candidateFiles(scan) {
+  const appRootCache = new Map();
+  const interactiveDocCache = new Map();
   return scan.files.filter((file) => (
     file.type === 'file'
     && file.contentScannable !== false
     && SOURCE_EXTENSIONS.has(path.extname(file.relative).toLowerCase())
     && !GOVERNANCE_PREFIXES.some((prefix) => file.relative.startsWith(prefix))
+    && !isStaticDocumentationOrReportFile(file.relative, scan.files, appRootCache, interactiveDocCache)
   ));
 }
 

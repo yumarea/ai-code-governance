@@ -13,6 +13,13 @@
 
 初始化只创建 `README.md`、`SCHEMA.md` 与空的 `INDEX.json`。AICG 可以扫描目录、调用关系和源码摘要来提出项目 Skill 候选，但不得把这些结构事实自动写成模块记忆或业务事实。只有负责人确认、且有需求、代码、测试、ADR、评审或事故证据的内容才能进入知识层。需要完整结构索引的显式 memory authoring 流程仍可调用扫描器，但这不是默认初始化行为。
 
+### 前端请求契约、按需检索与安全恢复
+
+- **TS/TSX 与 `apiRequest` 扫描**：除 `fetch`、`axios` 与 Express `Router` 外，`scanProjectMemoryFacts` 识别前端 TS/TSX 中 `pages`/`views` 调用 `services` 导出函数的链路及 `apiRequest(path, mockCallback, options)` 调用（支持静态路径、带查询串路径、安全模板路径、字面量 `method` 选项与泛型参数），并在 `INDEX.json` 中记录可双向检索的 `pages`、`callSites` 与 `requestContracts`。只有仓库内真实存在后端路由实现时才写入 `apis` 并做配对；纯前端仓保持 `apis: []` 与 `backendStatus: "unverified-external-or-absent"`，严禁从前端调用虚构后端接口。动态路径、未知选项和有歧义的模板后缀/遮蔽/动态成员调用按 `unknown` / `ambiguous` / `unsupported` 记入 `gaps`。
+- **按需读取与上下文预算**：`docs/ai/context-map.yaml` 的 `behavior_change:memory` 条件只路由轻量 `docs/memory/README.md`，不把整份 `docs/memory/INDEX.json` 拉入启动或常规上下文。开发时通过 `aicg route . --text "<task>" --paths <files>` 按需获取匹配的 `memory` 切片（含全量索引与切片字节/token 统计），再只读取命中的 `docs/memory/<module>/README.md`。`aicg check` 若检测到 `context-map.yaml` 仍路由全量 `INDEX.json`，会给出预算警告；常规 `aicg sync` 会就地迁移该路由并保留用户注释与自定义条目。
+- **意外丢失检测与 CLI 安全恢复**：`aicg check . --json --enforce` 会校验已归属文件应有的页面、接口、前端请求契约、调用点及双向关系是否意外丢失，并对照 `git HEAD` 检查整份索引是否被意外清空；发现缺失时阻断并给出可操作恢复命令 `aicg sync . --refresh-memory --dry-run`。通过预览后执行 `aicg sync . --refresh-memory --approve <planHash>`，可从工作树或 `git HEAD` 安全恢复并重算结构索引，同时保留负责人已填写的模块归属、业务摘要、`docs/memory/<module>/README.md` 与旧版 `docs/memory/modules/module-<hash>.md`，且严格遵守 `features.knowledge` 与 `features.brownfieldEnrichment` 开关。
+- **覆盖与恢复边界**。结构扫描上限为 160 个文件，优先保留既有结构证据。超过上限时看 `memoryIndex.status=partial` 和未覆盖文件，不能据此声称全量验证。查询结果出现 `budget.truncated=true` 时可按具体路径、方法或接口缩小范围重查。索引损坏后优先从可信备份或版本库恢复。若两者都不存在，按预览重建只能找回可扫描的结构事实，无法推断已丢失的人工归属或摘要。
+
 ### 它存在的唯一理由
 
 代码能自己说清"怎么做的"，但说不清：为什么是这个取舍、哪些不变量必须成立、稳定字段级的对外契约、副作用与作业、坑在哪。**知识层只装代码无法自述的那部分。** 装别的东西 = 制造第二份需要维持为真的事实。

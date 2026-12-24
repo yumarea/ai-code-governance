@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { memoryIssues } from '../memory/index.mjs';
+import { businessMemoryEnabled, historicalEnrichmentEnabled, inspectMemoryIndexIntegrity, memoryIssues } from '../memory/index.mjs';
 import { projectConventionIssues } from '../standards/index.mjs';
 import path from 'node:path';
 import { assessProjectArchitecture } from './delivery-assessment.mjs';
@@ -7,14 +7,15 @@ import { buildWorkflowArtifacts } from './workflow.mjs';
 import { CONFIG_PATH, MANIFEST_PATH, MANIFEST_SCHEMA_VERSION, TEMPLATE_VERSION } from '../../constants.mjs';
 import { capabilityEvidenceIssues } from '../capabilities/index.mjs';
 import { architecturePlacementIssues, evaluateModuleGraph } from '../architecture/index.mjs';
-import { artifactDefinitions, buildArtifactsWithDefinitions, renderSelectedArtifacts, selectedArtifactDefinitions, validateConfig } from './compiler.mjs';
+import { buildArtifactsWithDefinitions, prepareSelectedArtifactDefinitions, renderSelectedArtifacts, selectedArtifactDefinitions, validateConfig } from './compiler.mjs';
 import { canonicalPath } from './layout.mjs';
 import { conditionalArtifactRoutes } from './artifact-selection.mjs';
 import { extractManagedBlock, loadManifest } from './managed-files.mjs';
 import { validateManifestRemovalAuthority } from './manifest-trust.mjs';
 import { isFirstPartyGeneratedSkill } from './retired.mjs';
 import { assertNoLinkAncestor, lstatSafe, readBoundedRepositoryFile, readJson, readText } from '../../adapters/filesystem/index.mjs';
-import { adapterSkillSuffix, escapeRegExp, isSafeRelative, sha256, stableJson } from '../../shared/index.mjs';
+import { adapterSkillSuffix, escapeRegExp, isSafeRelative, normalizeRelative, sha256, stableJson } from '../../shared/index.mjs';
+import { loadTestCaseManifest, TEST_CASE_LIMIT } from '../testing/index.mjs';
 import { declaredSkillDirectories, selectedSkillDirectories } from '../../catalogs/index.mjs';
 import { brownfieldProgress, isRepositoryFamilyBoundary, repositoryTopologyMigrationRequired } from '../repository/index.mjs';
 import {
@@ -150,6 +151,7 @@ export function checkProject(scan, options = {}) {
   }
   let config;
   let manifest;
+  let precomputedSelected = null;
   const gateAssertions = new Set();
 
   try {
@@ -194,11 +196,13 @@ export function checkProject(scan, options = {}) {
     let expectedResolved = false;
     let governanceCostDrift = null;
     try {
-      selected = selectedArtifactDefinitions(config, scan);
-      legalSeedDefinitions = artifactDefinitions(config, scan);
+      const prepared = prepareSelectedArtifactDefinitions(config, scan);
+      selected = prepared.selected;
+      legalSeedDefinitions = prepared.definitions;
+      precomputedSelected = selected;
       for (const assertion of selected.flatMap((definition) => definition.gateAssertions)) gateAssertions.add(assertion);
       if (config.skillDiscovery?.enabled && config.agentTeam?.enabled) {
-        const built = buildArtifactsWithDefinitions(config, scan);
+        const built = buildArtifactsWithDefinitions(config, scan, prepared);
         expected = built.artifacts;
         governanceCostDrift = built.governanceCostDrift;
       } else expected = renderSelectedArtifacts(selected, config.governanceFootprint ?? 'compact');
@@ -229,7 +233,7 @@ export function checkProject(scan, options = {}) {
     // instead of silently ignoring the owner edit (for example a rejected Skill decision).
     try {
       const input = JSON.parse(readText(path.join(scan.root, 'aicg.config.json'), ''));
-      for (const key of ['artifactLanguage', 'clients', 'stacks', 'initialization', 'features', 'optionalSkills']) {
+      for (const key of ['artifactLanguage', 'clients', 'stacks', 'initialization', 'features', 'skillPaths']) {
         if (input[key] === undefined || config[key] === undefined) continue;
         if (stableJson(input[key]) !== stableJson(config[key])) warnings.push('aicg.config.json: ' + key + ' differs from the recorded governance config; the recorded .ai-governance/config.json is authoritative');
       }
@@ -397,6 +401,13 @@ export function checkProject(scan, options = {}) {
     const contextMap = readText(path.join(scan.root, 'docs/ai/context-map.yaml'), '');
     const contextMapRouting = contextMapStructure(contextMap);
     contextUsage = contextBudgetUsage(scan.root, contextMapRouting, contextMap);
+    if (businessMemoryEnabled(config) && profileConditionalPaths(contextMapRouting, 'behavior_change', 'memory').has('docs/memory/INDEX.json')) {
+      warnings.push('context budget: behavior_change:memory routes full docs/memory/INDEX.json instead of on-demand docs/memory/README.md + aicg route; run aicg sync . --dry-run to migrate the memory route without clearing index facts');
+    }
+    const legacyConventionRoutes = profileConditionalPaths(contextMapRouting, 'behavior_change', 'project_conventions');
+    if (legacyConventionRoutes.has('docs/ai/project-conventions.json') || legacyConventionRoutes.has('.ai-governance/state/project-conventions.json')) {
+      warnings.push('context budget: behavior_change:project_conventions routes full project-conventions.json instead of on-demand per-surface convention Skills; run aicg sync . --dry-run to migrate the route without clearing convention evidence');
+    }
     if (Number.isSafeInteger(contextUsage.declared.profile) && contextUsage.conditional.effectiveSingleConditionTokens > contextUsage.declared.profile) {
       warnings.push(`context budget: behavior_change closure is about ${contextUsage.profiles.behavior_change} tokens, and conditional group ${contextUsage.conditional.maxConditionGroup} adds ~${contextUsage.conditional.maxConditionTokens} tokens for about ${contextUsage.conditional.effectiveSingleConditionTokens} tokens, above context_budget.profile_max_tokens ${contextUsage.declared.profile}; keep each conditional route group bounded`);
     }
@@ -511,7 +522,9 @@ export function checkProject(scan, options = {}) {
     }
 
     const reviewItems = config.capabilityEvolution?.lastHarvest?.reviewItems ?? [];
-    if (config.features?.knowledge) structureErrors.push(...memoryIssues(scan.root, scan));
+    if (businessMemoryEnabled(config)) {
+      structureErrors.push(...memoryIssues(scan.root, scan, undefined, { manifest }));
+    }
     for (const issue of projectConventionIssues(scan.root, scan)) (['stale', 'warning'].includes(issue.status) ? warnings : structureErrors).push(`project convention ${issue.reason}`);
     for (const issue of capabilityEvidenceIssues(scan, config.projectCapabilities ?? [])) {
       const reviewed = reviewItems.some((item) => item.id === issue.id && item.status === 'required' && item.code === issue.code && item.observedFingerprint === issue.observedFingerprint);
@@ -528,11 +541,12 @@ export function checkProject(scan, options = {}) {
   const architectureDocumentation = config && manifest ? assessProjectArchitecture(scan, config) : null;
   if (architectureDocumentation?.findings.length) warnings.push(`architecture documentation: ${architectureDocumentation.findings.length} gap(s); see architectureDocumentation in the JSON report. A generated diagram skeleton is not completed project understanding.`);
   if (brownfield?.gaps.length) {
-    const enrichment = config?.features?.brownfieldEnrichment ?? 'ask';
     const decided = config?.brownfieldEnrichmentDecision?.status ?? null;
-    const hint = enrichment === 'off'
-      ? 'enrichment is off'
-      : decided ? `enrichment ${decided}` : 'no enrichment decision recorded; the first AI session should ask once (see docs/ai/skills/brownfield-enrichment/SKILL.md)';
+    const hint = !businessMemoryEnabled(config)
+      ? 'business Memory and historical enrichment disabled'
+      : !historicalEnrichmentEnabled(config)
+        ? 'historical enrichment disabled; behavior changes still require business Memory'
+        : decided ? `enrichment ${decided}` : 'no enrichment decision recorded; the first AI session should ask once (see docs/ai/skills/brownfield-enrichment/SKILL.md)';
     warnings.push(`brownfield enrichment: ${brownfield.gaps.length} gap(s); ${hint}; see brownfield.gaps in the JSON report`);
   }
   evidenceErrors.push(...acceptance.issues);
@@ -546,9 +560,16 @@ export function checkProject(scan, options = {}) {
   // generator created (or that an earlier tool version left behind) and never registered
   // would otherwise be invisible. Reporting them here turns hidden orphans into an
   // actionable cleanup signal without making the managed set pass or fail on them.
-  const orphans = manifest ? collectGovernanceOrphans(scan, manifest, config) : { status: 'no-manifest', count: 0, files: [], truncated: false };
+  const orphans = manifest ? collectGovernanceOrphans(scan, manifest, config, precomputedSelected) : { status: 'no-manifest', count: 0, files: [], truncated: false };
   if (orphans.count > 0) warnings.push(`governance orphans: ${orphans.count} unmanaged file(s) under docs/ai or client skill directories; see orphans in the JSON report`);
   const repair = governanceRepairPreview(scan, orphans);
+  let memoryIndexReport = null;
+  if (config && manifest && businessMemoryEnabled(config)) {
+    memoryIndexReport = inspectMemoryIndexIntegrity(scan.root, scan, null, { manifest });
+    if (memoryIndexReport.status === 'partial') {
+      warnings.push('memory index: scan file budget reached. Coverage is partial. Review unscanned paths in docs/memory/INDEX.json before relying on the index.');
+    }
+  }
   const health = governanceHealth({
     config,
     manifest,
@@ -561,6 +582,7 @@ export function checkProject(scan, options = {}) {
     moduleGraph,
     orphans,
     brownfield,
+    memoryIndex: memoryIndexReport,
   });
   // Read-only sensor surface for the dynamic-equilibrium loop. It records what this run
   // observed (finding classes, orphans, measured context cost); it writes nothing, because a
@@ -573,6 +595,10 @@ export function checkProject(scan, options = {}) {
   };
   return {
     ok: pass,
+    memoryPolicy: config ? {
+      status: businessMemoryEnabled(config) ? 'enabled' : 'disabled',
+      historicalEnrichment: historicalEnrichmentEnabled(config) ? (config.features?.brownfieldEnrichment ?? 'ask') : 'off',
+    } : null,
     errors,
     warnings,
     brownfield,
@@ -592,6 +618,7 @@ export function checkProject(scan, options = {}) {
     orphans,
     repair,
     health,
+    memoryIndex: memoryIndexReport,
     clientCoverage,
     telemetry,
     boundaries: [
@@ -608,6 +635,82 @@ export function checkProject(scan, options = {}) {
 const ORPHAN_RUNTIME_PREFIXES = ['reports/', 'reviews/'];
 const ORPHAN_SEED_PREFIXES = ['docs/ai/skills/project-conventions/'];
 const ORPHAN_SELF_PATHS = new Set([MANIFEST_PATH, CONFIG_PATH]);
+const MODULE_TEST_CASE_SCOPE = '[A-Z0-9][A-Z0-9_-]{0,63}';
+const MODULE_TEST_CASE_JSON_V2 = new RegExp(`^(${MODULE_TEST_CASE_SCOPE})-test-cases\\.json$`);
+const MODULE_TEST_CASE_EXECUTION_JSON = new RegExp(`^(${MODULE_TEST_CASE_SCOPE})-execution\\.json$`);
+const MODULE_TEST_CASE_BASELINE_MD = new RegExp(`^(${MODULE_TEST_CASE_SCOPE})-test-cases\\.md$`);
+const MODULE_TEST_CASE_PLACEHOLDER = /\b(?:TODO|TBD|FIXME)\b(?![-_])|待补充|待补证据|依据已确认需求、项目源码和测试补全|This scaffold|Replace from project evidence|Content and component states require design/;
+const MAX_VERIFIED_MODULE_TEST_CASE_FILES = 64;
+
+function isSafeConfiguredPath(relative) {
+  return typeof relative === 'string'
+    && isSafeRelative(relative)
+    && normalizeRelative(relative) === relative
+    && !relative.split('/').some((part) => part.toLowerCase() === '.git');
+}
+
+function isVerifiedModuleTestCaseEvidence(scan, config, file, budget, verifiedJsonCache) {
+  if (!config?.testing || !scan?.root || file?.type !== 'file') return false;
+  const caseRoot = config.testing.caseRoot;
+  const caseFormat = config.testing.caseFormat ?? 'aicg-json-v2';
+  if (!isSafeConfiguredPath(caseRoot) || !['aicg-json-v2', 'markdown-plus-json'].includes(caseFormat)) return false;
+  const relative = file.relative;
+  const prefix = `${caseRoot}/`;
+  if (!relative.startsWith(prefix) || !isSafeConfiguredPath(relative)) return false;
+  const basename = relative.slice(prefix.length);
+  if (!basename || basename.includes('/')) return false;
+
+  const verifyJsonManifest = (jsonRelative, expectedScope) => {
+    if (verifiedJsonCache.has(jsonRelative)) return verifiedJsonCache.get(jsonRelative);
+    if (budget.checked >= MAX_VERIFIED_MODULE_TEST_CASE_FILES) return false;
+    budget.checked += 1;
+    try {
+      const { bytes } = readBoundedRepositoryFile(scan.root, jsonRelative, TEST_CASE_LIMIT);
+      const source = bytes.toString('utf8');
+      if (!source.trim() || MODULE_TEST_CASE_PLACEHOLDER.test(source)) {
+        verifiedJsonCache.set(jsonRelative, false);
+        return false;
+      }
+      const raw = JSON.parse(source);
+      if (!Array.isArray(raw?.cases) || raw.cases.length === 0) {
+        verifiedJsonCache.set(jsonRelative, false);
+        return false;
+      }
+      const manifest = loadTestCaseManifest(scan.root, raw, { executable: true });
+      const valid = manifest.scope === expectedScope;
+      verifiedJsonCache.set(jsonRelative, valid);
+      return valid;
+    } catch {
+      verifiedJsonCache.set(jsonRelative, false);
+      return false;
+    }
+  };
+
+  if (caseFormat === 'aicg-json-v2') {
+    const match = MODULE_TEST_CASE_JSON_V2.exec(basename);
+    return match ? verifyJsonManifest(relative, match[1]) : false;
+  }
+
+  const execMatch = MODULE_TEST_CASE_EXECUTION_JSON.exec(basename);
+  if (execMatch) return verifyJsonManifest(relative, execMatch[1]);
+
+  const mdMatch = MODULE_TEST_CASE_BASELINE_MD.exec(basename);
+  if (!mdMatch) return false;
+  const scope = mdMatch[1];
+  const companionRelative = `${caseRoot}/${scope}-execution.json`;
+  if (!verifyJsonManifest(companionRelative, scope)) return false;
+  if (budget.checked >= MAX_VERIFIED_MODULE_TEST_CASE_FILES) return false;
+  budget.checked += 1;
+  try {
+    const { bytes } = readBoundedRepositoryFile(scan.root, relative, TEST_CASE_LIMIT);
+    const source = bytes.toString('utf8');
+    return Boolean(source.trim())
+      && !MODULE_TEST_CASE_PLACEHOLDER.test(source)
+      && source.includes(`${scope}-execution.json`);
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Paths the generator writes with `ownership: 'seed'` are handed back to the project after
@@ -615,11 +718,12 @@ const ORPHAN_SELF_PATHS = new Set([MANIFEST_PATH, CONFIG_PATH]);
  * would flag the tool's own output as unmanaged clutter, so resolve the seed set from the
  * artifact definitions instead of guessing at path prefixes.
  */
-function generatorSeedPaths(config, scan) {
+function generatorSeedPaths(config, scan, precomputedSelected = null) {
   const seedPaths = new Set();
   if (!config || !scan) return seedPaths;
   try {
-    for (const definition of selectedArtifactDefinitions(config, scan)) {
+    const definitions = precomputedSelected ?? selectedArtifactDefinitions(config, scan);
+    for (const definition of definitions) {
       if (definition?.ownership === 'seed' && definition?.path) seedPaths.add(definition.path);
     }
   } catch {
@@ -628,11 +732,13 @@ function generatorSeedPaths(config, scan) {
   return seedPaths;
 }
 
-function collectGovernanceOrphans(scan, manifest, config = null) {
+function collectGovernanceOrphans(scan, manifest, config = null, precomputedSelected = null) {
   const managed = new Set((manifest?.files ?? []).map((entry) => entry?.path).filter(Boolean));
   const adopted = new Set(adoptedForeignGovernancePaths(config));
-  const seedPaths = generatorSeedPaths(config, scan);
+  const seedPaths = generatorSeedPaths(config, scan, precomputedSelected);
   const clientDirs = new Set(declaredSkillDirectories());
+  const testCaseBudget = { checked: 0 };
+  const verifiedTestCaseJson = new Map();
   const candidates = [];
   for (const file of scan.files ?? []) {
     const relative = file.relative;
@@ -643,6 +749,7 @@ function collectGovernanceOrphans(scan, manifest, config = null) {
     if (ORPHAN_SELF_PATHS.has(relative)) continue;
     if (ORPHAN_RUNTIME_PREFIXES.some((prefix) => relative === prefix.slice(0, -1) || relative.startsWith(prefix))) continue;
     if (ORPHAN_SEED_PREFIXES.some((prefix) => relative.startsWith(prefix))) continue;
+    if (isVerifiedModuleTestCaseEvidence(scan, config, file, testCaseBudget, verifiedTestCaseJson)) continue;
     // Only flag paths the generator actually owns: the canonical docs/ai tree and every
     // client skill directory the agent registry declares. Anything outside these roots is
     // user content and is left to the operator's discretion.
@@ -702,7 +809,7 @@ function governanceRepairPreview(scan, orphans) {
   };
 }
 
-function governanceHealth({ config, manifest, errors, warnings, present, reachable, acceptance, clientCoverage, moduleGraph, orphans, brownfield }) {
+function governanceHealth({ config, manifest, errors, warnings, present, reachable, acceptance, clientCoverage, moduleGraph, orphans, brownfield, memoryIndex }) {
   const clients = clientCoverage.length === 0
     ? 'not-selected'
     : clientCoverage.every((entry) => entry.runtimeVerified) ? 'runtime-verified' : 'unverified';
@@ -726,7 +833,21 @@ function governanceHealth({ config, manifest, errors, warnings, present, reachab
   if (architecture === 'partial' || architecture === 'unverified') add('complete-architecture-coverage', 'Use the selected AI tool to research and complete project-specific architecture guidance, then recheck measured coverage.');
   if (clients === 'unverified') add('record-real-client-replay', 'Run each selected AI client through its real configured entrypoint and retain current positive, negative, and recovery evidence.');
   if (acceptance.status !== 'pass') add('record-enforcement-evidence', 'Run the configured integration probes; generated files and structural checks alone do not prove enforcement.');
-  if (brownfield?.gaps.length) add('complete-brownfield-enrichment', 'Use the selected AI tool to inspect the real code and close only evidence-backed brownfield gaps.');
+  if (brownfield?.gaps.length && !historicalEnrichmentEnabled(config)) add('review-project-guidance', 'Review remaining development documentation and project Skill gaps using current code.');
+  else if (brownfield?.gaps.length) add('complete-brownfield-enrichment', 'Use the selected AI tool to inspect the real code and close only evidence-backed brownfield gaps.');
+  if (memoryIndex && ['missing', 'invalid', 'wiped', 'incomplete'].includes(memoryIndex.status)) {
+    const wipedWithoutBaseline = memoryIndex.status === 'wiped' && memoryIndex.wipedFromModuleSeeds && !memoryIndex.wipedFromHead;
+    add(
+      'recover-memory-index',
+      wipedWithoutBaseline
+        ? 'Restore docs/memory/INDEX.json from backup/VCS or rebuild structural facts with sync --refresh-memory; authored module pages remain safe and curated ownership/summaries are never fabricated.'
+        : 'Recover or refresh missing docs/memory/INDEX.json facts without overwriting curated module pages or business summaries.',
+      'aicg sync . --refresh-memory --dry-run',
+    );
+  } else if (memoryIndex && memoryIndex.status === 'empty' && historicalEnrichmentEnabled(config)
+    && ((memoryIndex.scanned?.pages ?? 0) > 0 || (memoryIndex.scanned?.apis ?? 0) > 0 || (memoryIndex.scanned?.requestContracts ?? 0) > 0 || (memoryIndex.scanned?.callSites ?? 0) > 0)) {
+    add('refresh-memory-index', 'Generate docs/memory/INDEX.json structural facts from existing code using safe refresh.', 'aicg sync . --refresh-memory --dry-run');
+  }
   const attention = warnings.length > 0 || clients === 'unverified' || acceptance.status !== 'pass' || architecture === 'partial' || architecture === 'unverified';
   return {
     overall: errors.length > 0 ? 'blocked' : attention ? 'attention' : 'structural-pass',

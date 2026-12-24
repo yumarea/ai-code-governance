@@ -33,6 +33,8 @@ jobs:
         with:
           node-version: 24
       - run: npm run test:fast
+      - name: Verify edition boundaries and declaration testing gates
+        run: node --test test/route-b-edition-isolation.test.mjs test/professional-testing-workflow.test.mjs
       - run: npm run validate:skill
       - run: npm pack --dry-run
 

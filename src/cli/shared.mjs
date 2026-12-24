@@ -45,12 +45,21 @@ export function mergeConfig(base, supplied) {
   const inferredTestingLanguage = supplied.testing?.reportLanguage === undefined && supplied.artifactLanguage !== undefined
     ? { reportLanguage: supplied.artifactLanguage === 'zh-CN' ? 'zh-CN' : 'en' }
     : {};
-  return {
+  const preserveLegacyUnsetEdition = supplied.schemaVersion !== undefined
+    && supplied.toolVersion !== undefined
+    && !Object.hasOwn(supplied, 'edition');
+  const preserveLegacyUnsetTracking = supplied.schemaVersion !== undefined
+    && supplied.toolVersion !== undefined
+    && !Object.hasOwn(supplied, 'governanceTracking');
+  const merged = {
     ...base,
     ...supplied,
     features: { ...base.features, ...(supplied.features ?? {}), architectureDocumentation: true },
     testing: { ...base.testing, ...inferredTestingLanguage, ...(supplied.testing ?? {}) },
   };
+  if (preserveLegacyUnsetEdition) delete merged.edition;
+  if (preserveLegacyUnsetTracking) delete merged.governanceTracking;
+  return merged;
 }
 
 export function loadExistingConfig(root) {

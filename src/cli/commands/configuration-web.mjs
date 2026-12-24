@@ -1,16 +1,26 @@
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { CONFIG_PATH, PACKAGE_ROOT, TOOL_VERSION } from '../../constants.mjs';
+import { displayVersion } from '../display-version.mjs';
 import { homeDirectory, listDirectories, listDirectoryEntries, lstatSafe, readText, recentProjects, rememberProject, resolveProjectDirectory, writeAtomicFile } from '../../adapters/filesystem/index.mjs';
 import { listenOnLoopback } from '../../adapters/http/index.mjs';
 import { commandExists, openBrowserUrl, runCommand } from '../../adapters/process/commands.mjs';
-import { randomToken, sha256, stableJson } from '../../shared/index.mjs';
+import {
+  correlateRequestHeaders,
+  randomToken,
+  sha256,
+  stableJson,
+} from '../../shared/index.mjs';
 import { scanProject } from '../../scanner.mjs';
 import { classifyProject } from '../../project-assessment.mjs';
 import { buildExecutionPlan } from '../../execution-plan.mjs';
 import { buildGovernanceHandoff } from '../../modules/governance/handoff-prompt.mjs';
 import { buildTemplate, safeOutput } from './configuration.mjs';
-import { optionalBundledSkills, resolveAgentDetectPaths } from '../../catalogs/index.mjs';
+import { resolveAgentDetectPaths } from '../../catalogs/index.mjs';
+import { discoverLocalSkills } from '../../modules/skills/index.mjs';
+import { detectLicenseHeaderGates, formatLicenseGateCompatibilityNotice } from '../../modules/repository/index.mjs';
+import { requiresAdvancedObservation } from '../../kernel/index.mjs';
+import { probeAdvancedProviderStatus, resolveActiveRuntimeVector } from '../capability-loader.mjs';
 import { applyRepositoryFamilyInit, detectsRepositoryFamily, initCommand, prepareInit, prepareRepositoryFamilyInit } from './init.mjs';
 import { clientSupportFromClients, inspectManagedConfigTrust, loadExistingConfig, mergeConfig, normalizeClientSupport } from '../shared.mjs';
 
@@ -35,13 +45,27 @@ const ASSETS = new Map([
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/locale.mjs', ['locale.mjs', 'text/javascript; charset=utf-8']],
   ['/messages.mjs', ['messages.mjs', 'text/javascript; charset=utf-8']],
+  ['/telemetry-frame.mjs', ['telemetry-frame.mjs', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/selector.css', ['selector.css', 'text/css; charset=utf-8']],
   ['/progress.css', ['progress.css', 'text/css; charset=utf-8']],
 ]);
 
-function send(response, status, value) {
-  response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+function correlationHeaders(request, runtimeVector = null) {
+  const corr = correlateRequestHeaders(request?.headers?.['x-request-id'], runtimeVector);
+  return {
+    'x-request-id': corr.requestId,
+    'server-timing': corr.serverTiming,
+  };
+}
+
+function send(response, status, value, request = null, runtimeVector = null) {
+  response.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+    ...correlationHeaders(request, runtimeVector),
+  });
   response.end(JSON.stringify(value));
 }
 
@@ -258,9 +282,11 @@ export async function openConfigurationPage(root, options = {}) {
   const systemLocale = configurationSystemLocale();
   let scan = null;
   let file = null;
+  let runtimeVector = null;
   if (root !== null) {
     scan = scanProject(resolveProjectDirectory(root), { probeEnvironment: false });
     file = safeOutput(scan.root, CONFIG_FILE);
+    runtimeVector = await resolveActiveRuntimeVector(scan.root);
     try { rememberProject(scan.root); } catch { /* Recent history is optional. */ }
   }
   const token = randomToken();
@@ -288,8 +314,14 @@ export async function openConfigurationPage(root, options = {}) {
   // Keep registry order here (an all-built-in scope must match it), but drop clients the page
   // does not offer so a default selection never mentions a hidden tool.
   const detectedClients = detected.map((entry) => entry.id).filter((id) => CONFIG_UI_CLIENTS.includes(id));
-  const bootstrap = (handoffLocale) => {
-    const common = { root: scan?.root ?? null, recent: recentProjects(), home: homeDirectory(), nativePicker: Boolean(nativePicker), toolVersion: TOOL_VERSION };
+  const bootstrap = async (handoffLocale) => {
+    const common = {
+      root: scan?.root ?? null,
+      recent: recentProjects(),
+      home: homeDirectory(),
+      nativePicker: Boolean(nativePicker),
+      toolVersion: TOOL_VERSION,
+    };
     if (!scan) return common;
     const current = savedState(file);
     const managed = loadExistingConfig(scan.root);
@@ -305,6 +337,9 @@ export async function openConfigurationPage(root, options = {}) {
     // reproduces the version that was actually applied, even when an editable draft also
     // exists. The draft is kept on disk for the owner and is never deleted here.
     const restored = managed ? mergeConfig(template, normalizeClientSupport(managed)) : (current.config ?? scanned);
+    const advancedProvider = await probeAdvancedProviderStatus({ target: scan.root, config: { edition: 'advanced' } });
+    const observationRequired = requiresAdvancedObservation(scan.root, null, process.env);
+    const licenseGates = detectLicenseHeaderGates(scan);
     return { ...common, template: restored, config: current.config, sha: current.sha,
       configSource: managed ? 'managed' : current.config ? 'editable' : 'scan',
       ...(managed ? { handoff: buildGovernanceHandoff({ root: scan.root, config: restored, scan, phase: 'applied', configPath: CONFIG_PATH, locale: handoffLocale }) } : {}),
@@ -316,9 +351,10 @@ export async function openConfigurationPage(root, options = {}) {
       managedTrust: inspectManagedConfigTrust(scan.root),
       detectedClients,
       agents: agentEntries,
-      optionalSkills: optionalBundledSkills().map(({ id, labels, descriptions, permissions, externalDependencies }) => ({
-        id, labels, descriptions, permissions, externalDependencies,
-      })),
+      localSkills: discoverLocalSkills({ root: scan.root, extraRoots: restored?.skillPaths ?? [] }),
+      advancedProvider,
+      observationRequired,
+      licenseGates,
       stacks: JSON.parse(readText(path.join(PACKAGE_ROOT, 'assets/registries/capability-pack-registry.json'))).packs.map(({ id, family }) => ({ id, family })) };
   };
   const close = () => {
@@ -334,28 +370,29 @@ export async function openConfigurationPage(root, options = {}) {
   };
   server = await listenOnLoopback(async (request, response) => {
     refreshIdle();
+    const reply = (status, value) => send(response, status, value, request, runtimeVector);
     try {
       const host = `127.0.0.1:${server.address().port}`;
-      if (request.headers.host !== host) return send(response, 403, { error: 'Invalid local host.' });
+      if (request.headers.host !== host) return reply(403, { error: 'Invalid local host.' });
       const url = new URL(request.url, `http://${host}`);
       const uiLanguage = resolveConfigurationLanguage(request.headers['accept-language'], systemLocale);
       const handoffLocale = uiLanguage === 'zh-CN' ? 'zh-CN' : 'en';
       if (url.pathname.startsWith('/api/')) {
-        if (request.headers['x-aicg-session'] !== token) return send(response, 403, { error: 'Invalid session.' });
-        if (request.method === 'POST' && request.headers.origin !== `http://${host}`) return send(response, 403, { error: 'Invalid origin.' });
+        if (request.headers['x-aicg-session'] !== token) return reply(403, { error: 'Invalid session.' });
+        if (request.method === 'POST' && request.headers.origin !== `http://${host}`) return reply(403, { error: 'Invalid origin.' });
         // Read-only surfaces stay available while a long scan or plan holds the write lock, so
         // the page can keep showing live progress. They never mutate state and never take the
         // lock; only mutating operations are serialized.
         if (request.method === 'GET' && url.pathname === '/api/bootstrap') {
-          return send(response, 200, bootstrap(handoffLocale));
+          return reply(200, await bootstrap(handoffLocale));
         }
         if (request.method === 'GET' && url.pathname === '/api/progress') {
-          return send(response, 200, { progress: scanProgress });
+          return reply(200, { progress: scanProgress });
         }
         if (request.method === 'GET' && url.pathname === '/api/directories') {
-          return send(response, 200, listDirectories(url.searchParams.get('path') ?? homeDirectory()));
+          return reply(200, listDirectories(url.searchParams.get('path') ?? homeDirectory()));
         }
-        if (busy) return send(response, 409, { error: 'Another operation is running.' });
+        if (busy) return reply(409, { error: 'Another operation is running.' });
         busy = true;
         try {
           if (request.method === 'POST' && url.pathname === '/api/choose-folder') {
@@ -378,9 +415,10 @@ export async function openConfigurationPage(root, options = {}) {
             savedState(selectedFile);
             scan = selected;
             file = selectedFile;
+            runtimeVector = await resolveActiveRuntimeVector(scan.root);
             lastPreview = null;
             try { rememberProject(scan.root); } catch { /* Recent history is optional. */ }
-            return send(response, 200, bootstrap(handoffLocale));
+            return send(response, 200, await bootstrap(handoffLocale));
           }
           if (request.method === 'POST' && url.pathname === '/api/close') {
             send(response, 200, { closed: true });
@@ -408,11 +446,38 @@ export async function openConfigurationPage(root, options = {}) {
             const current = savedState(file);
             if (!current.config) return send(response, 400, { error: 'Save the configuration before previewing.' });
             const result = await prepared(scan.root, current.config);
+            const advancedProvider = await probeAdvancedProviderStatus({ target: result.scan.root, config: { edition: 'advanced' } });
+            const observationRequired = requiresAdvancedObservation(result.scan.root, null, process.env);
+            const licenseGates = detectLicenseHeaderGates(result.scan);
+            const extraConflicts = [];
+            const extraNotices = [];
+            if (result.config.edition === 'advanced' && ['contract-mismatch', 'load-failed'].includes(advancedProvider.providerStatus)) {
+              extraConflicts.push(`Advanced provider @aicg/advanced failed (${advancedProvider.providerStatus}): ${advancedProvider.message ?? 'fix or reinstall @aicg/advanced.'}`);
+            } else if (result.config.edition === 'advanced' && advancedProvider.providerStatus === 'not-installed') {
+              if (observationRequired) {
+                extraConflicts.push('Repository requires observed verification pins; install @aicg/advanced before applying.');
+              } else {
+                extraNotices.push(handoffLocale === 'zh-CN'
+                  ? '已选择进阶版 Advanced，但当前未安装 @aicg/advanced：内置进阶能力（Family、Studio、Session、Telemetry）可用，独立观测验证与现场评测能力需安装 @aicg/advanced 后方可运行。'
+                  : 'Advanced edition selected without @aicg/advanced installed: built-in advanced features remain available, while external observed-verification and field-evaluation commands stay blocked until @aicg/advanced is installed.');
+              }
+            } else if (observationRequired && result.config.edition !== 'advanced') {
+              extraConflicts.push('Repository requires observed verification pins; edition must be set to "advanced" with @aicg/advanced installed.');
+            }
+            const ratNotice = formatLicenseGateCompatibilityNotice(licenseGates, {
+              locale: handoffLocale,
+              governanceTracking: result.config.governanceTracking ?? 'tracked',
+            });
+            if (ratNotice) extraNotices.push(ratNotice);
             if (result.family) {
               const memberFilter = Array.isArray(requestedMembers) ? requestedMembers : null;
               const family = await prepareRepositoryFamilyInit(result, memberFilter ? { ...FAMILY_OPTIONS, members: memberFilter } : FAMILY_OPTIONS);
               const state = familyFromScan(result.scan);
-              lastPreview = { sha: current.sha, hash: family.combined.planHash, family: true, members: memberFilter };
+              const allConflicts = [
+                ...family.all.flatMap((entry) => entry.plan.conflicts.map((conflict) => `${entry.path}: ${conflict}`)),
+                ...extraConflicts,
+              ];
+              lastPreview = { sha: current.sha, hash: family.combined.planHash, family: true, members: memberFilter, extraConflicts };
               return send(response, 200, {
                 family: true,
                 planHash: family.combined.planHash,
@@ -421,27 +486,37 @@ export async function openConfigurationPage(root, options = {}) {
                 files: family.combined.executions.flatMap(({ path: unitPath, execution: unitExecution }) => unitExecution.operations
                   .filter((operation) => operation.kind !== 'manifest')
                   .map(({ path: relative, action }) => ({ path: unitPath === '.' ? relative : `${unitPath}/${relative}`, action, changed: action !== 'keep', unit: unitPath }))),
-                conflicts: family.all.flatMap((entry) => entry.plan.conflicts.map((conflict) => `${entry.path}: ${conflict}`)),
+                conflicts: allConflicts,
                 requiredPermissions: [...new Set(family.combined.units.flatMap((unit) => unit.requiredPermissions))],
                 linksToMigrate: [],
                 skippedMembers: state.skipped,
-                notices: result.assistSuppressed
-                  ? ['This repository family is generated deterministically, so AI assist is skipped. Run AI completion separately per member.']
-                  : [],
+                notices: [
+                  ...(result.assistSuppressed ? ['This repository family is generated deterministically, so AI assist is skipped. Run AI completion separately per member.'] : []),
+                  ...extraNotices,
+                ],
+                advancedProvider,
+                observationRequired,
+                licenseGates,
                 handoff: buildGovernanceHandoff({ root: result.scan.root, config: result.config, scan: result.scan, phase: 'configured', configPath: CONFIG_FILE, locale: handoffLocale }),
               });
             }
             const plan = execution(result);
-            lastPreview = { sha: current.sha, hash: plan.planHash, family: false };
+            const allConflicts = [...result.plan.conflicts, ...extraConflicts];
+            lastPreview = { sha: current.sha, hash: plan.planHash, family: false, extraConflicts };
             return send(response, 200, { planHash: plan.planHash, files: plan.operations.filter((entry) => entry.kind !== 'manifest').map(({ path: relative, action }) => ({ path: relative, action, changed: action !== 'keep' })),
-              conflicts: result.plan.conflicts, requiredPermissions: plan.requiredPermissions, linksToMigrate: plan.linksToMigrate,
+              conflicts: allConflicts, requiredPermissions: plan.requiredPermissions, linksToMigrate: plan.linksToMigrate,
               skippedMembers: (result.scan.governanceUnits ?? []).filter((unit) => unit.status === 'uninitialized').map((unit) => unit.path),
+              notices: extraNotices,
+              advancedProvider,
+              observationRequired,
+              licenseGates,
               handoff: buildGovernanceHandoff({ root: result.scan.root, config: result.config, scan: result.scan, phase: 'configured', configPath: CONFIG_FILE, locale: handoffLocale }) });
           }
           if (request.method === 'POST' && url.pathname === '/api/apply') {
             const { planHash } = await readBody(request);
             const current = savedState(file);
             if (!current.config || !lastPreview || lastPreview.sha !== current.sha || lastPreview.hash !== planHash) return send(response, 409, { error: 'Preview the saved configuration again before applying.' });
+            if (lastPreview.extraConflicts?.length) throw new Error(`Cannot safely apply configuration:\n- ${lastPreview.extraConflicts.join('\n- ')}`);
             if (lastPreview.family) {
               const result = await prepared(scan.root, current.config);
               const family = await prepareRepositoryFamilyInit(result, lastPreview.members ? { ...FAMILY_OPTIONS, members: lastPreview.members } : FAMILY_OPTIONS);
@@ -530,19 +605,26 @@ export async function openConfigurationPage(root, options = {}) {
               throw error;
             }
           }
-          return send(response, 404, { error: 'Unknown API route.' });
+          return reply(404, { error: 'Unknown API route.' });
         } finally { busy = false; }
       }
-      if (request.method !== 'GET' || !ASSETS.has(url.pathname)) return send(response, 404, { error: 'Not found.' });
+      if (request.method !== 'GET' || !ASSETS.has(url.pathname)) return reply(404, { error: 'Not found.' });
       const [name, contentType] = ASSETS.get(url.pathname);
       const asset = readText(path.join(PACKAGE_ROOT, 'assets/config-ui', name));
       const isPage = name === 'index.html';
-      const content = isPage ? renderConfigurationPage(asset, uiLanguage).replaceAll('__AICG_SESSION__', token) : asset;
+      let content = asset;
+      if (isPage) {
+        // Refresh the checkout label on page load, keeping bootstrap and install pins stable.
+        const version = displayVersion();
+        content = renderConfigurationPage(asset, uiLanguage, { version, development: version !== TOOL_VERSION })
+          .replaceAll('__AICG_SESSION__', token);
+      }
       response.writeHead(200, { 'content-type': contentType, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
+        ...correlationHeaders(request, runtimeVector),
         ...(isPage ? { 'content-language': uiLanguage, vary: 'Accept-Language' } : {}),
         'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" });
       response.end(content);
-    } catch (error) { send(response, 400, { error: error.message, verificationErrors: error.verification?.errors ?? [] }); }
+    } catch (error) { reply(400, { error: error.message, verificationErrors: error.verification?.errors ?? [] }); }
   });
   refreshIdle();
   const url = `http://127.0.0.1:${server.address().port}/`;

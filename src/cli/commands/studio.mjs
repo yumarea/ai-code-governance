@@ -6,7 +6,11 @@ import { openBrowserUrl } from '../../adapters/process/commands.mjs';
 import { projectDeliveryInspection } from '../../modules/delivery-core/index.mjs';
 import { listDeliveryInspections, readDeliveryInspection } from '../../modules/delivery-inspection/index.mjs';
 import { prepareDeliverySessionStart, startDeliverySession } from '../../modules/delivery-start/index.mjs';
-import { randomToken } from '../../shared/index.mjs';
+import {
+  correlateRequestHeaders,
+  randomToken,
+} from '../../shared/index.mjs';
+import { assertPublicAdvancedCapability, resolveActiveRuntimeVector } from '../capability-loader.mjs';
 
 const MAX_BODY = 16 * 1024;
 const IDLE_TIMEOUT_MS = 60 * 60 * 1000;
@@ -14,23 +18,33 @@ const SESSION_ID = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/;
 const ASSETS = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+  ['/telemetry-frame.mjs', ['telemetry-frame.mjs', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
 ]);
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
-function headers(contentType, extra = {}) {
-  return { 'content-type': contentType, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': CSP, ...extra };
+function headers(contentType, extra = {}, request = null, runtimeVector = null) {
+  const corr = correlateRequestHeaders(request?.headers?.['x-request-id'], runtimeVector);
+  return {
+    'content-type': contentType,
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+    'content-security-policy': CSP,
+    'x-request-id': corr.requestId,
+    'server-timing': corr.serverTiming,
+    ...extra,
+  };
 }
 
-function json(response, status, value, extra = {}, head = false) {
-  response.writeHead(status, headers('application/json; charset=utf-8', extra));
+function json(response, status, value, extra = {}, head = false, request = null, runtimeVector = null) {
+  response.writeHead(status, headers('application/json; charset=utf-8', extra, request, runtimeVector));
   // Keep JSON values intact while making the wire representation inert in an HTML context.
   const body = head ? undefined : JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
   response.end(body);
 }
 
-function error(response, status, code, message, extra = {}) {
-  json(response, status, { ok: false, error: { code, message } }, extra);
+function error(response, status, code, message, extra = {}, request = null, runtimeVector = null) {
+  json(response, status, { ok: false, error: { code, message } }, extra, false, request, runtimeVector);
 }
 
 async function readJson(request) {
@@ -74,20 +88,21 @@ function requestFields(value, allowed) {
 function studioPreviewRequest(value) { return requestFields(value, ['requestText', 'profile']); }
 function studioStartRequest(value) { return requestFields(value, ['requestText', 'profile', 'previewDigest', 'idempotencyKey']); }
 
-function apiRoute(root, request, response, pathname, head) {
+function apiRoute(root, request, response, pathname, head, runtimeVector) {
   if (pathname === '/api/v1/delivery-sessions' && (request.method === 'GET' || head)) {
-    return json(response, 200, { ok: true, data: listDeliveryInspections(root) }, {}, head);
+    return json(response, 200, { ok: true, data: listDeliveryInspections(root) }, {}, head, request, runtimeVector);
   }
   if (pathname.startsWith('/api/v1/delivery-sessions/') && (request.method === 'GET' || head)) {
     const id = pathname.slice('/api/v1/delivery-sessions/'.length);
-    if (!SESSION_ID.test(id)) return error(response, 400, 'invalid-request', 'Invalid session id.');
-    return json(response, 200, { ok: true, data: readDeliveryInspection(root, id) }, {}, head);
+    if (!SESSION_ID.test(id)) return error(response, 400, 'invalid-request', 'Invalid session id.', {}, request, runtimeVector);
+    return json(response, 200, { ok: true, data: readDeliveryInspection(root, id) }, {}, head, request, runtimeVector);
   }
   return false;
 }
 
 export async function openStudioPage(target, options = {}) {
   const root = resolveProjectDirectory(path.resolve(target));
+  const runtimeVector = await resolveActiveRuntimeVector(root);
   const token = randomToken();
   const idleTimeoutMs = options.idleTimeoutMs ?? IDLE_TIMEOUT_MS;
   const clock = options.clock ?? globalThis;
@@ -134,44 +149,44 @@ export async function openStudioPage(target, options = {}) {
     response.once('close', settle);
     try {
       const host = `127.0.0.1:${server.address().port}`;
-      if (request.headers.host !== host) return error(response, 403, 'invalid-host', 'Invalid local host.');
-      if (typeof request.url !== 'string' || request.url.length > 512) return error(response, 400, 'invalid-request', 'Invalid URL.');
+      if (request.headers.host !== host) return error(response, 403, 'invalid-host', 'Invalid local host.', {}, request, runtimeVector);
+      if (typeof request.url !== 'string' || request.url.length > 512) return error(response, 400, 'invalid-request', 'Invalid URL.', {}, request, runtimeVector);
       const url = new URL(request.url, `http://${host}`);
-      if (url.search) return error(response, 400, 'invalid-request', 'Query parameters are not supported.');
+      if (url.search) return error(response, 400, 'invalid-request', 'Query parameters are not supported.', {}, request, runtimeVector);
       const pathname = url.pathname;
       const head = request.method === 'HEAD';
       if (pathname.startsWith('/api/')) {
-        if (request.headers['x-aicg-session'] !== token) return error(response, 403, 'invalid-session', 'Invalid local session.');
+        if (request.headers['x-aicg-session'] !== token) return error(response, 403, 'invalid-session', 'Invalid local session.', {}, request, runtimeVector);
         const writeRoute = pathname === '/api/v1/delivery-sessions/preview' || pathname === '/api/v1/delivery-sessions';
         if (request.method === 'POST') {
-          if (!writeRoute) return error(response, 405, 'method-not-allowed', 'Method not allowed.', { allow: 'GET, HEAD' });
-          if (request.headers.origin !== `http://${host}`) return error(response, 403, 'invalid-origin', 'Invalid request origin.');
+          if (!writeRoute) return error(response, 405, 'method-not-allowed', 'Method not allowed.', { allow: 'GET, HEAD' }, request, runtimeVector);
+          if (request.headers.origin !== `http://${host}`) return error(response, 403, 'invalid-origin', 'Invalid request origin.', {}, request, runtimeVector);
           const body = await readJson(request);
           if (pathname.endsWith('/preview')) {
             const data = prepareDeliverySessionStart(root, studioPreviewRequest(body));
-            return json(response, 200, { ok: true, data });
+            return json(response, 200, { ok: true, data }, {}, false, request, runtimeVector);
           }
           const fields = studioStartRequest(body);
           const result = startDeliverySession(root, { ...fields, source: 'studio' });
           const data = { sessionId: result.session.id, replayed: result.replayed, inspection: projectDeliveryInspection(result.session) };
-          return json(response, result.replayed ? 200 : 201, { ok: true, data });
+          return json(response, result.replayed ? 200 : 201, { ok: true, data }, {}, false, request, runtimeVector);
         }
-        if (writeRoute && request.method !== 'GET' && !head) return error(response, 405, 'method-not-allowed', 'Method not allowed.', { allow: pathname.endsWith('/preview') ? 'POST' : 'GET, HEAD, POST' });
-        if (!writeRoute && pathname.startsWith('/api/v1/delivery-sessions/') && request.method !== 'GET' && !head) return error(response, 405, 'method-not-allowed', 'Method not allowed.', { allow: 'GET, HEAD' });
-        if ((request.method === 'GET' || head) && pathname.endsWith('/preview')) return error(response, 405, 'method-not-allowed', 'Method not allowed.', { allow: 'POST' });
-        const result = apiRoute(root, request, response, pathname, head);
+        if (writeRoute && request.method !== 'GET' && !head) return error(response, 405, 'method-not-allowed', 'Method not allowed.', { allow: pathname.endsWith('/preview') ? 'POST' : 'GET, HEAD, POST' }, request, runtimeVector);
+        if (!writeRoute && pathname.startsWith('/api/v1/delivery-sessions/') && request.method !== 'GET' && !head) return error(response, 405, 'method-not-allowed', 'Method not allowed.', { allow: 'GET, HEAD' }, request, runtimeVector);
+        if ((request.method === 'GET' || head) && pathname.endsWith('/preview')) return error(response, 405, 'method-not-allowed', 'Method not allowed.', { allow: 'POST' }, request, runtimeVector);
+        const result = apiRoute(root, request, response, pathname, head, runtimeVector);
         if (result !== false) return result;
-        return error(response, 404, 'not-found', 'Unknown API route.');
+        return error(response, 404, 'not-found', 'Unknown API route.', {}, request, runtimeVector);
       }
-      if (!ASSETS.has(pathname)) return error(response, 404, 'not-found', 'Not found.');
-      if (request.method !== 'GET' && !head) return error(response, 405, 'method-not-allowed', 'Method not allowed.', { allow: 'GET, HEAD' });
+      if (!ASSETS.has(pathname)) return error(response, 404, 'not-found', 'Not found.', {}, request, runtimeVector);
+      if (request.method !== 'GET' && !head) return error(response, 405, 'method-not-allowed', 'Method not allowed.', { allow: 'GET, HEAD' }, request, runtimeVector);
       const [file, contentType] = ASSETS.get(pathname);
       const content = readText(path.join(PACKAGE_ROOT, 'assets/studio', file)).replaceAll('__AICG_SESSION__', token);
-      response.writeHead(200, headers(contentType));
+      response.writeHead(200, headers(contentType, {}, request, runtimeVector));
       return response.end(head ? undefined : content);
     } catch (cause) {
       const mapped = mappedError(cause);
-      return error(response, mapped.status, mapped.code, mapped.message);
+      return error(response, mapped.status, mapped.code, mapped.message, {}, request, runtimeVector);
     }
   });
   server.once('close', () => {
@@ -189,6 +204,7 @@ export async function openStudioPage(target, options = {}) {
 }
 
 export async function studioCommand(target, options = {}) {
+  assertPublicAdvancedCapability(target ?? '.', 'studio.ui');
   const studio = await openStudioPage(target);
   const opened = options['no-open'] ? false : await openBrowserUrl(studio.url);
   console.log(options.json ? JSON.stringify({ url: studio.url, root: studio.root, opened }) : `AICG Studio: ${studio.url}${opened ? '' : '\nOpen this URL in your browser.'}`);

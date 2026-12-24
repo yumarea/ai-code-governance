@@ -52,7 +52,8 @@ export function readBoundedRepositoryFile(root, relative, limit = 2 * 1024 * 102
     const current = fs.fstatSync(fd);
     const same = (left, right) => left.isFile() && left.dev === right.dev && left.ino === right.ino && left.size === right.size && left.mode === right.mode && left.mtimeMs === right.mtimeMs && left.ctimeMs === right.ctimeMs;
     if (!same(current, stat) || current.size > limit) throw new Error(`evidence changed while reading: ${relative}`);
-    const bytes = Buffer.alloc(limit + 1);
+    // Keep the growth sentinel without allocating a full policy budget for each tiny receipt.
+    const bytes = Buffer.alloc(current.size + 1);
     let size = 0;
     while (size < bytes.length) {
       const count = fs.readSync(fd, bytes, size, bytes.length - size, null);

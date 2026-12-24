@@ -1,3 +1,4 @@
+import { businessMemoryEnabled } from '../memory/index.mjs';
 /**
  * The project delivery workflow is one human-readable document, not a family of phase Skills.
  *
@@ -15,7 +16,7 @@ export const WORKFLOW_KIND = 'project-workflow';
 
 const NL = String.fromCharCode(10);
 
-function zh() {
+function zh(memory, onDemand) {
   return [
     '# 项目交付治理工作流',
     '',
@@ -70,7 +71,7 @@ function zh() {
     '- 颗粒度不要过细；每个团队都要完成完整功能。',
     '- 允许团队之间有依赖关系并据此安排先后开发。',
     '- 不得把一个很大的需求直接分给一个团队。',
-    '- 完成后进入测试；行为变更同步所属记忆页。',
+    memory ? '- 完成后进入测试；行为变更同步所属记忆页。' : '- 完成后进入测试。',
     '',
     '### 5. 测试',
     '',
@@ -96,6 +97,7 @@ function zh() {
     '',
     '## 状态与证据',
     '',
+    ...(onDemand ? ['- 若尚无交付循环台账，首次使用前运行 `aicg sync . --activate delivery-loop --dry-run`，核对后按计划摘要应用。'] : []),
     '- 项目流程状态：`.ai-governance/state/flow-state.json`；交付循环状态：`.ai-governance/state/delivery-loop.json`。工具只写空基线，之后由执行方维护。',
     '- 分级与门禁：`.ai-governance/state/task-routing-policy.json` 与 `aicg route`。',
     '- 账本记录的是声明与证据引用，不等于执行或认证。',
@@ -104,13 +106,13 @@ function zh() {
     '',
     '- 需求、设计与 plan 的未决问题都已获得用户确认。',
     '- 开发完成并运行任务所需的仓库验证命令，保存测试结果报告。',
-    '- 行为变更同步所属记忆页；未确认的内容保持 `unverified` 或 gap。',
+    memory ? '- 行为变更同步所属记忆页；未确认的内容保持 `unverified` 或 gap。' : '- 未确认的内容保持 `unverified` 或 gap。',
     '- 交付前运行一次 `aicg complete`。',
     '',
   ].join(NL);
 }
 
-function en() {
+function en(memory, onDemand) {
   return [
     '# Project Delivery Workflow',
     '',
@@ -165,7 +167,7 @@ function en() {
     '- Keep granularity coarse; each team must deliver a complete capability.',
     '- Teams may depend on each other and be sequenced accordingly.',
     '- Never hand one very large requirement to a single team.',
-    '- After development, move to testing; synchronise the owning memory page for behaviour changes.',
+    memory ? '- After development, move to testing; synchronise the owning memory page for behaviour changes.' : '- After development, move to testing.',
     '',
     '### 5. Testing',
     '',
@@ -191,6 +193,7 @@ function en() {
     '',
     '## State and evidence',
     '',
+    ...(onDemand ? ['- If the delivery loop ledger is absent, preview `aicg sync . --activate delivery-loop --dry-run` before first use and apply the reviewed plan by hash.'] : []),
     '- Project flow state: `.ai-governance/state/flow-state.json`; delivery loop state: `.ai-governance/state/delivery-loop.json`. The tool writes only the empty baseline; the executing side owns it afterwards.',
     '- Levels and gates: `.ai-governance/state/task-routing-policy.json` and `aicg route`.',
     '- A ledger records declarations and evidence references, not execution or certification.',
@@ -199,14 +202,14 @@ function en() {
     '',
     '- Every open requirement, design and plan question has owner confirmation.',
     '- Development is complete, the repository verification commands the task needs were run, and a test report is saved.',
-    '- Behaviour changes synchronised the owning memory page; unconfirmed content stays `unverified` or a gap.',
+    memory ? '- Behaviour changes synchronised the owning memory page; unconfirmed content stays `unverified` or a gap.' : '- Unconfirmed content stays `unverified` or a gap.',
     '- Run `aicg complete` once before delivery.',
     '',
   ].join(NL);
 }
 
 export function workflowDocument(config) {
-  return config?.artifactLanguage === 'zh-CN' ? zh() : en();
+  return (config?.artifactLanguage === 'zh-CN' ? zh : en)(businessMemoryEnabled(config), config?.features?.onDemand && config.features.deliveryLoop !== false);
 }
 
 export function validateWorkflowPreservation(config) {

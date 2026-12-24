@@ -1,10 +1,12 @@
 import path from 'node:path';
 import { buildDevelopmentGuidance } from '../../modules/governance/development-guidance.mjs';
+import { queryProjectMemory } from '../../modules/memory/index.mjs';
 import { usageError } from '../../kernel/index.mjs';
 import { scanProject } from '../../scanner.mjs';
 import { classifyTaskRoute, minimumTaskLevelFromPaths, securityDomainPaths } from '../../modules/governance/task-routing.mjs';
 import { recommendTaskRoles } from '../../modules/governance/task-role-routing.mjs';
 import { buildDeliveryCapabilityPlan, readDeliveryAuthority } from '../../modules/governance/delivery-capabilities.mjs';
+import { discoverLocalSkills, recommendLocalSkillsForTask, resolveTaskExecutionMode } from '../../modules/skills/index.mjs';
 import { assertManagedArchitectureConfigTrusted, loadExistingConfig, mergeConfig } from '../shared.mjs';
 import { defaultConfig, validateConfig } from '../../generator.mjs';
 
@@ -20,7 +22,7 @@ export function classifyTaskTextIntent(text, assessment) {
   };
 }
 
-export function planTask(root, { text, paths = [], taskKind = 'feature', bugfix = null, assessment = null } = {}) {
+export function planTask(root, { text, paths = [], taskKind = 'feature', bugfix = null, assessment = null, home = null, env = process.env } = {}) {
   if (typeof text !== 'string' || !text.trim() || text.length > 4000) throw usageError('route --text requires a nonempty task of at most 4000 characters.');
   const scan = scanProject(root);
   const existing = loadExistingConfig(scan.root);
@@ -86,6 +88,23 @@ export function planTask(root, { text, paths = [], taskKind = 'feature', bugfix 
   };
   const recommendation = recommendTaskRoles({ taskText: text, changedPaths: paths, route, assessment: validated, availableRoles: config.agentTeam?.enabled ? config.agentTeam.roleProposals : [], taskKind, bugfix, config });
   const effectiveLevel = recommendation.routeEvidence.effectiveLevel;
+  const executionPlan = resolveTaskExecutionMode({
+    level: effectiveLevel,
+    text,
+    paths,
+    assessment: validated,
+  });
+  const localDiscovery = discoverLocalSkills({ root: scan.root, extraRoots: config.skillPaths ?? [], home, env });
+  const lifecycle = config.initialization?.lifecycle ?? (config.projectMode === 'greenfield' ? 'greenfield' : 'existing');
+  const localSkills = recommendLocalSkillsForTask({
+    config,
+    localSkills: localDiscovery,
+    level: effectiveLevel,
+    text,
+    paths,
+    lifecycle,
+    assessment: validated,
+  });
   const warnings = [];
   if (pathEvidenceMissing) {
     warnings.push('route was planned without --paths; text-only routing cannot see production, security or migration surfaces, so level/risk/approvals may be underestimated. Re-run with --paths <repository-relative paths> before acting.');
@@ -99,9 +118,13 @@ export function planTask(root, { text, paths = [], taskKind = 'feature', bugfix 
     assessment: validated,
     semanticRequest: taskSemanticRequest(text),
     ...(finalReadiness !== 'ready-for-owner-confirmation' ? { nextAction: { id: validated ? 'host-semantic-clarification' : 'host-semantic-assessment', reason: 'Interpret the exact original request using the host prompt; unresolved meaning does not permit implementation.' } } : {}),
-    route: { ...route, level: effectiveLevel },
+    route: { ...route, level: effectiveLevel, executionMode: executionPlan.mode },
+    executionMode: executionPlan.mode,
+    executionStrategy: executionPlan,
     ...(warnings.length ? { warnings } : {}),
     roles: recommendation,
+    localSkills,
+    memory: queryProjectMemory(scan.root, { config, paths, text }),
     developmentGuidance: buildDevelopmentGuidance(scan.root, config, scan, effectiveLevel, paths),
     delivery: buildDeliveryCapabilityPlan({ text, paths, route: { ...route, level: effectiveLevel }, config, scan, assessment: validated, authority: readDeliveryAuthority(scan.root) }),
     process: {

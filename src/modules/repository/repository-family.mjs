@@ -9,7 +9,7 @@ const MAX_BOUNDARY_DIRECTORIES = 20000;
 const MAX_BOUNDARY_DEPTH = 32;
 const IGNORED_DIRECTORY_NAMES = new Set([
   '.git', '.hg', '.svn', 'node_modules', '.worktrees', 'worktrees', '.venv', '__pycache__',
-  '.gradle', '.mypy_cache', '.pytest_cache', '.swc', 'logs', 'target',
+  '.gradle', '.mypy_cache', '.pytest_cache', '.ruff_cache', '.swc', 'logs', 'target',
 ]);
 
 function platformKey(value) {

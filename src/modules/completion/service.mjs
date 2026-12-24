@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { changedFileDigest } from './file-digest.mjs';
-import { memoryIssues } from '../memory/index.mjs';
+import { businessMemoryEnabled, memoryIssues } from '../memory/index.mjs';
 import { readWorkUnit, workUnitPath, workUnitPlanDigest, workUnitPlanProjection, checkWorkUnit, parseWorkUnitResults, workUnitVerificationBinding, recordWorkUnitVerification, replayWorkUnitVerification, changedWorkUnitBehaviorPaths } from '../work-units/index.mjs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,7 +11,7 @@ import { CONFIG_PATH, PACKAGE_ROOT, TOOL_VERSION } from '../../constants.mjs';
 import { clientGovernanceMatchers } from '../../catalogs/index.mjs';
 import { isProductionScopePath, scanProject, SURFACE_EVIDENCE_MARKER_PREFIX, trustedVerificationCommands } from '../repository/index.mjs';
 import { writeAtomicFile } from '../../adapters/filesystem/index.mjs';
-import { usageError } from '../../kernel/index.mjs';
+import { CLI_ERROR_CODES, requiresAdvancedObservation, usageError } from '../../kernel/index.mjs';
 import { isSafeRelative, normalizeRelative, sha256, stableJson } from '../../shared/index.mjs';
 import { evaluateProductionReadiness } from './production-readiness.mjs';
 import { evaluateSurfaceVerification } from './surface-verification.mjs';
@@ -19,6 +19,7 @@ import { assessHarvestEligibility, capabilitySourceChanged, completionCapability
 import { evaluateDeliveryCompletion, validateDeliverySession } from '../delivery-core/index.mjs';
 
 export const PRE_COMMIT_HOOK_MARKER = 'ai-code-governance:pre-commit-v1';
+export { requiresAdvancedObservation as requiresObservation };
 
 function git(root, args) {
   const result = runGit(root, args, { timeout: 15000, maxBuffer: 16 * 1024 * 1024 });
@@ -312,7 +313,7 @@ function completionTaskRoute(scan, paths, taskLevel, gitRoot = scan.root) {
   return { config, behaviorPaths, trustedBehaviorChange, taskRoute: evaluateCompletionTaskRoute(paths, config, taskLevel, { trustedBehaviorChange }) };
 }
 
-function completionChangeDigest(gitRoot, snapshotRoot, paths, mode, approvalEvidence, workUnitRelative = null) {
+function completionChangeDigest(gitRoot, snapshotRoot, paths, mode, approvalEvidence, workUnitRelative, config) {
   if (paths.length > 50000) throw usageError('Cannot bind more than 50000 changed paths; use an explicitly scoped worktree for a larger change.');
   const approvalPath = typeof approvalEvidence === 'string' && isSafeRelative(approvalEvidence) ? normalizeRelative(approvalEvidence) : null;
   const records = (args) => {
@@ -332,7 +333,7 @@ function completionChangeDigest(gitRoot, snapshotRoot, paths, mode, approvalEvid
   const contentHash = (bytes, relative) => {
     budget.bytes += bytes.length;
     if (budget.bytes > 2 * 1024 * 1024 * 1024) throw usageError('Changed content exceeds the 2 GiB streaming approval budget.');
-    if (relative === workUnitRelative) return sha256(stableJson(workUnitPlanProjection(JSON.parse(bytes.toString('utf8')))));
+    if (relative === workUnitRelative) return sha256(stableJson(workUnitPlanProjection(JSON.parse(bytes.toString('utf8')), config)));
     if (relative !== approvalPath) return sha256(bytes);
     // The receipt cannot hash its own planHash. Every other field is bound;
     // malformed receipts are still rejected by the independent evidence parser.
@@ -531,9 +532,41 @@ function deliverySessionProjection(scan, reference) {
   return { id: session.id, state: session.state, completion, gaps: completion.residualGaps };
 }
 
-function completionResult(scan, { mode, stagedFiles = [], paths, taskLevel, verificationCommand = null, reviewMode = null, approvalEvidence = null, approve = null, gitRoot = scan.root, workUnit: workUnitRelative = null, deliverySession = null, preflight = null }) {
+function checkObservation(root, { mode, enforce, receipt, unit, projectVerification, advancedCompletionHooks = null, advancedHookError = null }) {
+  const scope = 'Machine observations cover the mapped cases only. Independent review and business acceptance are separate.';
+  if (mode !== 'manual') return { status: 'DEFERRED', scope, issues: ['Run manual completion with --enforce to verify observations.'] };
+  if (!advancedCompletionHooks || typeof advancedCompletionHooks.verifyCompletion !== 'function') {
+    return {
+      status: 'BLOCKED',
+      code: advancedHookError?.code ?? CLI_ERROR_CODES.ADVANCED_EDITION_REQUIRED,
+      scope,
+      issues: [advancedHookError?.message ?? 'Observed completion requires edition "advanced" and @aicg/advanced.'],
+    };
+  }
+  try {
+    const outcome = advancedCompletionHooks.verifyCompletion({
+      root,
+      mode,
+      enforce,
+      receipt,
+      unit,
+      projectVerification,
+      env: process.env,
+    });
+    const observation = outcome?.data ?? outcome;
+    if (!observation || typeof observation !== 'object' || typeof observation.status !== 'string') {
+      return { status: 'BLOCKED', code: CLI_ERROR_CODES.ADVANCED_CONTRACT_MISMATCH, scope, issues: ['Advanced completion hook returned an invalid observation payload.'] };
+    }
+    return observation;
+  } catch (error) {
+    return { status: 'BLOCKED', scope, issues: [error.message] };
+  }
+}
+
+function completionResult(scan, { mode, stagedFiles = [], paths, taskLevel, verificationCommand = null, reviewMode = null, approvalEvidence = null, approve = null, gitRoot = scan.root, workUnit: workUnitRelative = null, deliverySession = null, preflight = null, receipt = null, enforce = false, advancedCompletionHooks = null, advancedHookError = null }) {
+  const observationRequired = requiresAdvancedObservation(scan.root, receipt);
   let { config, taskRoute, behaviorPaths, trustedBehaviorChange } = completionTaskRoute(scan, paths, taskLevel, gitRoot);
-  let unit = workUnitRelative ? readWorkUnit(scan.root, workUnitRelative) : null;
+  let unit = workUnitRelative ? readWorkUnit(scan.root, workUnitRelative, config) : null;
   const unitEvidencePaths = unit ? [workUnitRelative, ...scan.files.filter((entry) => entry.type === 'file' && !nonUnitEvidencePath(entry.relative)).map((entry) => entry.relative), ...unit.scope.flatMap((group) => group.paths), ...unit.testCases.map((entry) => entry.testPath), ...unit.references.map((entry) => entry.path)] : [];
   const selectedVerification = verificationCommand ? discoveredVerification(scan, verificationCommand) : null;
   const governance = checkProject(scan);
@@ -545,7 +578,7 @@ function completionResult(scan, { mode, stagedFiles = [], paths, taskLevel, veri
     const bindHarvest = taskRoute.status === 'verified' && ['L2', 'L3'].includes(taskRoute.declaredLevel);
     const before = bindHarvest ? verificationInputSnapshot(scan, paths, unitEvidencePaths) : null;
     let unitBefore = null;
-    if (unit) try { unitBefore = workUnitVerificationBinding(scan.root, { ...scan, workUnitPath: workUnitRelative, approvalEvidence }, unit); } catch { unitBefore = { unavailable: true }; }
+    if (unit) try { unitBefore = workUnitVerificationBinding(scan.root, { ...scan, workUnitPath: workUnitRelative, approvalEvidence, config }, unit); } catch { unitBefore = { unavailable: true }; }
     projectVerification = runVerification(scan, selectedVerification);
     // Manual verification can mutate any path or the routing configuration. Re-read
     // both before claiming a final route; hook mode never runs project commands and
@@ -561,7 +594,7 @@ function completionResult(scan, { mode, stagedFiles = [], paths, taskLevel, veri
       }
       harvestBindingReason = before.reason ?? after.reason ?? (before.fingerprint !== after.fingerprint ? 'verification-input-changed' : null);
       if (unitBefore) try {
-        const unitAfter = workUnitVerificationBinding(scan.root, { ...scanProject(scan.root, { probeEnvironment: false }), workUnitPath: workUnitRelative, approvalEvidence }, readWorkUnit(scan.root, workUnitRelative));
+        const unitAfter = workUnitVerificationBinding(scan.root, { ...scanProject(scan.root, { probeEnvironment: false }), workUnitPath: workUnitRelative, approvalEvidence, config }, readWorkUnit(scan.root, workUnitRelative, config));
         if (unitBefore.unavailable || stableJson(unitBefore) !== stableJson(unitAfter)) harvestBindingReason = 'verification-input-changed';
       } catch { harvestBindingReason = 'verification-input-changed'; }
       projectVerification.inputEvidence = {
@@ -576,7 +609,7 @@ function completionResult(scan, { mode, stagedFiles = [], paths, taskLevel, veri
   // This reads final evidence after an explicitly requested verification command.
   // In hook mode scan.root is the materialized index, never the live worktree.
   const confirmedRiskSignals = [...new Set([...applicableRiskSignals(config, paths), ...(unit?.risks ?? [])])];
-  if (unit) unit = readWorkUnit(scan.root, workUnitRelative);
+  if (unit) unit = readWorkUnit(scan.root, workUnitRelative, config);
   const professionalContext = trustedProfessionalTaskContext(scan.root, config, paths);
   const professionalBoundaries = [...professionalContext.professionalBoundaries];
   for (const boundary of unit?.professionalBoundaries ?? []) {
@@ -588,10 +621,10 @@ function completionResult(scan, { mode, stagedFiles = [], paths, taskLevel, veri
   const flow = evaluateFlowEvidence(scan.root, { required: config?.features?.projectFlow !== false && ['L2', 'L3'].includes(effectiveLevel), taskLevel: effectiveLevel });
   const taskApproval = evaluateTaskApproval(scan.root, {
     taskLevel: taskLevel ?? taskRoute.minimumLevel, reviewMode, plannedPaths: paths, approvalEvidence, approve,
-    changeDigest: completionChangeDigest(gitRoot, scan.root, paths, mode, approvalEvidence, workUnitRelative),
+    changeDigest: completionChangeDigest(gitRoot, scan.root, paths, mode, approvalEvidence, workUnitRelative, config),
     ...professionalContext,
     professionalBoundaries,
-    workUnitDigest: unit ? workUnitPlanDigest(unit) : null,
+    workUnitDigest: unit ? workUnitPlanDigest(unit, config) : null,
     planDigest: flow.plan?.digest ?? null,
     confirmedRiskSignals,
     reviewEvidence: { confirmedRisk: confirmedRiskSignals.length > 0, publicContract: confirmedRiskSignals.includes('public-api'), externalAction: confirmedRiskSignals.includes('external-side-effect') },
@@ -599,12 +632,16 @@ function completionResult(scan, { mode, stagedFiles = [], paths, taskLevel, veri
     // Paths and approved scope mappings determine task-local risk and review applicability.
   });
   const routeAccepted = taskRoute.status === 'verified' || (taskRoute.status === 'unverified-declaration' && ['L0', 'L1'].includes(taskRoute.minimumLevel));
-  const memoryScan = { ...(unit ? scanProject(scan.root, { probeEnvironment: false }) : scan), memoryGitRoot: gitRoot, workUnitPath: workUnitRelative, approvalEvidence };
+  const memoryScan = { ...(unit ? scanProject(scan.root, { probeEnvironment: false }) : scan), memoryGitRoot: gitRoot, workUnitPath: workUnitRelative, approvalEvidence, config };
   const needsWorkUnit = ['L2', 'L3'].includes(taskRoute.declaredLevel ?? taskRoute.minimumLevel) && behaviorPaths.length > 0;
-  const memory = { issues: config?.features?.knowledge || unit ? memoryIssues(scan.root, memoryScan, paths) : [] };
-  memory.status = memory.issues.length ? 'blocked' : config?.features?.knowledge || unit ? 'checked' : 'disabled';
+  const requireMemory = businessMemoryEnabled(config);
+  const memory = { issues: requireMemory ? memoryIssues(scan.root, memoryScan, paths) : [] };
+  memory.status = memory.issues.length ? 'blocked' : requireMemory ? 'checked' : 'disabled';
   if (unit && !selectedVerification && unit.verification.evidence) projectVerification = replayWorkUnitVerification(scan.root, memoryScan, unit);
   const surfaceVerification = evaluateSurfaceVerification(scan, projectVerification);
+  const observation = observationRequired || requiresAdvancedObservation(scan.root, receipt)
+    ? checkObservation(scan.root, { mode, enforce, receipt, unit, projectVerification, advancedCompletionHooks, advancedHookError }) : null;
+  const observationBlocked = observation?.status === 'BLOCKED';
   const workUnit = unit ? checkWorkUnit(scan.root, unit, { scan: memoryScan, config, changedPaths: paths, behaviorPaths, taskApproval, memory, verification: projectVerification })
     : { ok: !needsWorkUnit, status: needsWorkUnit ? 'missing' : 'not-required', issues: needsWorkUnit ? ['L2/L3 production delivery requires --work-unit <safe-relative-json>.'] : [] };
   if (unit && (unit.taskLevel !== taskApproval.plan?.taskLevel || unit.reviewMode !== taskApproval.review?.mode)) { workUnit.ok = false; workUnit.status = 'blocked'; workUnit.issues.push('work-unit route differs from the final approved task route.'); }
@@ -612,7 +649,7 @@ function completionResult(scan, { mode, stagedFiles = [], paths, taskLevel, veri
     workUnit.recordedEvidence = recordWorkUnitVerification(scan.root, memoryScan, unit, projectVerification);
     workUnit.recordedResults = projectVerification.qaResults;
   }
-  const ok = routeAccepted && taskApproval.ok && workUnit.ok && governance.ok && memory.issues.length === 0 && ['not-requested', 'passed'].includes(projectVerification.status) && surfaceVerification.status !== 'blocked' && flow.status !== 'blocked';
+  const ok = !observationBlocked && routeAccepted && taskApproval.ok && workUnit.ok && governance.ok && memory.issues.length === 0 && ['not-requested', 'passed'].includes(projectVerification.status) && surfaceVerification.status !== 'blocked' && flow.status !== 'blocked';
   const delivery = deliverySessionProjection(scan, deliverySession);
   const productionReadiness = evaluateProductionReadiness(scan, delivery?.completion ?? null);
   const harvestInput = { taskRoute, changedPaths: paths, verification: projectVerification };
@@ -625,6 +662,7 @@ function completionResult(scan, { mode, stagedFiles = [], paths, taskLevel, veri
     Object.assign(harvest, { status: 'skipped', eligible: false, reason: changeEvidence.reason ?? `task-approval-${taskApproval.status}`, candidates: [] });
   }
   if (!workUnit.ok && harvest.eligible) Object.assign(harvest, { status: 'skipped', eligible: false, reason: 'work-unit-incomplete', candidates: [] });
+  if (observationBlocked) Object.assign(harvest, { status: 'skipped', eligible: false, reason: 'observations-incomplete', candidates: [] });
   const claimBoundary = 'A successful completion gate proves managed governance structure and at most one explicitly selected project command; it does not establish production readiness.';
   return {
     schemaVersion: 1,
@@ -634,6 +672,7 @@ function completionResult(scan, { mode, stagedFiles = [], paths, taskLevel, veri
     ok,
     preflight: preflight ?? { status: 'ready', code: 'ready', targetRoot: scan.root, gitRoot },
     taskRoute,
+    routeAccepted,
     taskApproval,
     flow,
     memory,
@@ -641,6 +680,7 @@ function completionResult(scan, { mode, stagedFiles = [], paths, taskLevel, veri
     deliverySession: delivery,
     productionReadiness,
     surfaceVerification,
+    ...(observation ? { observation } : {}),
     claimBoundary,
     governance,
     projectVerification,
@@ -657,8 +697,9 @@ function completionResult(scan, { mode, stagedFiles = [], paths, taskLevel, veri
   };
 }
 
-export function runCompletion(target, { fromGitHook = false, verificationCommand = null, taskLevel = null, reviewMode = null, approvalEvidence = null, approve = null, workUnit = null, deliverySession = null } = {}) {
+export function runCompletion(target, { fromGitHook = false, verificationCommand = null, taskLevel = null, reviewMode = null, approvalEvidence = null, approve = null, workUnit = null, deliverySession = null, receipt = null, enforce = false, advancedCompletionHooks = null, advancedHookError = null } = {}) {
   if (fromGitHook) {
+    if (receipt !== null) throw usageError('--from-git-hook cannot verify a --receipt. Run manual completion instead.');
     taskLevel ??= process.env.AICG_TASK_LEVEL ?? null;
     reviewMode ??= process.env.AICG_REVIEW_MODE ?? null;
     approvalEvidence ??= process.env.AICG_APPROVAL_EVIDENCE ?? null;
@@ -676,7 +717,7 @@ export function runCompletion(target, { fromGitHook = false, verificationCommand
     const root = preflight.gitRoot;
     const paths = changedPaths(root);
     const scan = scanProject(target, { probeEnvironment: false });
-    return completionResult(scan, { mode: 'manual', paths, taskLevel, verificationCommand, reviewMode, approvalEvidence, approve, workUnit, deliverySession, gitRoot: root, preflight });
+    return completionResult(scan, { mode: 'manual', paths, taskLevel, verificationCommand, reviewMode, approvalEvidence, approve, workUnit, deliverySession, gitRoot: root, preflight, receipt, enforce, advancedCompletionHooks, advancedHookError });
   }
   if (verificationCommand) throw usageError('--from-git-hook cannot run a project verification command. Run aicg complete manually with --verify instead.');
   const root = preflight.gitRoot;

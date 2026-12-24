@@ -65,26 +65,37 @@ function preflight(root, command, policy) {
   if (command.source.sha256 !== actual) throw usageError('Verification command source digest is stale.');
 }
 
+// Replay uses the identical command and process identity without executing a driver.
+export function verificationIdentity(command, sessionId, result, timedOut, overflow) {
+  const { id, cwd, argv, source } = command;
+  return {
+    id: 'evidence.' + canonicalValueDigest({ sessionId, commandId: id, result }).slice(0, 32),
+    commandDigest: canonicalValueDigest({ id, cwd, argv, source }),
+    resultDigest: canonicalValueDigest({ ...result, timedOut, overflow }),
+  };
+}
+
 export function runVerificationCommand(root, command, policy, executor) {
   if (typeof executor !== 'function') throw usageError('Verification command executor is required.');
   preflight(root, command, policy);
   const result = executor(root, command, policy);
   if (!result || typeof result !== 'object') throw usageError('Verification executor returned no result.');
-  const stdout = String(result.stdout ?? ''), stderr = String(result.stderr ?? '');
+  const stdout = Buffer.isBuffer(result.stdout) ? result.stdout : String(result.stdout ?? '');
+  const stderr = Buffer.isBuffer(result.stderr) ? result.stderr : String(result.stderr ?? '');
   const outputBytes = Buffer.byteLength(stdout) + Buffer.byteLength(stderr);
   const overflow = result.outputOverflow === true || outputBytes > policy.maxOutputBytes;
   const status = result.missingExecutable ? 'unsupported' : result.timedOut || overflow ? 'blocked' : result.exitCode === 0 ? 'passed' : 'failed';
   const trusted = TRUSTED.has(command.trust?.level);
   return validateEvidenceIr({
     schemaVersion: 1,
-    id: `evidence.${canonicalValueDigest({ sessionId: policy.sessionId, commandId: command.id, result: { status, exitCode: result.exitCode ?? null, stdout: sha256(stdout), stderr: sha256(stderr) } }).slice(0, 32)}`,
+    ...verificationIdentity(command, policy.sessionId, {
+      status, exitCode: result.exitCode ?? null, stdout: sha256(stdout), stderr: sha256(stderr),
+    }, result.timedOut === true, overflow),
     sessionId: policy.sessionId,
     source: 'automated-test',
     verificationLevel: status === 'passed' && trusted ? 'verified' : trusted ? 'enforced' : 'reachable',
     semanticDigest: policy.semanticDigest,
     repositoryDigest: policy.repositoryDigest,
-    commandDigest: canonicalValueDigest({ id: command.id, cwd: command.cwd, argv: command.argv, source: command.source }),
-    resultDigest: canonicalValueDigest({ status, exitCode: result.exitCode ?? null, stdout: sha256(stdout), stderr: sha256(stderr), timedOut: result.timedOut === true, overflow }),
     artifactDigests: [],
     status,
     recordedAt: new Date().toISOString(),

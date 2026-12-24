@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { usageError } from '../../kernel/index.mjs';
 import { describeCandidateReview, openCandidateStore, recordCandidateObservation } from '../../modules/capabilities/index.mjs';
+import { assertPublicAdvancedCapability } from '../capability-loader.mjs';
 
 function describeText(review) {
   if (review.status === 'empty') return 'No candidate rules are recorded for this repository.\n';
@@ -13,6 +14,7 @@ function describeText(review) {
 export async function candidateCommand(target, action, options = {}) {
   if (!['review', 'observe'].includes(action)) throw usageError('candidate requires an action: review or observe.');
   const root = path.resolve(target ?? '.');
+  assertPublicAdvancedCapability(root, 'candidate.evolution');
   if (action === 'observe') {
     if (typeof options.text !== 'string' || options.text.length === 0) throw usageError('candidate observe requires --text <observation>.');
     const result = recordCandidateObservation({

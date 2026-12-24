@@ -56,16 +56,10 @@ test('curated records are detached copies and stay candidate-only metadata', () 
   assert.equal(second[0].content, undefined);
 });
 
-test('the optional draw.io adapter is identified as an MCP dependency', (context) => {
-  const root = fixture(context);
+test('curated catalog contains pure metadata records without bundled skill adapters', () => {
   const records = loadCuratedSkillRecords();
-  const adapter = records.find((record) => record.id === 'next-ai-draw-io');
-  assert.equal(adapter.source, 'curated:next-ai-draw-io/mcp-adapter');
-  assert.ok(adapter.permissions.includes('local-mcp'));
-  const matches = discoverSkills({ root, installedRoots: [], curatedCatalog: records, requiredCapabilities: ['diagram-authoring'] });
-  assert.equal(matches.length, 1);
-  assert.equal(matches[0].sourceKind, 'official-curated');
-  assert.equal(matches[0].capabilityOwner, 'diagram-authoring');
+  assert.equal(records.some((record) => record.id === 'next-ai-draw-io'), false);
+  assert.ok(records.every((record) => record.source.startsWith('official:') && record.content === undefined));
 });
 
 test('packaged records surface through discovery only for a matching required capability', (context) => {
@@ -150,14 +144,14 @@ test('a non-boolean publicSkillCatalog is rejected before any plan is built', (c
   assert.equal(fs.readdirSync(root).length, 0);
 });
 
-test('selected draw.io Skill projects only after exact plan approval while PM catalog records remain metadata-only', (context) => {
+test('public catalog approvals keep all third-party Skills metadata-only without copying bundled files', (context) => {
   const parent = fixture(context);
   const project = path.join(parent, 'project');
   fs.mkdirSync(project);
   const configPath = path.join(parent, 'answers.json');
   const config = adaptiveConfig({
     publicSkillCatalog: true, bundledSkillImports: true,
-    requiredCapabilities: ['pm-create-prd', 'pm-code-review', 'diagram-authoring'],
+    requiredCapabilities: ['pm-create-prd', 'pm-code-review'],
   });
   config.governanceDepth = 'complete';
   const run = (...flags) => {
@@ -169,20 +163,13 @@ test('selected draw.io Skill projects only after exact plan approval while PM ca
     return JSON.parse(start < 0 ? result.stdout : result.stdout.slice(start));
   };
   const first = run('--dry-run');
-  assert.equal(first.adaptiveGovernance.skills.candidates.length, 3);
+  assert.equal(first.adaptiveGovernance.skills.candidates.length, 2);
   config.adaptiveGovernance.decisions.skills = first.adaptiveGovernance.skills.candidates.map(({ id }) => ({ id, action: 'add' }));
   const plan = run('--dry-run');
   assert.equal(plan.files.some(({ path: file }) => file === 'docs/ai/skills/create-prd/SKILL.md'), false);
-  assert.ok(plan.files.some(({ path: file }) => file === 'docs/ai/skills/next-ai-draw-io/SKILL.md'));
-  assert.equal(fs.existsSync(path.join(project, 'docs/ai/skills/next-ai-draw-io/SKILL.md')), false);
-  const unapproved = spawnSync(process.execPath, [CLI, 'init', project, '--yes', '--config', configPath], { encoding: 'utf8', timeout: 20000 });
-  assert.equal(unapproved.status, 0);
-  assert.match(unapproved.stdout, /"approvalRequired": true/);
-  assert.equal(fs.existsSync(path.join(project, 'docs/ai/skills/next-ai-draw-io/SKILL.md')), false);
+  assert.equal(plan.files.some(({ path: file }) => file === 'docs/ai/skills/next-ai-draw-io/SKILL.md'), false);
   run('--approve', plan.planHash);
   assert.equal(fs.existsSync(path.join(project, 'docs/ai/skills/create-prd/SKILL.md')), false);
-  assert.ok(fs.existsSync(path.join(project, 'docs/ai/skills/next-ai-draw-io/SKILL.md')));
-  assert.ok(fs.existsSync(path.join(project, 'docs/ai/skills/next-ai-draw-io/LICENSE')));
-  assert.equal(fs.existsSync(path.join(project, 'docs/ai/skills/next-ai-draw-io/UPSTREAM.md')), false);
+  assert.equal(fs.existsSync(path.join(project, 'docs/ai/skills/next-ai-draw-io/SKILL.md')), false);
   assert.equal(fs.existsSync(path.join(project, '.mcp.json')), false);
 });

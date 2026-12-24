@@ -47,12 +47,8 @@ test('existing monorepos receive one evidence baseline and README entrypoint per
   assert.match(byPath.get('apps/web/AGENTS.md').content, /vue-component-composition\/SKILL\.md/);
   assert.doesNotMatch(byPath.get('services/api/AGENTS.md').content, /vue-component-composition\/SKILL\.md/);
   assert.equal(byPath.has('docs/ai/skills/brownfield-understanding/SKILL.md'), false);
-  const skill = byPath.get('docs/ai/skills/brownfield-onboarding/SKILL.md').content;
-  assert.match(skill, /Process one indexed development unit/);
-  assert.match(skill, /unverified items stay `unverified`/);
-  const adapter = byPath.get('.agents/skills/brownfield-onboarding/SKILL.md').content;
-  assert.match(adapter, /Read the complete Skill at `docs\/ai\/skills\/brownfield-onboarding\/SKILL\.md`/);
-  assert.doesNotMatch(adapter, /Process one indexed development unit/);
+  assert.equal(byPath.has('docs/ai/skills/brownfield-onboarding/SKILL.md'), false);
+  assert.equal(byPath.has('.agents/skills/brownfield-onboarding/SKILL.md'), false);
 });
 test('a Maven aggregator is one development unit and its modules become inventory, not duplicate files', (context) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-maven-aggregator-'));

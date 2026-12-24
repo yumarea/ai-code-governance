@@ -270,8 +270,8 @@ test('final audit: fresh Standard retains its baseline budget alongside semantic
     || entry.kind === 'bundled-skill'
     || /^\.agents\/skills\/(?:task-team|skill-authoring|professional-testing|project-memory)\/SKILL\.md$/.test(entry.path));
   assert.equal(semanticFiles.length, 2);
-  assert.equal(teamFiles.length, 31);
-  const baselineFiles = artifacts.length - semanticFiles.length - teamFiles.length + 1;
+  assert.equal(teamFiles.length, 0);
+  const baselineFiles = artifacts.length - semanticFiles.length + 1;
   assert.ok(baselineFiles <= 52, `fresh Standard baseline including manifest: ${baselineFiles}`);
   assert.equal(artifacts.some((entry) => /^(?:reviews|reports)\/\.gitkeep$/.test(entry.path)), false);
 

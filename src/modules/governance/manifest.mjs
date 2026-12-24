@@ -4,7 +4,7 @@ import {
   TOOL_NAME,
   TOOL_VERSION,
 } from '../../constants.mjs';
-import { sha256 } from '../../shared/index.mjs';
+import { computeRevisionTag, sha256 } from '../../shared/index.mjs';
 import {
   extractGitignoreBlock,
   extractManagedBlock,
@@ -83,7 +83,7 @@ function projectionReceipts(operations) {
   return receipts;
 }
 
-export function buildManifest(operations, { generatedAt = null, retained = [] } = {}) {
+export function buildManifest(operations, { generatedAt = null, retained = [], createdGovernanceDocs = null } = {}) {
   const manifest = {
     schemaVersion: MANIFEST_SCHEMA_VERSION,
     generatedBy: TOOL_NAME,
@@ -116,6 +116,14 @@ export function buildManifest(operations, { generatedAt = null, retained = [] } 
       sha256: sha256(operation.desired ?? operation.content ?? ''),
     }));
   manifest.projections = projectionReceipts(operations);
+  const filesVector = manifest.files
+    .map((entry) => `${entry.path}:${entry.sha256}`)
+    .sort()
+    .join('|');
+  manifest.baselineRevision = computeRevisionTag('manifest', `${manifest.schemaVersion}:${manifest.templateVersion}:${filesVector}`);
+  if (Array.isArray(createdGovernanceDocs) && createdGovernanceDocs.length > 0) {
+    manifest.createdGovernanceDocs = createdGovernanceDocs;
+  }
   if (generatedAt) manifest.generatedAt = generatedAt;
   return manifest;
 }

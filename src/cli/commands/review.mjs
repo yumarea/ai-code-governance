@@ -3,6 +3,7 @@ import { openDeliverySessionStore, readBoundedRepositoryFile, readJson } from '.
 import { usageError } from '../../kernel/index.mjs';
 import { canonicalContractDigest, recordReviewEvidence } from '../../modules/delivery-core/index.mjs';
 import { collectReviewSnapshot, prepareReviewReport, publishReviewReport } from '../../modules/delivery-core/review-report.mjs';
+import { assertPublicAdvancedCapability } from '../capability-loader.mjs';
 
 function output(options, value, line) {
   process.stdout.write(options.json ? `${JSON.stringify(value, null, 2)}\n` : `${line}\n`);
@@ -11,6 +12,7 @@ function output(options, value, line) {
 export async function reviewCommand(target, action, options = {}) {
   if (!['evidence', 'snapshot', 'report'].includes(action)) throw usageError('review requires an action: evidence, snapshot, or report.');
   const root = path.resolve(target ?? '.');
+  assertPublicAdvancedCapability(root, 'review.audit');
   if (typeof options.session !== 'string' || options.session.length === 0) throw usageError(`review ${action} requires --session <id>.`);
   const store = openDeliverySessionStore(root);
   const current = store.read(options.session);

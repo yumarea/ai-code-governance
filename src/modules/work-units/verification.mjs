@@ -25,7 +25,7 @@ export function workUnitVerificationBinding(root, scan, unit) {
     } catch (error) { if (error.code === 'ENOENT') return { path: relative, missing: true }; throw error; }
   });
   const packageDigest = sha256(readMemoryFile(root, 'package.json'));
-  return { planDigest: workUnitPlanDigest(unit), inputDigest: sha256(stableJson(sources)), commandDigest: sha256(stableJson({ command: unit.verification.command, packageDigest })) };
+  return { planDigest: workUnitPlanDigest(unit, scan.config), inputDigest: sha256(stableJson(sources)), commandDigest: sha256(stableJson({ command: unit.verification.command, packageDigest })) };
 }
 
 export function recordWorkUnitVerification(root, scan, unit, verification) {

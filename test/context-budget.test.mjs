@@ -6,7 +6,8 @@ import test from 'node:test';
 import { buildArtifacts, defaultConfig } from '../src/generator.mjs';
 import { scanProject } from '../src/scanner.mjs';
 import { checkProject } from '../src/checker.mjs';
-import { applyArtifactPlan, planArtifacts } from '../src/managed-files.mjs';
+import { doctor } from '../src/doctor.mjs';
+import { applyArtifactPlan, planArtifacts, renderManagedBlock } from '../src/managed-files.mjs';
 
 // These are documentation contracts requested for the adaptive-flow migration;
 // they prove discoverable guidance, never actual client execution.
@@ -244,4 +245,116 @@ test('generated context-map budget is enforced by the checker', (context) => {
   const missingBudget = checkProject(scanProject(root));
   assert.equal(missingBudget.ok, false);
   assert.ok(missingBudget.errors.some((error) => error.includes('context_budget container')), missingBudget.errors.join('\n'));
+});
+
+test('all 18 brownfield startup combinations with active enrichmentNotice stay within 3600 B and 900 estimated tokens', (context) => {
+  for (const artifactLanguage of ['en', 'zh-CN', 'bilingual']) {
+    for (const invocationMode of ['global', 'project-local']) {
+      for (const governanceDepth of ['minimal', 'standard', 'complete']) {
+        const root = fixture(`bf-${artifactLanguage}-${invocationMode}-${governanceDepth}`);
+        context.after(() => fs.rmSync(root, { recursive: true, force: true }));
+        fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'sample-app', version: '1.0.0' }));
+        fs.mkdirSync(path.join(root, 'src'), { recursive: true });
+        fs.writeFileSync(path.join(root, 'src/index.js'), 'export const value = 1;\n');
+        const scan = scanProject(root);
+        const config = {
+          ...defaultConfig(scan),
+          clients: ['codex'],
+          artifactLanguage,
+          invocationMode,
+          governanceDepth,
+          initialization: { lifecycle: 'existing', existingCodeStrategy: 'keep-existing', source: 'config' },
+        };
+        const artifacts = buildArtifacts(config, scan);
+        applyArtifactPlan(root, planArtifacts(root, artifacts));
+        const agents = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8');
+        assert.match(agents, /docs\/ai\/skills\/brownfield-enrichment\/SKILL\.md/, 'brownfield notice must be active');
+        const closure = contextClosure(artifacts, 'ordinary');
+        assert.equal(closure.length, 3);
+        const joined = closure.join('\n');
+        const measuredBytes = Buffer.byteLength(joined, 'utf8');
+        const estimatedTokens = Math.ceil(joined.length / 4);
+        assert.ok(measuredBytes <= 3600, `${artifactLanguage}/${invocationMode}/${governanceDepth}: ${measuredBytes} B > 3600 B`);
+        assert.ok(estimatedTokens <= 900, `${artifactLanguage}/${invocationMode}/${governanceDepth}: ${estimatedTokens} tokens > 900`);
+        const diagnosed = doctor(scanProject(root), { config });
+        assert.equal(diagnosed.contextHealth.status, 'healthy');
+        assert.equal(diagnosed.contextHealth.startup.activeManagedBytes, measuredBytes);
+        assert.equal(diagnosed.contextHealth.startup.activeEstimatedTokens, estimatedTokens);
+        assert.equal(diagnosed.contextHealth.startup.activeHeadroomBytes, 3600 - measuredBytes);
+        assert.ok(diagnosed.contextHealth.startup.activeHeadroomBytes >= 0);
+      }
+    }
+  }
+});
+
+test('doctor enforces activeManagedBytes boundaries, enrichment off toggle, and ignores user AGENTS.md prose', (context) => {
+  const root = fixture('doctor-boundaries');
+  context.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'sample-app', version: '1.0.0' }));
+  fs.mkdirSync(path.join(root, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'src/index.js'), 'export const value = 1;\n');
+  const longUserHeader = `# Project Charter\n\n${'Owner domain reference line outside the managed governance block.\n'.repeat(80)}\n`;
+  fs.writeFileSync(path.join(root, 'AGENTS.md'), longUserHeader);
+
+  const scan = scanProject(root);
+  const baseConfig = {
+    ...defaultConfig(scan),
+    clients: ['codex'],
+    artifactLanguage: 'en',
+    invocationMode: 'global',
+    initialization: { lifecycle: 'existing', existingCodeStrategy: 'keep-existing', source: 'config' },
+  };
+  applyArtifactPlan(root, planArtifacts(root, buildArtifacts(baseConfig, scan)));
+
+  // 1. Long user-owned AGENTS.md content does not count against managed startup budget.
+  const withUserProse = doctor(scanProject(root), { config: baseConfig });
+  assert.equal(withUserProse.contextHealth.status, 'healthy');
+  assert.ok(withUserProse.contextHealth.startup.userPreservedAgentsBytes > 4096);
+  assert.ok(withUserProse.contextHealth.startup.activeManagedBytes <= 3600);
+
+  // 2. Ordinary baseline <= 3600 B while activeManagedBytes > 3600 B must return over-budget + warning.
+  const agentsPath = path.join(root, 'AGENTS.md');
+  const rawAgents = fs.readFileSync(agentsPath, 'utf8');
+  const inflatedAgents = rawAgents.replace(
+    /(- [^\n]*docs\/ai\/skills\/brownfield-enrichment\/SKILL\.md[^\n]*)/,
+    `$1 ${'x'.repeat(500)}`,
+  );
+  fs.writeFileSync(agentsPath, inflatedAgents);
+  const activeExceeded = doctor(scanProject(root), { config: baseConfig });
+  assert.ok(activeExceeded.contextHealth.startup.bytes <= 3600, 'ordinary baseline stays <= 3600 B');
+  assert.ok(activeExceeded.contextHealth.startup.activeManagedBytes > 3600, 'active slice exceeds 3600 B');
+  assert.equal(activeExceeded.contextHealth.status, 'over-budget');
+  assert.ok(activeExceeded.contextHealth.advisories.some((item) => item.id === 'active-startup-bytes-exceeded' && item.severity === 'warning'));
+
+  // 3. Exact 3600 B ceiling vs 3601 B overflow boundary.
+  fs.writeFileSync(agentsPath, rawAgents);
+  const baselineCheck = doctor(scanProject(root), { config: baseConfig });
+  const deltaTo3600 = 3600 - baselineCheck.contextHealth.startup.activeManagedBytes;
+  assert.ok(deltaTo3600 > 1);
+  const exact3600 = rawAgents.replace(
+    /(- [^\n]*docs\/ai\/skills\/brownfield-enrichment\/SKILL\.md[^\n]*)/,
+    `$1${'y'.repeat(deltaTo3600)}`,
+  );
+  fs.writeFileSync(agentsPath, exact3600);
+  const at3600 = doctor(scanProject(root), { config: baseConfig });
+  assert.equal(at3600.contextHealth.startup.activeManagedBytes, 3600);
+  assert.ok(at3600.contextHealth.startup.activeEstimatedTokens <= 900);
+  assert.equal(at3600.contextHealth.status, 'healthy');
+
+  const over3601 = rawAgents.replace(
+    /(- [^\n]*docs\/ai\/skills\/brownfield-enrichment\/SKILL\.md[^\n]*)/,
+    `$1${'y'.repeat(deltaTo3600 + 1)}`,
+  );
+  fs.writeFileSync(agentsPath, over3601);
+  const at3601 = doctor(scanProject(root), { config: baseConfig });
+  assert.equal(at3601.contextHealth.startup.activeManagedBytes, 3601);
+  assert.equal(at3601.contextHealth.status, 'over-budget');
+
+  // 4. Turning brownfieldEnrichment off restores ordinary startup budget (active === baseline).
+  const offConfig = { ...baseConfig, features: { ...baseConfig.features, brownfieldEnrichment: 'off' } };
+  fs.writeFileSync(agentsPath, longUserHeader);
+  applyArtifactPlan(root, planArtifacts(root, buildArtifacts(offConfig, scanProject(root)), { force: true }));
+  const enrichmentOff = doctor(scanProject(root), { config: offConfig });
+  assert.equal(enrichmentOff.contextHealth.status, 'healthy');
+  assert.equal(enrichmentOff.contextHealth.startup.activeManagedBytes, enrichmentOff.contextHealth.startup.bytes);
 });

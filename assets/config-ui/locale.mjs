@@ -42,10 +42,15 @@ export function translateConfiguration(locale, id, values = {}) {
 
 const htmlEntities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
-/** Only catalog text and the resolved language may fill HTML template slots. */
-export function renderConfigurationPage(template, locale) {
+/** Escape build metadata just like the resolved language and catalog text. */
+export function renderConfigurationPage(template, locale, { version = '', development = false } = {}) {
+  const slots = {
+    'ui-language': locale,
+    'build-version': version,
+    'build-channel': version ? translateConfiguration(locale, development ? 'local-development' : 'official-release') : '',
+  };
   return template.replace(/\{\{([a-z0-9-]+)\}\}/g, (_, id) => {
-    const text = id === 'ui-language' ? locale : translateConfiguration(locale, id);
+    const text = Object.hasOwn(slots, id) ? slots[id] : translateConfiguration(locale, id);
     return text.replace(/[&<>"']/g, (char) => htmlEntities[char]);
   });
 }

@@ -3,16 +3,24 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { shouldAutoOpen } from '../scripts/postinstall-open-config.mjs';
-import { resolveConfigurationLanguage, translateConfiguration } from '../assets/config-ui/locale.mjs';
+import { renderConfigurationPage, resolveConfigurationLanguage, translateConfiguration } from '../assets/config-ui/locale.mjs';
+import { configurationMessages } from '../assets/config-ui/messages.mjs';
 import { configurationSystemLocale, detectInstalledClients, locateDroppedDirectory, nativePickerCommand } from '../src/cli/commands/configuration-web.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bin = path.join(packageRoot, 'bin/aicg.js');
 const systemLocale = configurationSystemLocale();
+
+function assertConfigurationVersions(page, bootstrap) {
+  const cliVersion = execFileSync(process.execPath, [bin, '--version'], { encoding: 'utf8' }).trim();
+  const packageVersion = JSON.parse(fs.readFileSync(path.join(packageRoot, 'package.json'), 'utf8')).version;
+  assert.ok(page.includes(`<code id="build-version">${cliVersion}</code>`), `Expected CLI version ${cliVersion} in the page`);
+  assert.equal(bootstrap.toolVersion, packageVersion, 'the handoff needs the exact package version');
+}
 
 function start(root, stateHome, cwd = packageRoot, extraEnv = {}) {
   const args = [bin, 'config', 'open', ...(root === null ? [] : [root]), '--no-open', '--json'];
@@ -52,6 +60,7 @@ test('visual editor serves loopback UI and enforces save, preview, exact approva
     assert.equal((await request('bootstrap', undefined, 'wrong')).status, 403);
     assert.equal((await request('save', {}, token, 'https://foreign.example')).status, 403);
     const { value: boot } = await request('bootstrap');
+    assertConfigurationVersions(page, boot);
     assert.equal(boot.sha, null);
     assert.equal(boot.configSource, 'scan');
     assert.equal(boot.assessment.codebase.lifecycle.value, 'greenfield');
@@ -140,6 +149,21 @@ test('the system language takes precedence and unsupported locales use browser p
   ];
   for (const [browser, system, expected] of cases) {
     assert.equal(resolveConfigurationLanguage(browser, system), expected, JSON.stringify({ browser, system }));
+  }
+});
+
+test('the configuration header localizes the build type and escapes the version', () => {
+  const template = fs.readFileSync(path.join(packageRoot, 'assets/config-ui/index.html'), 'utf8');
+  for (const locale of Object.keys(configurationMessages)) {
+    for (const development of [true, false]) {
+      const page = renderConfigurationPage(template, locale, { version: '1.2.3<&>', development });
+      assert.ok(page.includes('<code id="build-version">1.2.3&lt;&amp;&gt;</code>'), locale);
+      assert.doesNotMatch(page, /\{\{[^}]+\}\}/, locale);
+      if (locale === 'zh-CN') {
+        assert.ok(page.includes(development ? '本地开发版' : '正式发布版'));
+        assert.ok(!page.includes(development ? '正式发布版' : '本地开发版'));
+      }
+    }
   }
 });
 
@@ -649,7 +673,7 @@ test('pathless launch selects projects visually, remembers recent roots, and inv
     const empty = await request('bootstrap');
     assert.equal(empty.status, 200);
     assert.equal(empty.value.root, null);
-    assert.match(empty.value.toolVersion, /^\d+\.\d+\.\d+/, 'the page needs the tool version for the copy-paste handoff');
+    assertConfigurationVersions(page, empty.value);
     assert.deepEqual(empty.value.recent, []);
     assert.equal((await request('save', { config: {}, expectedSha: null })).status, 409);
     const listing = await request(`directories?path=${encodeURIComponent(fixture)}`);

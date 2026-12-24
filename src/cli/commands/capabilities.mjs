@@ -6,6 +6,8 @@ import { applyArtifactPlan, planArtifacts } from '../../managed-files.mjs';
 import { confirmPlan } from '../prompts.mjs';
 import { scanProject } from '../../scanner.mjs';
 import { usageError } from '../../kernel/index.mjs';
+import { withRuntimeVector } from '../../shared/index.mjs';
+import { resolveActiveRuntimeVector } from '../capability-loader.mjs';
 import { loadConfiguredGovernance } from '../shared.mjs';
 
 export function promotionInputFromOptions(options) {
@@ -37,9 +39,9 @@ export function runPromotionVerification(scan, command) {
 export async function harvestCommand(target, options) {
   const scan = scanProject(target);
   const config = loadConfiguredGovernance(scan);
+  const runtimeVector = await resolveActiveRuntimeVector(scan.root, config);
   const prepared = prepareCapabilityHarvest(config, scan);
-  const artifacts = buildArtifacts(prepared.config, scan);
-  const plan = planArtifacts(scan.root, artifacts, { force: options.force });
+  const plan = withRuntimeVector(runtimeVector, () => planArtifacts(scan.root, buildArtifacts(prepared.config, scan), { force: options.force }));
   const preview = capabilityHarvestSummary(config, scan);
   if (plan.conflicts.length > 0) {
     const error = new Error(`Cannot safely harvest capabilities:\n- ${plan.conflicts.join('\n- ')}`);
@@ -57,7 +59,7 @@ export async function harvestCommand(target, options) {
   }
   const applied = applyArtifactPlan(scan.root, plan, {
     transactional: true,
-    verify: () => checkProject(scanProject(scan.root)),
+    verify: () => withRuntimeVector(runtimeVector, () => checkProject(scanProject(scan.root))),
   });
   console.log(JSON.stringify({ dryRun: false, harvest: preview, changed: applied.changed, verification: applied.verification }, null, 2));
   if (!applied.verification.ok) process.exitCode = 1;
@@ -66,7 +68,8 @@ export async function harvestCommand(target, options) {
 export async function promoteCommand(target, options) {
   const scan = scanProject(target);
   const promotion = prepareCapabilityPromotion(loadConfiguredGovernance(scan), scan, promotionInputFromOptions(options));
-  const plan = planArtifacts(scan.root, buildArtifacts(promotion.config, scan));
+  const runtimeVector = await resolveActiveRuntimeVector(scan.root, promotion.config);
+  const plan = withRuntimeVector(runtimeVector, () => planArtifacts(scan.root, buildArtifacts(promotion.config, scan)));
   if (plan.conflicts.length > 0) {
     const error = new Error(`Cannot safely promote capability:\n- ${plan.conflicts.join('\n- ')}`);
     error.exitCode = 2;
@@ -84,7 +87,7 @@ export async function promoteCommand(target, options) {
   const commandVerification = runPromotionVerification(scan, promotion.promotion.verificationCommand);
   const applied = applyArtifactPlan(scan.root, plan, {
     transactional: true,
-    verify: () => checkProject(scanProject(scan.root)),
+    verify: () => withRuntimeVector(runtimeVector, () => checkProject(scanProject(scan.root))),
   });
   console.log(JSON.stringify({ dryRun: false, promotion: promotion.promotion, commandVerification, changed: applied.changed, verification: applied.verification }, null, 2));
   if (!applied.verification.ok) process.exitCode = 1;

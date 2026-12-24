@@ -1,3 +1,4 @@
+import { businessMemoryEnabled } from '../memory/index.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isSafeRelative, sha256 } from '../../shared/index.mjs';
@@ -64,7 +65,11 @@ function independentReviewProof(root, lifecycle, review) {
   return { status: 'pass', evidence: [review.receipt] };
 }
 
-export function createGovernanceReviewBrief({ lifecycle, generatorAgentId, projectRoot }) {
+function applicableCriteria(config) {
+  return CRITERIA.filter((criterion) => businessMemoryEnabled(config) || criterion.dimension !== 'business-memory');
+}
+
+export function createGovernanceReviewBrief({ lifecycle, generatorAgentId, projectRoot, config }) {
   if (!['greenfield', 'existing'].includes(lifecycle)) throw new TypeError('lifecycle must be greenfield or existing.');
   if (typeof generatorAgentId !== 'string' || !generatorAgentId.trim()) throw new TypeError('generatorAgentId is required.');
   return {
@@ -74,7 +79,7 @@ export function createGovernanceReviewBrief({ lifecycle, generatorAgentId, proje
     generatorAgentId,
     independence: 'Use a fresh Agent identity and do not accept the generator as reviewer.',
     roles: [...REVIEW_ROLES, ...(lifecycle === 'existing' ? ['business-analysis-reviewer'] : [])],
-    reviewAreas: [...new Set(CRITERIA.map((criterion) => criterion.dimension))],
+    reviewAreas: [...new Set(applicableCriteria(config).map((criterion) => criterion.dimension))],
     instructions: [
       'Read the generated artifacts and relevant source evidence independently.',
       'Record concrete findings, affected paths, and a decision in a review receipt.',
@@ -108,7 +113,7 @@ export function scoreGovernanceFramework({ root, lifecycle, check, proofs = {}, 
     'memory-ownership': unownedSourceFiles === 0 ? { status: 'pass', evidence: [] } : { status: 'unverified', evidence: [] },
     'memory-evidence': evidenceSources > 0 ? { status: 'pass', evidence: [] } : { status: 'unverified', evidence: [] },
   };
-  const items = CRITERIA.map((criterion) => {
+  const items = applicableCriteria(config).map((criterion) => {
     // Operator-supplied proofs win when they pass; when they fail validation (drifted
     // evidence, missing file, or weak status) the derived signal takes over so a non-zero
     // score is still possible. Without this fallback the six previously dead-zone criteria
@@ -162,7 +167,7 @@ export function scoreGovernanceFramework({ root, lifecycle, check, proofs = {}, 
   return {
     schemaVersion: 1,
     score,
-    maximum: 100,
+    maximum: items.reduce((total, item) => total + item.weight, 0),
     dimensions,
     // Two columns, two kinds of proof. `structure` is what the tool can prove about its own
     // output (managed files, reachability, module graph). `fidelity` is what only unchanged,

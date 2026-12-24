@@ -3,7 +3,7 @@ import { CONFIG_PATH, MANIFEST_PATH, MANIFEST_SCHEMA_VERSION, TEMPLATE_VERSION, 
 import { adapterSkillSuffix, isSafeRelative, sha256 } from '../../shared/index.mjs';
 import { assertNoLinkAncestor } from '../../preconditions.mjs';
 import { readText } from '../../adapters/filesystem/index.mjs';
-import { declaredSkillDirectories, loadBundledSkillFiles, loadBundledSkillsRegistry, loadCapabilityRegistry } from '../../catalogs/index.mjs';
+import { declaredSkillDirectories, loadCapabilityRegistry } from '../../catalogs/index.mjs';
 import { buildProjectConventionArtifacts, loadTechnicalStandardRegistry } from '../standards/index.mjs';
 import { buildCapabilityArtifacts } from '../capabilities/index.mjs';
 import { scanProject } from '../repository/index.mjs';
@@ -12,7 +12,7 @@ import { scanProjectMemoryFacts } from '../memory/index.mjs';
 import { BUSINESS_CONSTRAINT_SKILL_PATH } from './business-constraints.mjs';
 import { BROWNFIELD_ENRICHMENT_SKILL } from './brownfield-enrichment.mjs';
 import { WORKFLOW_DOC, WORKFLOW_KIND } from './workflow.mjs';
-import { RETIRED_PROCESS_SKILL_IDS, RETIRED_TECHNICAL_STANDARD_IDS } from './retired.mjs';
+import { RETIRED_BUNDLED_SKILL_FILES, RETIRED_PROCESS_SKILL_IDS, RETIRED_TECHNICAL_STANDARD_IDS } from './retired.mjs';
 import { canonicalPath, remapContentPaths } from './layout.mjs';
 import { TASK_TEAM_SKILL_KIND } from './task-team-skill.mjs';
 
@@ -208,15 +208,17 @@ function supportedSkillDefinitions(root, manifest) {
   for (const pack of loadCapabilityRegistry().packs) adapters(`docs/ai/skills/${pack.id}/SKILL.md`, 'adapter-skill');
   adapters(BUSINESS_CONSTRAINT_SKILL_PATH, 'adapter-skill');
   adapters(BROWNFIELD_ENRICHMENT_SKILL, 'adapter-skill');
-  for (const skill of loadBundledSkillsRegistry().skills) {
-    const loaded = loadBundledSkillFiles(skill);
-    for (const file of loaded.files) {
-      add(file);
-      if (skill.id === 'next-ai-draw-io') {
-        add({ path: file.path, kind: 'bundled-skill', source: 'curated:next-ai-draw-io/mcp-adapter' });
+  for (const [id, files] of Object.entries(RETIRED_BUNDLED_SKILL_FILES)) {
+    const kind = id === 'task-team' ? TASK_TEAM_SKILL_KIND : 'bundled-skill';
+    const source = `asset:${id}`;
+    for (const relative of files) {
+      const filePath = `docs/ai/skills/${id}/${relative}`;
+      add({ path: filePath, kind, source });
+      if (id === 'next-ai-draw-io') {
+        add({ path: filePath, kind: 'bundled-skill', source: 'curated:next-ai-draw-io/mcp-adapter' });
       }
     }
-    adapters(loaded.entryPath, 'adapter-skill');
+    adapters(`docs/ai/skills/${id}/SKILL.md`, 'adapter-skill');
   }
   // The discovery Skill is the first hop of the adaptive chain. Its adapter must be trusted, or
   // fail-closed prune authority is lost for the whole repository.

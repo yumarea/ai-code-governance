@@ -1,4 +1,5 @@
 import { listDeliveryInspections, readDeliveryInspection } from '../../modules/delivery-inspection/index.mjs';
+import { assertPublicAdvancedCapability } from '../capability-loader.mjs';
 
 function printText(result) {
   if (result.sessions) {
@@ -10,6 +11,7 @@ function printText(result) {
 }
 
 export function deliveryInspectionCommand(target, options = {}) {
+  assertPublicAdvancedCapability(target ?? '.', 'delivery.sessions');
   const result = options.session
     ? readDeliveryInspection(target, options.session)
     : listDeliveryInspections(target);

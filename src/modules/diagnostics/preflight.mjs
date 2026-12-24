@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { runGit } from '../../adapters/process/index.mjs';
+import { detectLicenseHeaderGates } from '../repository/index.mjs';
 
 const gitOptions = { timeout: 5000, maxBuffer: 256 * 1024 };
 const text = (locale, en, zh) => locale === 'zh-CN' ? zh : en;
@@ -35,7 +36,7 @@ function manifestText(file) {
 }
 
 /** File evidence and existing environment facts only; no scripts, installs, or network probes. */
-export function diagnosePrerequisites(scan, { locale = 'en' } = {}) {
+export function diagnosePrerequisites(scan, { locale = 'en', governanceTracking = 'tracked' } = {}) {
   const gitBaseline = baseline(scan);
   const toolchains = [];
   const dependencies = [];
@@ -70,12 +71,14 @@ export function diagnosePrerequisites(scan, { locale = 'en' } = {}) {
     if (/\b(?:mongodb|mongoose|pymongo)\b/i.test(content)) databaseSignals.add('mongodb');
   }
   const database = { status: databaseSignals.size ? 'detected-unverified' : 'not-detected', signals: [...databaseSignals].sort(), connection: 'not-probed' };
-  return localizePrerequisites({ gitBaseline, toolchains, dependencies, database }, { locale });
+  const licenseGates = detectLicenseHeaderGates(scan);
+  return localizePrerequisites({ gitBaseline, toolchains, dependencies, database, licenseGates, governanceTracking }, { locale });
 }
 
 /** Translate captured facts without accessing files, commands, or the environment. */
 export function localizePrerequisites(facts, { locale = 'en' } = {}) {
-  const { gitBaseline, toolchains, dependencies, database } = facts;
+  const { gitBaseline, toolchains, dependencies, database, licenseGates = { detected: false, hasActiveGate: false, gates: [] } } = facts;
+  const governanceTracking = facts.governanceTracking ?? licenseGates?.governanceTracking ?? 'tracked';
   const diagnostics = [];
   const gitCauses = {
     'not-probed': ['Repository commands were not probed.', '尚未探测版本仓库命令。'],
@@ -110,6 +113,18 @@ export function localizePrerequisites(facts, { locale = 'en' } = {}) {
     affectedCapability: text(locale, 'Database-dependent integration tests only; this is not a global doctor failure.', '仅影响数据库相关集成测试，不构成全局诊断失败。'),
     nextSafeAction: text(locale, 'Confirm whether the selected tests need a database and obtain an approved isolated test environment before connecting. Do not use production credentials.', '先确认所选测试是否需要数据库；连接前确认获准的隔离测试环境，不使用生产凭据。'),
   });
-  return { gitBaseline, toolchains, dependencies, database, diagnostics,
+  if (licenseGates?.detected && governanceTracking !== 'gitignored') {
+    const manifests = [...new Set(licenseGates.gates.map((gate) => gate.manifest))].join(', ');
+    diagnostics.push({
+      id: 'license-header-gate',
+      status: licenseGates.hasActiveGate ? 'compatibility-risk' : 'potential-compatibility-risk',
+      cause: licenseGates.hasActiveGate
+        ? text(locale, `Active Apache RAT license checking was detected in ${manifests}.`, `在 ${manifests} 中检测到构建期生效的 Apache RAT 许可证检查。`)
+        : text(locale, `Apache RAT is declared in pluginManagement (${manifests}) and may enforce license headers under parent POMs or profiles.`, `在 ${manifests} 的 pluginManagement 中检测到 Apache RAT 声明，在父级 POM 或特定 Profile 下可能执行许可证头检查。`),
+      affectedCapability: text(locale, 'Default Maven/Gradle builds may reject newly generated untracked governance documents that carry no project license header.', '默认 Maven/Gradle 构建可能会拒绝缺少项目许可证头的新建治理文档。'),
+      nextSafeAction: text(locale, 'Keep "tracked" only if the project exempts governance docs; otherwise explicitly set "governanceTracking": "gitignored" (or run aicg config init . --governance-tracking gitignored --yes) and apply/sync.', '仅当项目已豁免治理文档时保持 tracked；否则请显式设置 "governanceTracking": "gitignored"（或运行 aicg config init . --governance-tracking gitignored --yes）并执行初始化或同步。'),
+    });
+  }
+  return { gitBaseline, toolchains, dependencies, database, governanceTracking, licenseGates: { ...licenseGates, governanceTracking }, diagnostics,
     boundary: text(locale, 'Advisory file/environment evidence only. No project scripts, installations, repository initialization, commits, or database requests ran. Ready baseline does not mean verified application.', '仅提供文件和环境证据建议，未执行项目脚本、安装、仓库初始化、提交或数据库请求；基线可读不等于应用已验证。') };
 }

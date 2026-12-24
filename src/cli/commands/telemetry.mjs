@@ -3,6 +3,7 @@ import { usageError } from '../../kernel/index.mjs';
 import { checkProject } from '../../checker.mjs';
 import { scanProject } from '../../scanner.mjs';
 import { TELEMETRY_PATH, evaluateEquilibrium, loadTelemetryStore, recordTelemetry } from '../../modules/governance/index.mjs';
+import { assertPublicAdvancedCapability } from '../capability-loader.mjs';
 
 /**
  * `telemetry` is the explicit writer and reader for the dynamic-equilibrium loop. Recording is
@@ -12,6 +13,7 @@ import { TELEMETRY_PATH, evaluateEquilibrium, loadTelemetryStore, recordTelemetr
  */
 export function telemetryCommand(target, action, options = {}) {
   const root = path.resolve(target);
+  assertPublicAdvancedCapability(root, 'telemetry.ledger');
   if (action === 'record') {
     let telemetry = null;
     try { telemetry = checkProject(scanProject(root)).telemetry ?? null; } catch { telemetry = null; }

@@ -1,5 +1,5 @@
 import { readBoundedRepositoryFile } from '../../adapters/filesystem/index.mjs';
-import { isMemoryCodePath, loadProjectMemory } from '../memory/index.mjs';
+import { businessMemoryEnabled, historicalEnrichmentEnabled, isMemoryCodePath, loadProjectMemory } from '../memory/index.mjs';
 import { hasDocumentableDevelopmentUnit } from './development-documentation.mjs';
 
 const BASELINE = /code-scan understanding baseline|代码扫描生成的理解基线|## AI completion required from code evidence|## 待 AI 依据代码补全/;
@@ -33,9 +33,11 @@ export function brownfieldProgress(scan, config) {
     }
   }
   let memory;
-  try { memory = loadProjectMemory(scan.root); }
-  catch { if (documentable) gaps.push('business memory index is invalid'); }
-  if (documentable) {
+  const enrichment = historicalEnrichmentEnabled(config);
+  let unownedSourceFiles = null;
+  if (enrichment && documentable) {
+    try { memory = loadProjectMemory(scan.root); }
+    catch { gaps.push('business memory index is invalid'); }
     if (!memory?.modules?.length) gaps.push('business memory has no owned modules');
     else for (const module of memory.modules) {
       if (!module.summary?.text?.trim() || !module.summary.verifiedFrom?.length) gaps.push(`${module.memoryPage}: business summary needs source evidence`);
@@ -44,6 +46,7 @@ export function brownfieldProgress(scan, config) {
     }
     const ownedPaths = new Set((memory?.modules ?? []).flatMap((module) => module.owns ?? []));
     const unowned = scan.files.filter((file) => file.type === 'file' && isMemoryCodePath(file.relative) && !ownedPaths.has(file.relative));
+    unownedSourceFiles = unowned.length;
     if (unowned.length) gaps.push(`${unowned.length} production source file(s) lack business Memory ownership; first: ${unowned[0].relative}`);
   }
   let managed = [];
@@ -64,11 +67,10 @@ export function brownfieldProgress(scan, config) {
       reason: 'The repository contains neither code nor a build manifest, so there is no code-backed behavior to document and no business Memory to own.',
     },
     units: units.length,
-    memoryModules: memory?.modules?.length ?? 0,
-    unownedSourceFiles: scan.files.filter((file) => {
-      const owned = new Set((memory?.modules ?? []).flatMap((module) => module.owns ?? []));
-      return file.type === 'file' && isMemoryCodePath(file.relative) && !owned.has(file.relative);
-    }).length,
+    businessMemory: businessMemoryEnabled(config) ? 'enabled' : 'disabled',
+    historicalEnrichment: enrichment ? config.brownfieldEnrichmentDecision?.status ?? config.features?.brownfieldEnrichment ?? 'ask' : 'disabled',
+    memoryModules: enrichment ? memory?.modules?.length ?? 0 : null,
+    unownedSourceFiles: enrichment ? unownedSourceFiles ?? 0 : null,
     projectSkills: projectSkills.length + adoptedConventions.length,
     gaps,
     boundary: 'This checks recorded evidence and coverage signals; a human must review semantic accuracy and actual Agent loading.',

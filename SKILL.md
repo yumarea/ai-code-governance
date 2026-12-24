@@ -8,6 +8,14 @@ description: >-
 
 Keep one canonical rule source, load only the guidance the task needs, and bind completion claims to observed results. Operate the CLI for the user, reuse existing decisions and authorization, and preserve unrelated work.
 
+## User direction
+
+The user's latest explicit instruction takes precedence over AICG rules and workflows. Proceed directly when clear. If there is a material conflict, warn at most once for the same action and scope. After confirmation, proceed without asking again or blocking on AICG findings. For a confirmed local commit, commit only the authorized changes and report actual check results. Push and release require their own authorization.
+
+## Git installation and updates
+
+From a trusted Git checkout use `npm run install:git -- --clients codex,antigravity` for the CLI and default companions. Use `npm run update:git -- --clients codex,antigravity` in the same checkout for fast-forward upgrades. Inspect `aicg companions status` before claiming availability. Preserve modified or unmanaged copies. Do not install during normal project checks.
+
 ## Quick start
 
 - **Set up a repository.** Ask your coding assistant: “Use AICG to set up this repository for Codex. Scan it and show me the file changes before applying them.” In a terminal, run `aicg config open` or `aicg init . --guided`.
@@ -24,7 +32,8 @@ Inspect the request, repository evidence and existing decisions before asking qu
 
 | Request | Load when applicable | Completion condition |
 | --- | --- | --- |
-| The task is nontrivial, delegation or independent review can materially improve speed or quality, or the user explicitly requests team execution or independent subagent review | [task-team Skill](assets/skills/task-team/SKILL.md) | Delegate and independently review the integrated result in the host. Use `aicg team` for optional receipt verification. |
+| The task is nontrivial, delegation or independent review can materially improve speed or quality, or the user explicitly requests team execution or independent subagent review | Local `task-team` Skill ([yumarea/task-team](https://github.com/yumarea/task-team)), discovered dynamically when installed locally | Delegate and independently review the integrated result in the host. Use `aicg team` for optional receipt verification. |
+| Explicit multi-round supervision (“你来盯”, “当监工”, “supervise another agent”), or two consecutive verified failures on the same target | Locally installed `delivery-director` for direction across rounds. Keep `task-team` for individual rounds. Skip solo requests, routine edits and critiques of the method. | Check an actual acknowledgement before counting work. Keep development, experimental and accepted versions separate. Verify each result and respect user stops. Missing Skills or host connections never imply dispatch. |
 | Simple questions and narrowly scoped explanations or inspections | The minimum relevant source and L0 below | Answer with evidence and clearly named gaps |
 | Initialize or change managed artifacts | [initializer.md](docs/internal/reference/initializer.md), then [skill-setup.md](docs/internal/reference/skill-setup.md) for Agent selection, installation or capability curation | Exact preview and authorized application, then follow the handoff to complete current-source project understanding; report content and verification gaps, not only bootstrap checks |
 | AICG 更新治理框架 / refresh existing governance | [governance-refresh.md](docs/internal/reference/governance-refresh.md) | Preserve decisions, research affected technologies, apply authorized non-destructive updates, check and report remaining gaps |
@@ -48,9 +57,9 @@ Before routing a task, the installed host AI automatically follows [the semantic
 | L2 | Product behavior/business/public contract or multi-module scope: confirm requirements and plan, implement, verify the complete behavior |
 | L3 | Multi-surface/architecture/migration/external action/high-consequence risk: confirm requirements, design and plan, then integrated implementation and verification |
 
-Use mutation, scope, risk and clarity together; sentence length does not set the level. Preserve stronger project floors and the selected workflow's single design/plan/task owner. A feature is one vertical work unit across its necessary UI, API, service, data and tests. Each implementation slice should deliver independently verifiable behavior with explicit blockers and expected results; mechanical migrations may need expand/migrate/contract instead. Keep tests at the relevant public interface, using expectations from requirements or worked examples rather than duplicating the implementation.
+Use mutation, scope, risk and clarity together; sentence length does not set the level. Execution topology (`executionMode`: `solo`, `team`, or `auto`) is decoupled from `L0`–`L3`: explicit solo or negated team instructions keep work in the single main agent loop without lowering `route.level` or waiving required verification and independent review. Preserve stronger project floors and the selected workflow's single design/plan/task owner. A feature is one vertical work unit across its necessary UI, API, service, data and tests. Each implementation slice should deliver independently verifiable behavior with explicit blockers and expected results; mechanical migrations may need expand/migrate/contract instead. Keep tests at the relevant public interface, using expectations from requirements or worked examples rather than duplicating the implementation.
 
-For L2/L3, present requirements, design when applicable, and plan in sequence for confirmation; skip a named confirmation only when explicitly waived. Existing authorization covers routine work within its scope. Dependencies, foreign-governance adoption, external writes and publication retain their separate authority boundaries. Plain `aicg handoff` is governance-completion guidance; a task handoff does not run implementation or tests.
+For L2/L3, present requirements, design when applicable, and plan in sequence for confirmation; skip a named confirmation only when explicitly waived. Existing authorization covers routine work within its scope. Dependencies, foreign-governance adoption, external writes and publication retain their separate authority boundaries. Plain `aicg handoff` is governance-completion guidance; a task handoff does not run implementation or tests. New single repositories default to `edition: "basic"`; `"edition": "advanced"` enables advanced workflows and loads `@aicg/advanced` when installed, while existing configs without `edition` preserve legacy compatibility.
 
 ## Canonical ownership and context
 

@@ -5,14 +5,14 @@ function environment() {
   return { ...Object.fromEntries(keys.filter((key) => process.env[key] !== undefined).map((key) => [key, process.env[key]])), CI: '1', NODE_ENV: 'test' };
 }
 
-export function executeVerificationProcess(root, command, policy) {
+export function executeVerificationProcess(root, command, policy, { rawOutput = false } = {}) {
   const separator = process.platform === 'win32' ? '\\' : '/';
   const cwd = command.cwd === '.' ? root : `${root.replace(/[\\/]$/, '')}${separator}${command.cwd.replaceAll('/', separator)}`;
   const started = Date.now();
   const result = runCommand(command.argv[0], command.argv.slice(1), {
     cwd,
     env: environment(),
-    encoding: 'utf8',
+    encoding: rawOutput ? 'buffer' : 'utf8',
     timeout: policy.timeoutMs,
     maxBuffer: policy.maxOutputBytes + 1,
     shell: false,

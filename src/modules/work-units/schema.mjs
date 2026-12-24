@@ -1,4 +1,4 @@
-import { readMemoryFile } from '../memory/index.mjs';
+import { businessMemoryEnabled, readMemoryFile } from '../memory/index.mjs';
 import { isSafeRelative, normalizeRelative, sha256, stableJson } from '../../shared/index.mjs';
 import { usageError } from '../../kernel/index.mjs';
 import { validateProjectProfessionalBoundary } from '../agent-team/index.mjs';
@@ -27,7 +27,7 @@ function strings(value, label, check = text) {
   for (const entry of value) check(entry, label);
   if (new Set(value).size !== value.length) throw usageError(`Duplicate work-unit ${label}.`);
 }
-export function validateWorkUnit(value) {
+export function validateWorkUnit(value, config) {
   fields(value, ['schemaVersion', 'id', 'intent', 'taskLevel', 'reviewMode', 'status', 'requirements', 'design', 'scope', 'risks', 'professionalBoundaries', 'roles', 'plan', 'testCases', 'coverage', 'manualCoverage', 'testabilityGaps', 'qa', 'verification', 'memory', 'references', 'approvalPlanHash'], 'document');
   if (Buffer.byteLength(stableJson(value)) > WORK_UNIT_LIMIT || value.schemaVersion !== 1) throw usageError('Invalid bounded work-unit schema.');
   id(value.id); text(value.intent, 'intent');
@@ -104,23 +104,26 @@ export function validateWorkUnit(value) {
     if (!QA_CATEGORIES.includes(entry.category) || categories.has(entry.category) || !['applicable', 'not-applicable'].includes(entry.status)) throw usageError('Invalid or duplicate QA applicability.'); categories.add(entry.category);
   }
   fields(value.verification, ['command', 'evidence'], 'verification'); text(value.verification.command, 'verification command');
-  fields(value.memory, ['decision', 'reason', 'paths', 'updatedOwners'], 'memory');
-  if (!['update', 'no-memory-impact'].includes(value.memory.decision)) throw usageError('Invalid work-unit memory decision.');
-  text(value.memory.reason, 'memory reason'); strings(value.memory.paths, 'memory paths', workUnitPath); strings(value.memory.updatedOwners, 'memory owners', id);
+  // Old plans keep their original decisions and hashes when the project opts out.
+  if (businessMemoryEnabled(config) || value.memory !== undefined) {
+    fields(value.memory, ['decision', 'reason', 'paths', 'updatedOwners'], 'memory');
+    if (!['update', 'no-memory-impact'].includes(value.memory.decision)) throw usageError('Invalid work-unit memory decision.');
+    text(value.memory.reason, 'memory reason'); strings(value.memory.paths, 'memory paths', workUnitPath); strings(value.memory.updatedOwners, 'memory owners', id);
+  }
   array(value.references, 'references', 64); const refs = new Set();
   for (const entry of value.references) { fields(entry, ['id', 'path', 'sha256'], 'reference'); id(entry.id); workUnitPath(entry.path); if (refs.has(entry.id) || !HASH.test(entry.sha256 ?? '')) throw usageError('Invalid work-unit reference digest or ID.'); refs.add(entry.id); }
   if (!value.references.length || !HASH.test(value.approvalPlanHash ?? '')) throw usageError('Work-unit approval hash and reference digests are required.');
   return value;
 }
-export function readWorkUnit(root, relative) {
+export function readWorkUnit(root, relative, config) {
   workUnitPath(relative);
   if (!relative.endsWith('.json')) throw usageError('work-unit must reference a JSON document.');
-  return validateWorkUnit(JSON.parse(readMemoryFile(root, relative, WORK_UNIT_LIMIT)));
+  return validateWorkUnit(JSON.parse(readMemoryFile(root, relative, WORK_UNIT_LIMIT)), config);
 }
 // Runtime state and execution results cannot hash themselves. Every planning
 // decision, including QA additions and no-memory-impact, stays approval-bound.
-export function workUnitPlanProjection(unit) {
-  const { status, approvalPlanHash, ...plan } = validateWorkUnit(unit);
+export function workUnitPlanProjection(unit, config) {
+  const { status, approvalPlanHash, ...plan } = validateWorkUnit(unit, config);
   return { ...plan, qa: { applicability: unit.qa.applicability, additions: unit.qa.additions }, verification: { command: unit.verification.command } };
 }
-export function workUnitPlanDigest(unit) { return sha256(stableJson(workUnitPlanProjection(unit))); }
+export function workUnitPlanDigest(unit, config) { return sha256(stableJson(workUnitPlanProjection(unit, config))); }

@@ -52,14 +52,29 @@ aicg config open
 
 AICG 是仓库治理 CLI 和 Agent Skill，服务于新建与遗留项目，覆盖 React、Vue、Angular、Node.js、Java 等技术栈；macOS、Windows 和 Linux 的证据分别管理，不把能力声明当作验证结论。
 
+### 从 Git 安装 AICG 和配套技能
+
+```bash
+git clone git@github.com:yumarea/ai-code-governance.git
+cd ai-code-governance
+npm run install:git -- --clients codex,antigravity
+aicg companions status --clients codex,antigravity
+```
+
+需要 Node.js 22 及以上、npm、Git 和各所选仓库的读取权限。此命令安装全局 CLI 和客户端的配套技能。默认沿用仓库的 Git 连接方式，可用 `AICG_SKILL_TRANSPORT=ssh` 或 `AICG_SKILL_TRANSPORT=https` 指定。请保留克隆目录。以后在目录内运行 `npm run update:git -- --clients codex,antigravity`，即可先快进更新 AICG，再同步锁定版本的技能。单独的 clone 或 pull 只更新文件。明确执行安装命令可兼容默认限制安装脚本的 npm 版本。直接在克隆目录运行 `npm install` 时，若允许安装脚本也会自动安装配套技能。可设 `AICG_SKIP_COMPANIONS=1` 跳过这个钩子。
+
+默认安装 `task-team`、`delivery-director`、`professional-testing` 和 `project-memory`。已选装的技能也会在对应客户端随版本更新。省略 `--clients` 时自动检测 Codex 和 Antigravity，全新环境默认安装到两端。其他技能可按需安装，例如 `aicg companions install --id skill-authoring --clients codex`。执行 `aicg companions update` 可补装失败项并同步当前 AICG 锁定的版本。状态检查离线执行。手工副本、本地改动和链接会保留，请处理冲突后重试。项目的日常检查与同步不下载技能。
+
 <!-- sync:task-team -->
 ## 复杂任务自动组队
 
-`aicg init .` 会为项目安装独立的 [task-team Skill](https://github.com/yumarea/task-team)，并为选定的客户端生成发现入口。已治理的项目运行 `aicg sync .` 即可通过正常的同步计划安装。简单任务由主助手直接处理。任务有一定复杂度，或分工、独立复核能明显提高效率或质量时，自动进入团队流程。用户主动要求组队或独立子智能体评审时，也会启动。进入流程后，Skill 通过客户端分派工作，汇总后由一位未参与执行的子智能体独立审核。你可以随时要求单独执行。
+包括 [task-team](https://github.com/yumarea/task-team)、`delivery-director`、`skill-authoring`、`professional-testing`、`project-memory`、`brownfield-onboarding`、`release-acceptance` 和 `next-ai-draw-io` 在内的配套 Skill 与 AICG 保持完全独立，不再静态打包或拷贝进受管仓库。只要你将它们（或任意其他本地 Skill）安装在客户端的 Skill 目录（如 `~/.agents/skills`、`~/.codex/skills`、`~/.claude/skills`、`~/.cursor/skills`、`~/.gemini/config/skills`）或项目目录内，AICG 运行时命令（`aicg doctor`、`aicg route`、`aicg team --guide`）就会自动动态发现并调用它们。
 
-在普通目录里也可以使用。把 [task-team](https://github.com/yumarea/task-team) 安装到客户端的 Skill 目录，可以直接用自然语言提出分工或独立评审。「组队：<任务>」和接续当前任务的「组队」也是快捷方式。Skill 自带流程和模板。如果客户端通过用户级指令分流，可在其中说明按任务本身判断是否使用 Task Team。如果项目的客户端目录里已有手动安装的副本，请先将它移到用户级 Skill 目录，再初始化或同步 AICG。
+简单任务由主助手直接处理。任务影响等级（`L0`–`L3`）与执行拓扑（`executionMode`：`solo`、`team` 或 `auto`）相互解耦，AICG 不会仅因为任务属于 `L2` 或 `L3` 就强制拉起多代理组队。只有当分工或独立复核能明显提高效率与质量，或用户主动要求组队、独立子智能体评审时，AICG 才会路由到本地已安装的 `task-team` Skill（未安装时也能优雅降级并提示独立安装）。明确要求单人执行或包含否定组队语义时，任务保持在单主循环内执行且不降低对应等级的验收要求；「组队：<任务>」和「组队」快捷方式继续有效。
 
 有兼容的 AICG CLI 时，可以选用 `aicg team . --config team-plan.json` 检查分工覆盖，加上 `--evidence team-receipt.json --enforce` 可校验审核记录与审核过的答案是否一致。Skill 会说明客户端在分派或审核上的限制。
+
+需要连续盯进度时，在参与的客户端分别安装 `delivery-director`。可以说“你来盯另一个对话继续修，每轮用同一份数据做前后对比”。另一个对话或工具必须能实际接单，推荐技能不会自动派单。`task-team` 负责单轮分工和复核。只点评工作方式不会启动持续监督。
 
 <!-- sync:how-it-works -->
 ## 工作方式
@@ -116,6 +131,7 @@ AICG 是仓库治理 CLI 和 Agent Skill，服务于新建与遗留项目，覆�
 5. **旧代码策略**——选择 `keep-existing`、`new-code-standard` 或 `staged-migration`；初始化不会擅自改造产品代码。
 6. **完整框架**——统一生成开发 Skills、角色职责和任务路由，不再选择治理档位；旧配置不能缩减基础能力。
 7. **可选能力**——记忆、Git hooks、CI、工作流、Skills 和专家角色分别决策。
+8. **治理版本**——新建单仓项目默认使用 `basic`（核心初始化、规则检查、任务路由、配套 Skill 动态发现、声明式测试账本，以及 `golden-path` 和 `held-out`）。切换为 `advanced` 后可启用已公开的进阶流程（Studio、交付会话、Inspect、Review、Telemetry、Candidate 与仓库家族），并在安装 `@aicg/advanced` 时加载实测核验、回执重放和七项现场评测；未声明 `edition` 的既有配置保持原有兼容行为。
 
 需要重复配置时，可在任意目录打开本地可视化配置页，并在页面选择项目。页面提供最近项目、绝对路径输入和文件夹浏览；传入路径则直接打开该项目。页面与命令行共用同一份 `aicg.config.json`，提供带解释的选择项，并可上传或下载 JSON 以共享配置。交互式 npm 安装（项目内或全局）会尝试自动打开项目选择页；如果 npm 跳过安装脚本或浏览器不可用，可手动打开。服务仅监听 `127.0.0.1`。页面默认跟随系统语言，支持英语、简体中文、日语、韩语和法语。系统语言不在支持范围时，优先使用浏览器中受支持的语言，否则使用英语。生成文档的语言由项目配置单独选择。上传后先在页面校验和保存；应用治理前还需重新预览精确计划并明确确认。
 
@@ -149,7 +165,7 @@ aicg init . --family --yes --clients codex --no-assist --approve <planHash>
 
 所有 AICG 检查默认仅报告提醒，退出码为 0，并把 JSON 结果写入 `reports/aicg/`。显式传入 `--enforce` 才会在检查失败时返回非零退出码。已安装的提交前 hook 默认使用报告模式。
 
-所有框架均生成扩展后的 `professional-testing` Skill。它使用稳定 Case ID、共享上下文、最小 AI 执行包、证据绑定的 PASS/FAIL、幂等结果账本、自动补齐 `NOT_RUN` 和从账本生成的报告。自动化、AI 模拟真人与真实用户证据严格分开。
+`aicg delivery test-case` 与独立的 `professional-testing` 配套 Skill（`schemaVersion: 2`）配合使用。它使用稳定 Case ID、共享上下文、最小 AI 执行包、证据绑定的 PASS/FAIL、幂等结果账本、自动补齐 `NOT_RUN` 和从账本生成的报告。自动化、AI 模拟真人与真实用户证据严格分开，外部声明结果与独立实测核验亦严格区分。
 
 ```bash
 aicg delivery test-case init . --scope ACCOUNT --format aicg-json-v2 --output docs/ai/testing --yes
@@ -159,6 +175,14 @@ aicg delivery test-case record . --manifest docs/ai/testing/ACCOUNT-test-cases.j
 ```
 
 开发文档、架构图和业务流程图统一放在 `docs/development/`；开发规则从这些文档正文编译为可执行的 Skills，包含适用条件、约束、正确与错误示例以及验证矩阵。
+
+### 可选文件与检查范围
+
+初始化或同步时加 `--memory off`，可停用业务记忆生成和检查，包括工作单中的记忆要求。旧记录保留。仅将 `features.brownfieldEnrichment` 设为 `off` 只跳过历史补录。已有项目用 `aicg sync . --memory off --on-demand on --dry-run` 预览，核对后将 `--dry-run` 换成 `--approve <planHash>` 应用。
+
+`--on-demand on` 推迟生成尚未使用的交付循环台账、反例指南和通用兜底技术栈。保留主流程、具体技术栈和已有文件。首次使用前用 `aicg sync . --activate delivery-loop --dry-run` 预览并按摘要确认，另两项使用 `anti-patterns` 和 `stack`。
+
+`aicg check . --summary --json --enforce` 检查治理结构。若要一并核对项目测试，按任务要求补齐材料，在 `aicg delivery complete . --verify "<已发现的命令>" --summary --enforce` 中选择 doctor 发现的命令。两者均不能证明已经实机验收。异常与恢复用例见 `docs/internal/reference/job-checks.md`，成本对比用 `aicg evaluation compare . --base before.json --candidate after.json --enforce`，格式见 `docs/internal/reference/paired-measurement.md`。
 
 <!-- sync:clients-and-footprint -->
 ## 客户端、正典布局与证据状态
@@ -279,7 +303,9 @@ aicg delivery release-check . --type feature --evidence docs/ai/release-evidence
 <!-- sync:validation -->
 ## 贡献者验证
 
-源码版本见 `package.json`。npm 发布、平台验证和真实客户端执行都需要各自的证据。
+运行 `aicg --version` 或 `aicg -V` 查看当前命令行版本。安装包显示 `package.json` 中的版本号。从 Git 源码运行时，补丁号加一，后面带 `-dev+<短提交号>`。有已暂存、未暂存或未跟踪的改动时，再加 `.dirty`。无法读取提交号时显示 `unknown`。每次查询都会重新计算，安装命令和项目文件中的版本号保持不变。
+
+npm 发布、平台验证和真实客户端执行都需要各自的证据。
 
 本地使用能够证明本次修改的最小命令。GitHub Actions 仅手动触发：日常验证选择 `fast`，本地检查通过后再按需选择 `full` 跨平台矩阵。
 

@@ -35,15 +35,15 @@ export function workUnitCoverage(scan, paths) {
 export function planWorkUnit(root, unit, { scan = null, config = null } = {}) {
   if (unit?.taskLevel === 'L0') return { workUnit: null, status: 'not-required', actionsPerformed: [] };
   if (unit?.taskLevel === 'L1') return { workUnit: null, status: 'lightweight-receipt', actionsPerformed: [] };
-  validateWorkUnit(unit);
   scan ??= scanProject(root, { probeEnvironment: false });
   if (!config) try { config = validateConfig(JSON.parse(readMemoryFile(root, '.ai-governance/config.json'))); } catch (error) { if (error.code !== 'ENOENT') throw error; config = {}; }
+  validateWorkUnit(unit, config);
   if (config.taskRouting?.securityPathLevel === 'L2') assertManagedArchitectureConfigTrusted(root, config);
   const paths = unit.scope.flatMap((group) => group.paths);
   const roles = selectWorkUnitRoles(config, unit);
   const coverage = workUnitCoverage(scan, paths);
   return {
-    workUnit: structuredClone(unit), planDigest: workUnitPlanDigest(unit), roles,
+    workUnit: structuredClone(unit), planDigest: workUnitPlanDigest(unit, config), roles,
     minimumTaskLevel: minimumTaskLevelFromPaths(paths, config), minimumReviewMode: classifyReviewMode({ plannedPaths: paths }).mode,
     coverage: coverage.entries, coverageGaps: coverage.gaps, manualCoverage: unit.manualCoverage ?? [], actionsPerformed: [],
     boundary: config.artifactLanguage === 'zh-CN' ? '仅预览一个完整功能工作单元；不启动 Agent、不运行测试、不修改业务代码。' : 'Preview one vertical feature only; no Agent launch, test execution or business code writes.',

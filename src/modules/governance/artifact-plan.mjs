@@ -14,6 +14,7 @@ import { isSafeRelative, normalizeRelative, sha256, stableJson } from '../../sha
 import { linkAncestor, nonDirectoryAncestor, plannedLinkAncestor } from './link-paths.mjs';
 import { managedContentHash, previousManifestEntry, buildManifest } from './manifest.mjs';
 import { canonicalPath, canonicalPathVariants, classifyRetainedArtifact, COMPACT_PATH_PAIRS, migrationTarget } from './layout.mjs';
+import { computeCreatedGovernanceDocs } from './local-governance-ignore.mjs';
 import { loadManifest } from './manifest-store.mjs';
 import { validateManifestRemovalAuthority } from './manifest-trust.mjs';
 import {
@@ -173,7 +174,11 @@ function routeEntryPath(line) {
 function routesAreCounterparts(left, right) {
   const a = routeEntryPath(left);
   const b = routeEntryPath(right);
-  return a !== b && (canonicalPathVariants(a).includes(b) || canonicalPathVariants(b).includes(a));
+  return a !== b && (
+    canonicalPathVariants(a).includes(b)
+    || canonicalPathVariants(b).includes(a)
+    || ([a, b].includes('docs/memory/INDEX.json') && [a, b].includes('docs/memory/README.md'))
+  );
 }
 
 /**
@@ -188,14 +193,73 @@ function migrateGeneratedRoutes(content, desired) {
   });
 }
 
-function mergeConditionalSeedRoutes(current, desired) {
+function mergeConditionalSeedRoutes(current, desired, disableMemory) {
   const currentProfile = yamlProfileBlock(current, 'behavior_change');
   const desiredProfile = yamlProfileBlock(desired, 'behavior_change');
   const required = conditionalSeedLayout(desiredProfile);
-  if (required.conditions.size === 0) return current;
+  if (required.conditions.size === 0 && !disableMemory) return current;
   const existing = conditionalSeedLayout(currentProfile);
   const additions = [];
   let changed = false;
+  // Only detach the generated leaf. Keep hand-written siblings and the underlying records.
+  const memory = existing.conditions.get('memory');
+  if (disableMemory && !required.conditions.has('memory') && memory?.header === '      memory:') {
+    const headerIndex = existing.lines.indexOf(memory.header);
+    let removed = 0;
+    for (const entry of ['        - docs/memory/README.md', '        - docs/memory/INDEX.json']) {
+      if (!memory.entries.includes(entry)) continue;
+      const slot = existing.lines.indexOf(entry, headerIndex + 1);
+      if (slot !== -1) {
+        existing.lines.splice(slot, 1);
+        existing.end--;
+        removed += 1;
+      }
+    }
+    if (removed > 0) {
+      if (memory.entries.length === removed) {
+        existing.lines.splice(headerIndex, 1);
+        existing.end--;
+        if (existing.conditions.size === 1 && required.conditions.size === 0) {
+          existing.lines[existing.start] = '    conditional: {}';
+        }
+      }
+      changed = true;
+    }
+  }
+  const legacyConventions = existing.conditions.get('project_conventions');
+  if (legacyConventions?.header === '      project_conventions:' && !required.conditions.has('project_conventions')) {
+    const relocatedConventionEntries = new Set(
+      [...required.conditions.entries()]
+        .filter(([condition]) => condition.startsWith('project_conventions_'))
+        .flatMap(([, route]) => route.entries),
+    );
+    const detachable = [
+      '        - docs/ai/project-conventions.json',
+      '        - .ai-governance/state/project-conventions.json',
+      ...relocatedConventionEntries,
+    ];
+    const headerIndex = existing.lines.indexOf(legacyConventions.header);
+    let removed = 0;
+    for (const entry of detachable) {
+      if (!legacyConventions.entries.includes(entry)) continue;
+      const slot = existing.lines.indexOf(entry, headerIndex + 1);
+      if (slot !== -1) {
+        existing.lines.splice(slot, 1);
+        existing.end--;
+        removed += 1;
+      }
+    }
+    if (removed > 0) {
+      if (legacyConventions.entries.length === removed) {
+        existing.lines.splice(headerIndex, 1);
+        existing.end--;
+        if (existing.conditions.size === 1 && required.conditions.size === 0) {
+          existing.lines[existing.start] = '    conditional: {}';
+        }
+      }
+      changed = true;
+    }
+  }
   for (const [condition, route] of required.conditions) {
     const present = existing.conditions.get(condition);
     if (present) {
@@ -337,7 +401,7 @@ function mergeLegacyContextMapSeed(current, desired, options = {}) {
     const expanded = currentRelease.replace(/^    required: \[\]$/m, `    required:\n      - ${desiredReleaseRoute}`);
     current = current.replace(currentRelease.replaceAll('\n', newline), expanded.replaceAll('\n', newline));
   }
-  const merged = mergeConditionalSeedRoutes(current, desired);
+  const merged = mergeConditionalSeedRoutes(current, desired, options.disableMemory);
   // Only an explicit footprint migration rewrites generated routes to their compact form.
   // Ordinary sync preserves the recorded layout, including a legacy base route.
   const mergedWithBudget = ensureContextBudget(merged, desired);
@@ -504,11 +568,15 @@ export function planArtifacts(root, artifacts, options = {}) {
       const adoptForeign = options.adoptForeignGovernance === true;
       // A seed is handed to the project after its first write. Rebuilding the managed baseline
       // must not turn replaceExisting into authority to erase owner-authored seed content.
-      const preserveSeed = seedExists && (options.rebaseline === true || !replaceExisting);
+      // Only an explicit --refresh-memory approval updates docs/memory/INDEX.json safely.
+      const refreshMemorySeed = options.allowMemoryIndexRefresh === true && relative === 'docs/memory/INDEX.json';
+      const preserveSeed = seedExists && !refreshMemorySeed && (options.rebaseline === true || !replaceExisting);
       let desired = preserveSeed ? current : artifact.content;
       if (seedExists && relative === CONTEXT_MAP_PATH && (options.rebaseline === true || !replaceExisting)) {
         try {
-          const merged = mergeLegacyContextMapSeed(current, artifact.content, { adoptForeign, migration: options.migration === true });
+          const config = artifacts.find((item) => item.path === CONFIG_PATH && item.kind === 'configuration');
+          const disableMemory = legacyManagedProject && !adoptForeign && config && JSON.parse(config.content).features?.knowledge === false;
+          const merged = mergeLegacyContextMapSeed(current, artifact.content, { adoptForeign, disableMemory, migration: options.migration === true });
           if (legacyManagedProject || adoptForeign) desired = merged;
           else if (merged !== current) conflicts.push(`${MANIFEST_PATH}: manifest is not trusted to extend ${CONTEXT_MAP_PATH}`);
         } catch (error) {
@@ -714,9 +782,11 @@ export function planArtifacts(root, artifacts, options = {}) {
   const manifestRetained = manifestRemovalAuthority.trusted
     ? (options.migration === true ? retained.filter((entry) => entry.classification !== 'historical-or-user') : retained)
     : [];
+  const { createdGovernanceDocs, unignoredModifiedSeeds } = computeCreatedGovernanceDocs(root, operations, manifest);
   const manifestValue = buildManifest(operations, {
     generatedAt: manifest?.generatedAt ?? null,
     retained: manifestRetained,
+    createdGovernanceDocs,
   });
   const manifestContent = stableJson(manifestValue);
   const manifestPath = path.join(root, MANIFEST_PATH);
@@ -726,6 +796,7 @@ export function planArtifacts(root, artifacts, options = {}) {
     conflicts,
     retained,
     manualCleanupCandidates,
+    unignoredModifiedSeeds,
     links: linkPaths,
     previousManifest: manifest,
     manifest: {

@@ -1,5 +1,5 @@
 import { scanProject } from '../repository/index.mjs';
-import { loadProjectMemory, readMemoryFile } from '../memory/index.mjs';
+import { businessMemoryEnabled, loadProjectMemory, readMemoryFile } from '../memory/index.mjs';
 import { sha256 } from '../../shared/index.mjs';
 import { validateWorkUnit, QA_CATEGORIES, HASH } from './schema.mjs';
 import { workUnitCoverage, selectWorkUnitRoles } from './planner.mjs';
@@ -41,7 +41,7 @@ export function parseWorkUnitResults(stdout) {
 export function checkWorkUnit(root, unit, { scan = null, config = {}, changedPaths = [], behaviorPaths = changedPaths, taskApproval = null, memory = null, verification = null, completion = true } = {}) {
   const issues = [];
   const result = () => ({ ok: issues.length === 0, status: issues.length ? 'blocked' : completion ? 'complete' : 'structurally-valid', declaredStatus: unit?.status ?? null, id: unit?.id ?? null, issues, caseResults: [], actionsPerformed: [] });
-  try { validateWorkUnit(unit); } catch (error) { issues.push(error.message); return result(); }
+  try { validateWorkUnit(unit, config); } catch (error) { issues.push(error.message); return result(); }
   scan ??= scanProject(root, { probeEnvironment: false });
   const paths = unit.scope.flatMap((group) => group.paths);
   for (const relative of behaviorPaths) if (!paths.includes(relative)) issues.push(`work-unit scope omits changed behavior: ${relative}`);
@@ -80,8 +80,9 @@ export function checkWorkUnit(root, unit, { scan = null, config = {}, changedPat
   for (const id of unit.qa.additions) if (!QA_CATEGORIES.includes(cases.get(id)?.category)) issues.push(`work-unit unknown QA addition: ${id}`);
   const roles = selectWorkUnitRoles(config, unit);
   for (const id of unit.roles.selected) if (!roles.selected.includes(id)) issues.push(`work-unit role is not approved for this scope: ${id}`);
-  if (unit.memory.decision === 'no-memory-impact' && behaviorPaths.length) issues.push('work-unit no-memory-impact cannot waive production behavior changes.');
-  if (unit.memory.decision === 'update') {
+  const requireMemory = businessMemoryEnabled(config);
+  if (requireMemory && unit.memory.decision === 'no-memory-impact' && behaviorPaths.length) issues.push('work-unit no-memory-impact cannot waive production behavior changes.');
+  if (requireMemory && unit.memory.decision === 'update') {
     for (const relative of behaviorPaths) if (!unit.memory.paths.includes(relative)) issues.push(`work-unit memory impact omits: ${relative}`);
     let current;
     try { current = loadProjectMemory(root); } catch (error) { issues.push(error.message); }
@@ -89,9 +90,9 @@ export function checkWorkUnit(root, unit, { scan = null, config = {}, changedPat
     for (const owner of owners.filter((entry) => entry.owns.some((relative) => behaviorPaths.includes(relative)))) if (!unit.memory.updatedOwners.includes(owner.id)) issues.push(`work-unit memory owner not updated: ${owner.id}`);
   }
   if (!completion) return { ...result(), roles, ...coverageEvidence };
-  if (!['verified', 'memory-synced', 'complete'].includes(unit.status)) issues.push('work-unit must reach verified and synchronized memory before completion.');
+  if (!['verified', 'memory-synced', 'complete'].includes(unit.status)) issues.push(requireMemory ? 'work-unit must reach verified and synchronized memory before completion.' : 'work-unit must reach verified before completion.');
   if (!taskApproval?.ok || unit.approvalPlanHash !== taskApproval.plan?.planHash) issues.push('work-unit approval does not bind the current plan.');
-  if (!memory || memory.issues?.length || memory.status === 'disabled' && behaviorPaths.length) issues.push('work-unit requires synchronized project memory.');
+  if (requireMemory && (!memory || memory.issues?.length || memory.status === 'disabled' && behaviorPaths.length)) issues.push('work-unit requires synchronized project memory.');
   if (verification?.status !== 'passed' || verification.command !== unit.verification.command || !HASH.test(verification.outputDigest ?? '')
     || verification.inputEvidence?.status !== 'unchanged' || !HASH.test(verification.inputEvidence?.beforeFingerprint ?? '') || verification.inputEvidence.beforeFingerprint !== verification.inputEvidence.afterFingerprint) issues.push('work-unit requires one successful verification with unchanged inputs and output digest.');
   if (verification?.qaError) issues.push(verification.qaError);

@@ -1,6 +1,9 @@
-import { inspectCommitHook, installCommitHook, prepareCommitHookInstall, runCompletion } from '../../commit-completion.mjs';
+import { printVerification, verificationSummary } from '../verification-summary.mjs';
+import { inspectCommitHook, installCommitHook, prepareCommitHookInstall, requiresObservation, runCompletion } from '../../commit-completion.mjs';
 import { runReleaseAcceptance } from '../../release-acceptance.mjs';
 import { usageError } from '../../kernel/index.mjs';
+import { loadAdvancedCapabilities, resolveActiveRuntimeVector } from '../capability-loader.mjs';
+import { withRuntimeVector } from '../../shared/index.mjs';
 import path from 'node:path';
 import { writeGateReport } from '../../adapters/filesystem/index.mjs';
 
@@ -18,6 +21,7 @@ function printCompletion(result, json) {
     return;
   }
   console.log(`PRODUCTION_READINESS=${result.productionReadiness.state} constraint_evidence=${result.productionReadiness.constraintEvidence.status}`);
+  printVerification(result, {});
   console.log(`CLAIM_BOUNDARY: ${result.claimBoundary}`);
   console.log(`completion_gate=${result.ok ? 'pass' : 'fail'} mode=${result.mode}`);
   console.log(`task_route=${result.taskRoute.status} declared=${result.taskRoute.declaredLevel ?? 'omitted'} minimum=${result.taskRoute.minimumLevel}`);
@@ -26,6 +30,12 @@ function printCompletion(result, json) {
   for (const gap of result.taskApproval.gaps) console.log(`APPROVAL_GAP: ${gap}`);
   console.log(`work_unit=${result.workUnit.status}`);
   for (const issue of result.workUnit.issues) console.log(`WORK_UNIT_GAP: ${issue}`);
+  if (result.observation) {
+    console.log(`observation=${result.observation.status} run=${result.observation.runId ?? 'none'}`);
+    console.log(`OBSERVATION_SCOPE: ${result.observation.scope}`);
+    for (const item of result.observation.cases ?? []) console.log(`OBSERVATION_CASE: ${item.id} ${item.workUnitCaseId} ${item.status}`);
+    for (const issue of result.observation.issues) console.log(`OBSERVATION_GAP: ${issue}`);
+  }
   console.log(`flow_evidence=${result.flow?.status ?? 'missing'} requirement=${result.flow?.requirement?.path ?? 'none'} plan=${result.flow?.plan?.path ?? 'none'}`);
   for (const gap of result.flow?.gaps ?? []) console.log(`FLOW_GAP: ${gap}`);
   if (result.stagedFiles.length > 0) console.log(`staged_files=${result.stagedFiles.join(',')}`);
@@ -36,18 +46,42 @@ function printCompletion(result, json) {
   console.log(`GENERATION: ${result.generation.boundary}`);
 }
 
-export function completeCommand(target, options) {
+export async function completeCommand(target, options) {
   let result;
+  const resolvedRoot = path.resolve(target);
+  const fromGitHook = Boolean(options['from-git-hook']);
+  const enforce = Boolean(options.enforce);
+  const receipt = options.receipt ?? null;
+  const needsObservation = receipt !== null || requiresObservation(resolvedRoot, receipt);
+  const failClosed = receipt !== null || (!fromGitHook && needsObservation);
+  let advancedCompletionHooks = null;
+  let advancedHookError = null;
+  if (!fromGitHook && needsObservation) {
+    try {
+      const loaded = await loadAdvancedCapabilities({ target: resolvedRoot, capability: 'delivery.test-case.replay' });
+      advancedCompletionHooks = loaded.registration.completionHooks;
+    } catch (error) {
+      advancedHookError = error;
+    }
+  }
+  let runtimeVector = null;
+  if (!fromGitHook) {
+    runtimeVector = await resolveActiveRuntimeVector(resolvedRoot);
+  }
   try {
-    result = runCompletion(target, { fromGitHook: Boolean(options['from-git-hook']), verificationCommand: options.verify ?? null, taskLevel: options['task-level'] ?? null, reviewMode: options['review-mode'] ?? null, approvalEvidence: options['approval-evidence'] ?? null, approve: options.approve ?? null, workUnit: options['work-unit'] ?? null });
+    result = withRuntimeVector(runtimeVector, () => runCompletion(target, { fromGitHook, enforce, receipt, advancedCompletionHooks, advancedHookError, verificationCommand: options.verify ?? null, taskLevel: options['task-level'] ?? null, reviewMode: options['review-mode'] ?? null, approvalEvidence: options['approval-evidence'] ?? null, approve: options.approve ?? null, workUnit: options['work-unit'] ?? null }));
   } catch (error) {
     result = { ok: false, status: 'error', errors: [error.message] };
   }
-  const reportPath = writeGateReport(path.resolve(target), 'complete', result);
-  if (result.status === 'error') console.log(JSON.stringify({ ...result, reportPath, gateMode: options.enforce ? 'enforce' : 'report' }, null, 2));
-  else printCompletion({ ...result, reportPath, gateMode: options.enforce ? 'enforce' : 'report' }, Boolean(options.json));
+  result.summary = verificationSummary(result, 'complete');
+  const reportPath = writeGateReport(resolvedRoot, 'complete', result);
+  const output = { ...result, reportPath, gateMode: options.enforce ? 'enforce' : 'report' };
+  if (!options.summary || !printVerification(output, options)) {
+    if (result.status === 'error') console.log(JSON.stringify(output, null, 2));
+    else printCompletion(output, Boolean(options.json));
+  }
   if (!options.json) console.log(`REPORT: ${reportPath}`);
-  if (options.enforce && !result.ok) process.exitCode = 1;
+  if ((enforce || failClosed || result.observation?.status === 'BLOCKED') && !result.ok) process.exitCode = 1;
 }
 
 export function hookCommand(target, action, options) {
@@ -62,11 +96,26 @@ export function hookCommand(target, action, options) {
   console.log(JSON.stringify({ planHash: plan.planHash, installed, verification: plan.verification, boundaries: plan.boundaries }, null, 2));
 }
 
-export function releaseCheckCommand(target, options) {
+export async function releaseCheckCommand(target, options) {
+  const root = path.resolve(target);
+  const strict = requiresObservation(root, options.receipt ?? null)
+    || options.acceptance !== undefined || process.env.AICG_ACCEPTANCE_SHA256 !== undefined;
   if (!options.type) throw usageError('release-check requires --type bugfix, feature, or major.');
+  let advancedReleaseHooks = null;
+  let advancedHookError = null;
+  if (strict) {
+    try {
+      const loaded = await loadAdvancedCapabilities({ target: root, capability: 'delivery.test-case.replay' });
+      advancedReleaseHooks = loaded.registration.releaseHooks;
+    } catch (error) {
+      advancedHookError = error;
+    }
+  }
   let result;
   try {
     result = runReleaseAcceptance(target, {
+      enforce: Boolean(options.enforce), receipt: options.receipt, workUnit: options['work-unit'], acceptance: options.acceptance,
+      advancedReleaseHooks, advancedHookError,
       changeType: options.type,
       evidencePath: options.evidence ?? null,
       replayCommands: Boolean(options.replay),
@@ -75,7 +124,7 @@ export function releaseCheckCommand(target, options) {
   } catch (error) {
     result = { ok: false, status: 'error', errors: [error.message] };
   }
-  const reportPath = writeGateReport(path.resolve(target), 'release-check', result);
+  const reportPath = writeGateReport(root, 'release-check', result);
   console.log(JSON.stringify({ ...result, reportPath, gateMode: options.enforce ? 'enforce' : 'report' }, null, 2));
-  if (options.enforce && !result.ok) process.exitCode = 1;
+  if ((options.enforce || strict) && !result.ok) process.exitCode = 1;
 }

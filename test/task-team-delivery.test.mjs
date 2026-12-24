@@ -49,20 +49,39 @@ function setup(context) {
   return { root, write, json, run, plan };
 }
 
-test('the packaged team guide can be read without configuring a project', (context) => {
+test('the team guide resolves local task-team dynamically when present and degrades gracefully when absent', (context) => {
   const { root } = setup(context);
-  const guide = (...args) => spawnSync(process.execPath, [cli, 'team', '--guide', ...args], { cwd: root, encoding: 'utf8' });
-  const english = guide();
-  const chinese = guide('--locale', 'zh-CN');
+  const homeWithSkill = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-team-home-'));
+  const emptyHome = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-team-empty-'));
+  context.after(() => {
+    fs.rmSync(homeWithSkill, { recursive: true, force: true });
+    fs.rmSync(emptyHome, { recursive: true, force: true });
+  });
+  const localSkill = path.join(homeWithSkill, '.agents/skills/task-team/SKILL.md');
+  fs.mkdirSync(path.dirname(localSkill), { recursive: true });
+  fs.writeFileSync(localSkill, '---\nname: task-team\ndescription: Standalone team skill.\n---\n# Task Team\n');
+
+  const guide = (homeDir, ...args) => spawnSync(process.execPath, [cli, 'team', '--guide', ...args], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { ...process.env, HOME: homeDir, USERPROFILE: homeDir },
+  });
+  const english = guide(homeWithSkill);
+  const chinese = guide(homeWithSkill, '--locale', 'zh-CN');
   assert.equal(english.status, 0, english.stderr);
   assert.equal(chinese.status, 0, chinese.stderr);
-  const skill = fileURLToPath(new URL('../assets/skills/task-team/SKILL.md', import.meta.url));
   assert.match(english.stdout, /Say `组队：<task>`/);
   assert.match(chinese.stdout, /自动组队/);
   for (const result of [english, chinese]) {
-    assert.equal(result.stdout.trimEnd().split('\n').at(-1), skill);
+    assert.equal(result.stdout.trimEnd().split('\n').at(-1), localSkill);
   }
-  assert.equal(guide('--config', 'missing.json').status, 2);
+  const missingEnglish = guide(emptyHome);
+  const missingChinese = guide(emptyHome, '--locale', 'zh-CN');
+  assert.equal(missingEnglish.status, 0, missingEnglish.stderr);
+  assert.equal(missingChinese.status, 0, missingChinese.stderr);
+  assert.match(missingEnglish.stdout, /not installed locally/i);
+  assert.match(missingChinese.stdout, /本地未安装/);
+  assert.equal(guide(emptyHome, '--config', 'missing.json').status, 2);
   assert.deepEqual(fs.readdirSync(root), []);
 });
 

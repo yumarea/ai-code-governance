@@ -2,7 +2,7 @@ import path from 'node:path';
 import { assessArchitecture } from '../../architecture-assessment.mjs';
 import { prepareCapabilityHarvest, prepareCapabilityPromotion } from '../../capability-harvest.mjs';
 import { checkProject } from '../../checker.mjs';
-import { assertCommitHookPlanFresh, inspectCommitHook, installCommitHook, prepareCommitHookInstall, runCompletion } from '../../commit-completion.mjs';
+import { assertCommitHookPlanFresh, inspectCommitHook, installCommitHook, prepareCommitHookInstall, requiresObservation, runCompletion } from '../../commit-completion.mjs';
 import { CONFIG_PATH } from '../../constants.mjs';
 import { doctor } from '../../doctor.mjs';
 import { assertArtifactPlanMatches, assertPlanFresh, buildExecutionPlan } from '../../execution-plan.mjs';
@@ -18,6 +18,8 @@ import { readJson, writeGateReport } from '../../adapters/filesystem/index.mjs';
 import { usageError } from '../../kernel/index.mjs';
 import { runPromotionVerification } from './capabilities.mjs';
 import { applyRepositoryFamilyInit, detectsRepositoryFamily, prepareInit, prepareRepositoryFamilyInit } from './init.mjs';
+import { loadAdvancedCapabilities, resolveActiveRuntimeVector } from '../capability-loader.mjs';
+import { withRuntimeVector } from '../../shared/index.mjs';
 import { addReadOnlyGuidance, printHumanGuidance } from '../read-only-guidance.mjs';
 import { assertManagedArchitectureConfigTrusted, configForStandards, loadConfiguredGovernance, loadExistingConfig } from '../shared.mjs';
 
@@ -59,6 +61,7 @@ function releaseAcceptanceInputFromChatConfig(options) {
   const supplied = readJson(path.resolve(options.config));
   const input = supplied.releaseAcceptance ?? supplied;
   return {
+    fromChat: true,
     changeType: input.changeType,
     evidencePath: input.evidencePath ?? null,
     replayCommands: input.replayCommands === true,
@@ -86,6 +89,9 @@ function printRequest(payload, json) {
     console.log(`plan_hash=${payload.plan.planHash}${operations === null ? '' : ` operations=${operations}`}`);
   }
   if (typeof payload.result?.ok === 'boolean') console.log(`verification=${payload.result.ok ? 'pass' : 'fail'}`);
+  if (payload.result?.observedAcceptance?.status === 'BLOCKED') {
+    for (const error of payload.result.errors) console.log('ACCEPTANCE_GAP: ' + error);
+  }
   if (payload.result?.reportPath) console.log(`report=${payload.result.reportPath}`);
   if (payload.result?.replayPlan?.planHash) console.log(`replay_plan_hash=${payload.result.replayPlan.planHash}`);
 }
@@ -111,13 +117,13 @@ async function applyFamilyRequest(prepared, intent, options, familyOptions) {
   if (!result.ok) process.exitCode = 1;
 }
 
-function reportedRequest(root, command, run, options, intent) {
+async function reportedRequest(root, command, run, options, intent) {
   let result;
-  try { result = run(); }
+  try { result = await run(); }
   catch (error) { result = { ok: false, status: 'error', errors: [error.message] }; }
   const reportPath = writeGateReport(root, command, result);
   printRequest({ intent: { id: intent.id, mode: intent.mode }, result: { ...result, reportPath, gateMode: options.enforce ? 'enforce' : 'report' } }, Boolean(options.json));
-  if (options.enforce && result.ok === false) process.exitCode = 1;
+  if ((options.enforce || result.observedAcceptance?.status === 'BLOCKED' || result.observation?.status === 'BLOCKED') && result.ok === false) process.exitCode = 1;
 }
 
 export async function requestCommand(target, options) {
@@ -138,10 +144,26 @@ export async function requestCommand(target, options) {
   }
   if (intent.handler === 'release-check') {
     if (options['dry-run']) throw usageError('Release acceptance previews command execution whenever replay approval is absent; --dry-run is unnecessary.');
-    return reportedRequest(path.resolve(target), 'release-check', () => runReleaseAcceptance(target, releaseAcceptanceInputFromChatConfig(options)), options, intent);
+    const resolvedRoot = path.resolve(target);
+    return reportedRequest(resolvedRoot, 'release-check', async () => {
+      const strict = requiresObservation(resolvedRoot) || process.env.AICG_ACCEPTANCE_SHA256 !== undefined;
+      let advancedReleaseHooks = null;
+      let advancedHookError = null;
+      if (strict) {
+        try {
+          const loaded = await loadAdvancedCapabilities({ target: resolvedRoot, capability: 'delivery.test-case.replay' });
+          advancedReleaseHooks = loaded.registration.releaseHooks;
+        } catch (error) {
+          advancedHookError = error;
+        }
+      }
+      return runReleaseAcceptance(target, { ...releaseAcceptanceInputFromChatConfig(options), advancedReleaseHooks, advancedHookError });
+    }, options, intent);
   }
   if (intent.handler === 'check') {
-    return reportedRequest(path.resolve(target), 'check', () => checkProject(scanProject(target)), options, intent);
+    const resolvedRoot = path.resolve(target);
+    const runtimeVector = await resolveActiveRuntimeVector(resolvedRoot);
+    return reportedRequest(resolvedRoot, 'check', () => withRuntimeVector(runtimeVector, () => checkProject(scanProject(target))), options, intent);
   }
   const scan = scanProject(target);
   if (intent.handler === 'assess') {
@@ -161,7 +183,20 @@ export async function requestCommand(target, options) {
   }
   if (intent.handler === 'complete') {
     if (options.approve || options['dry-run']) throw usageError('Manual completion validation is read-only and does not accept --approve or --dry-run. Use aicg complete --verify for an explicit project command.');
-    return reportedRequest(path.resolve(target), 'complete', () => runCompletion(target, { verificationCommand: completionInputFromChatConfig(options) }), options, intent);
+    const resolvedRoot = path.resolve(target);
+    return reportedRequest(resolvedRoot, 'complete', async () => {
+      let advancedCompletionHooks = null;
+      let advancedHookError = null;
+      if (requiresObservation(resolvedRoot)) {
+        try {
+          const loaded = await loadAdvancedCapabilities({ target: resolvedRoot, capability: 'delivery.test-case.replay' });
+          advancedCompletionHooks = loaded.registration.completionHooks;
+        } catch (error) {
+          advancedHookError = error;
+        }
+      }
+      return runCompletion(target, { verificationCommand: completionInputFromChatConfig(options), advancedCompletionHooks, advancedHookError });
+    }, options, intent);
   }
   if (intent.handler === 'hook-status') {
     if (options.approve || options['dry-run'] || options.config) throw usageError('Git pre-commit status is read-only and does not accept --approve, --dry-run, or --config.');
@@ -185,6 +220,7 @@ export async function requestCommand(target, options) {
     return;
   }
 
+  const runtimeVector = await resolveActiveRuntimeVector(scan.root);
   let config;
   let promotion = null;
   let artifactPlan;
@@ -202,15 +238,15 @@ export async function requestCommand(target, options) {
     artifactPlan = prepared.plan;
   } else if (intent.handler === 'harvest') {
     config = prepareCapabilityHarvest(loadConfiguredGovernance(scan), scan).config;
-    artifactPlan = planArtifacts(scan.root, buildArtifacts(config, scan));
+    artifactPlan = withRuntimeVector(runtimeVector, () => planArtifacts(scan.root, buildArtifacts(config, scan)));
   } else if (intent.handler === 'promote') {
     promotion = prepareCapabilityPromotion(loadConfiguredGovernance(scan), scan, promotionInputFromChatConfig(options));
     config = promotion.config;
-    artifactPlan = planArtifacts(scan.root, buildArtifacts(config, scan));
+    artifactPlan = withRuntimeVector(runtimeVector, () => planArtifacts(scan.root, buildArtifacts(config, scan)));
   } else {
     config = validateConfig(readJson(path.join(scan.root, CONFIG_PATH)));
     assertManagedArchitectureConfigTrusted(scan.root, config);
-    artifactPlan = planArtifacts(scan.root, buildArtifacts(config, scan));
+    artifactPlan = withRuntimeVector(runtimeVector, () => planArtifacts(scan.root, buildArtifacts(config, scan)));
   }
   const executionPlan = buildExecutionPlan({ intent, scan, artifactPlan, config });
   const payload = { intent: { id: intent.id, mode: intent.mode }, plan: executionPlan };
@@ -238,7 +274,7 @@ export async function requestCommand(target, options) {
       assertPlanFresh(executionPlan);
       assertArtifactPlanMatches(executionPlan, scan.root, artifactPlan);
     },
-    verify: () => checkProject(scanProject(scan.root)),
+    verify: () => withRuntimeVector(runtimeVector, () => checkProject(scanProject(scan.root))),
   });
   const result = applied.verification;
   printRequest({ ...payload, promotion: promotion?.promotion, commandVerification, applied: { changed: applied.changed }, result }, Boolean(options.json));

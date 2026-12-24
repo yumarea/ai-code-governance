@@ -32,20 +32,23 @@ export function parseArgs(argv, {
 
   let action = null;
   let subAction = null;
-  if (command === 'config') {
+  if (command === 'companions') {
+    action = !args.length || args[0].startsWith('-') ? 'status' : args.shift();
+    if (!['install', 'update', 'status'].includes(action)) throw usageError('companions requires install, update or status.');
+  } else if (command === 'config') {
     action = args.shift() ?? null;
     if (!['init', 'validate', 'open', 'launcher'].includes(action)) throw usageError('config requires an action: init, validate, open, or launcher.');
   } else if (command === 'delivery') {
     action = args.shift() ?? null;
     if (!['prepare', 'assess', 'session', 'inspect', 'work-unit', 'test-case', 'complete', 'hook', 'release-check'].includes(action)) throw usageError('delivery requires an action: prepare, assess, session, inspect, work-unit, test-case, complete, hook, or release-check.');
-    const SUB_ACTIONS = { session: ['start', 'status', 'step', 'resume', 'cancel'], 'work-unit': ['plan', 'status'], 'test-case': ['init', 'validate', 'select', 'record'], hook: ['install', 'status'] };
+    const SUB_ACTIONS = { session: ['start', 'status', 'step', 'resume', 'cancel'], 'work-unit': ['plan', 'status'], 'test-case': ['init', 'validate', 'select', 'record', 'verify', 'replay'], hook: ['install', 'status'] };
     if (SUB_ACTIONS[action]) {
       subAction = args.shift() ?? null;
       if (!SUB_ACTIONS[action].includes(subAction)) throw usageError(`delivery ${action} requires an action: ${SUB_ACTIONS[action].join(', ')}.`);
     }
   } else if (command === 'evaluation') {
     action = args.shift() ?? null;
-    if (!['golden-path', 'held-out'].includes(action)) throw usageError('evaluation requires an action: golden-path or held-out.');
+    if (!['golden-path', 'locate', 'develop', 'counterexamples', 'reproduce', 'architecture-delta', 'coordinate', 'measure', 'calibration', 'compare', 'held-out'].includes(action)) throw usageError('evaluation requires an action: golden-path, locate, develop, counterexamples, reproduce, architecture-delta, coordinate, measure, calibration, compare or held-out.');
   } else if (command === 'review') {
     action = args.shift() ?? null;
     if (!['evidence', 'snapshot', 'report'].includes(action)) throw usageError('review requires an action: evidence, snapshot, or report.');
@@ -103,6 +106,13 @@ export function parseArgs(argv, {
   for (const name of Object.keys(options)) {
     if (!COMMAND_FLAGS[command].has(name)) throw usageError(`Option --${name} is not valid for ${command}.`);
   }
+  if (command === 'delivery' && options.summary && action !== 'complete') throw usageError('--summary requires delivery complete.');
+  if (command === 'evaluation' && action !== 'compare' && (options.base || options.candidate || options.enforce)) throw usageError('Use evaluation compare for --base, --candidate or --enforce.');
+  if (options.receipt !== undefined && !(action === 'complete' || action === 'release-check' || (action === 'test-case' && ['verify', 'replay'].includes(subAction)))) {
+    throw usageError('--receipt requires delivery test-case verify or replay, complete or release-check.');
+  }
+  if (options.acceptance !== undefined && action !== 'release-check') throw usageError('--acceptance requires delivery release-check.');
+  if (command === 'companions' && targetSet) throw usageError('companions takes no project path. Use --clients or --id.');
   if (command === 'config' && action === 'launcher') {
     if (targetSet) throw usageError('config launcher does not take a project path; use --output <absolute-directory> for a custom launcher location.');
     for (const name of Object.keys(options)) {

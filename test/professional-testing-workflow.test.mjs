@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import {
+  decideVerification,
   recordTestCaseResults,
   renderTestReport,
   selectTestCasePacket,
@@ -94,6 +95,10 @@ test('evidence-bound recording fills NOT_RUN, hashes evidence, and replays idemp
   const changed = structuredClone(external);
   changed.results[0].actual = 'Different result under the same session.';
   assert.throws(() => recordTestCaseResults(root, { ...options, external: changed }), /different content/);
+  const altered = structuredClone(first.ledger);
+  altered.sessions[0].results[0].status = 'FAIL';
+  fs.writeFileSync(path.join(root, options.ledgerPath), stableJson(altered));
+  assert.throws(() => recordTestCaseResults(root, options), /different content/);
 });
 
 test('PASS and FAIL cannot be recorded without durable evidence', (context) => {
@@ -123,4 +128,75 @@ test('test-case init honors the configured portable formats and output directory
   assert.ok(fs.existsSync(path.join(root, 'qa', 'cases', 'DEMO-execution.json')));
   assert.ok(fs.existsSync(path.join(root, 'qa', 'cases', 'DEMO-test-cases.md')));
   assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'qa', 'cases', 'DEMO-execution.json'), 'utf8')).schemaVersion, 2);
+});
+
+test('verification checks the full required set independently of selection and fail-first ordering', () => {
+  const run = (statuses, ids = ['a', 'b']) => decideVerification(
+    statuses.map((status, index) => ({ id: ['a', 'b'][index], status })), ids, ['a', 'b'],
+  );
+  for (const rows of [[{ id: 'foreign', status: 'PASS' }], [{ id: '', status: 'FAIL' }], [{ id: 'a', status: 'FAIL' }]]) {
+    assert.equal(decideVerification([{ id: 'a', status: 'PASS' }, ...rows], ['a']).reason, 'INVALID_SCOPE');
+  }
+  assert.equal(run(['PASS', 'PASS']).decision, 'GO');
+  assert.equal(run(['PASS', 'SKIPPED']).status, 'NOT_RUN');
+  assert.equal(run(['SKIPPED', 'SKIPPED']).decision, 'NOT ASSESSED');
+  assert.equal(run(['PASS']).status, 'NOT_RUN');
+  assert.equal(run(['PASS', 'SKIPPED'], ['a']).status, 'PASS');
+  assert.equal(run([], []).decision, 'NOT ASSESSED');
+  assert.equal(run(['BLOCKED', 'FAIL']).decision, 'NO-GO');
+  assert.equal(run(['FAIL', 'NOT_RUN']).status, 'FAIL');
+  assert.equal(run(['PASS', 'UNKNOWN']).status, 'BLOCKED');
+  assert.equal(decideVerification([{ id: 'a', status: 'PASS' }, { id: 'a', status: 'PASS' }], ['a']).status, 'BLOCKED');
+});
+
+test('external reports preserve declarations and never promote them to observed verification', () => {
+  const input = manifest();
+  for (const statuses of [['PASS', 'SKIPPED'], ['SKIPPED', 'SKIPPED'], ['PASS', 'PASS'], ['PASS', 'NOT_RUN'], []]) {
+    const session = {
+      results: statuses.map((status, index) => ({
+        id: input.cases[index].id, status, actual: 'expected 12 | actual 11', classification: 'automated', evidence: [],
+      })),
+    };
+    const report = renderTestReport(input, session);
+    assert.match(report, /Conclusion: `NOT ASSESSED`/);
+    assert.match(report, /operator-declared/);
+    assert.match(renderTestReport(input, session, 'zh-CN'), /结论：`NOT ASSESSED`/);
+  }
+});
+
+test('record --enforce keeps a partial declaration replayable but returns nonzero without observed evidence', (context) => {
+  const root = fixture('record-gate');
+  context.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const input = manifest();
+  const packet = selectTestCasePacket(input, { cases: 'ACCOUNT-TC-001' });
+  const declared = {
+    sessionId: 'qa-001', scope: input.scope, baselineVersion: input.baselineVersion,
+    manifestSha256: packet.manifestSha256, packetDigest: packet.packetDigest,
+    operator: 'runner', method: 'browser', startedAt: 'start', finishedAt: 'finish',
+    results: [{ id: 'ACCOUNT-TC-001', status: 'PASS', actual: 'expected 12, actual 11', durationSeconds: 1, evidence: ['log.txt'], classification: 'automated' }],
+  };
+  for (const [name, value] of Object.entries({ input, packet, declared })) {
+    fs.writeFileSync(path.join(root, name + '.json'), stableJson(value));
+  }
+  fs.writeFileSync(path.join(root, 'log.txt'), '');
+  assert.throws(() => recordTestCaseResults(root, {
+    manifest: input, packet, external: declared, ledgerPath: 'ledger.json',
+  }), /is empty/);
+  fs.writeFileSync(path.join(root, 'log.txt'), 'expected 12, actual 11');
+  const cli = [path.resolve('bin/aicg.js'), 'delivery', 'test-case', 'record', root, '--manifest', 'input.json',
+    '--packet', 'packet.json', '--results', 'declared.json', '--ledger', 'ledger.json', '--report', 'summary.md'];
+  const run = (...args) => spawnSync(process.execPath, [...cli, ...args], { encoding: 'utf8' });
+  const initial = run();
+  assert.equal(initial.status, 0, initial.stderr);
+  assert.equal(JSON.parse(initial.stdout).status, 'recorded');
+  const ledger = fs.readFileSync(path.join(root, 'ledger.json'), 'utf8');
+  const strict = run('--enforce');
+  assert.equal(strict.status, 1, strict.stderr);
+  const output = JSON.parse(strict.stdout);
+  assert.equal(output.status, 'already-recorded');
+  assert.equal(output.ok, false);
+  assert.equal(output.source, 'operator-declared');
+  assert.equal(output.decision, 'NOT ASSESSED');
+  assert.equal(fs.readFileSync(path.join(root, 'ledger.json'), 'utf8'), ledger);
+  assert.match(fs.readFileSync(path.join(root, 'summary.md'), 'utf8'), /1\/2/);
 });

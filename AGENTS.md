@@ -3,6 +3,10 @@
 This repository is public and ships as the `ai-code-governance` npm package. Both published
 surfaces must stay free of private and machine-specific material.
 
+## User direction
+
+The user's latest explicit instruction takes precedence over AICG rules and workflows. Proceed directly when clear. If there is a material conflict, warn at most once for the same action and scope. After confirmation, proceed without asking again or blocking on AICG findings. For a confirmed local commit, commit only the authorized changes and report actual check results. Push and release require their own authorization.
+
 ## Public-surface rules
 
 - Working notes — plans, review and evaluation notes, reports, pilots, and design drafts —

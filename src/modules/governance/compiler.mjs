@@ -1,16 +1,15 @@
 import path from 'node:path';
 import { CONFIG_PATH, PACKAGE_ROOT } from '../../constants.mjs';
-import { clientGovernanceHomeDirectories, loadBundledSkillFiles, resolveActiveBundledSkills, resolvePacks, selectedSkillDirectories, skillDirectoryOwners } from '../../catalogs/index.mjs';
-import { bundledSkillFiles } from '../../catalogs/bundled-skill-imports.mjs';
+import { clientGovernanceHomeDirectories, resolvePacks, selectedSkillDirectories, skillDirectoryOwners } from '../../catalogs/index.mjs';
 import { architectureProfileDocument, architectureRule, moduleGraphDeclaration } from '../architecture/index.mjs';
 import { buildCapabilityArtifacts } from '../capabilities/index.mjs';
 import { buildDecisionLedger, buildDevelopmentDocumentationArtifacts, buildGreenfieldLayoutArtifacts, discoverDevelopmentUnits, hasDocumentableDevelopmentUnit, resolveGreenfieldDevelopmentUnits, surfaceVerificationProfiles } from '../repository/index.mjs';
 import { buildTechnicalStandardArtifacts, buildProjectConventionArtifacts, loadTechnicalStandardRegistry, selectTechnicalStandards } from '../standards/index.mjs';
-import { buildMemoryArtifacts } from '../memory/index.mjs';
+import { businessMemoryEnabled, buildMemoryArtifacts, buildRefreshedMemoryArtifacts } from '../memory/index.mjs';
 import { buildProjectDocumentSkills, validateApprovedAgentTeam, validateSkillDecision } from '../skills/index.mjs';
 import { readText } from '../../adapters/filesystem/index.mjs';
 import { usageError } from '../../kernel/index.mjs';
-import { adapterSkillSuffix, normalizeRelative, sha256, skillAdapterContent, stableJson } from '../../shared/index.mjs';
+import { adapterSkillSuffix, computeRevisionTag, normalizeRelative, sha256, skillAdapterContent, stableJson } from '../../shared/index.mjs';
 import { BUSINESS_CONSTRAINT_SKILL_PATH, BUSINESS_CONSTRAINTS_PATH, businessConstraintRegistryContent, businessConstraintSkill } from './business-constraints.mjs';
 import { hasArtifactEvidence, hasGovernanceUsage, selectArtifactDefinitions } from './artifact-selection.mjs';
 import { taskRoutingPolicy } from './task-routing.mjs';
@@ -20,7 +19,8 @@ import { buildWorkflowArtifacts, WORKFLOW_DOC, WORKFLOW_KIND } from './workflow.
 import { buildAgentArtifacts } from './agents.mjs';
 import { FIXED_TEAM_ROSTER_KIND, FIXED_TEAM_ROSTER_PATH, fixedTeamRoster } from './fixed-team-roster.mjs';
 import { buildBrownfieldEnrichmentArtifacts } from './brownfield-enrichment.mjs';
-import { canonicalPath, remapContentPaths } from './layout.mjs';
+import { canonicalPath, relativeReference, remapContentPaths } from './layout.mjs';
+import { buildGitignoreBody } from './local-governance-ignore.mjs';
 import { clientProjectionDefinitions, PROJECTION_TEMPLATE_VERSION, resolveArtifactContent, SKILL_ADAPTER_FLAG } from './projections.mjs';
 import { ARCHITECTURE_DOCUMENT, architectureDocument, architectureDocumentSource } from './architecture-documentation.mjs';
 import {
@@ -138,7 +138,7 @@ function tagClientSkillProjections(definitions, config, scan) {
   }
 }
 
-export function artifactDefinitions(config, scan) {
+export function artifactDefinitions(config, scan, options = {}) {
   const packs = resolvePacks(config.stacks);
   const definitions = [];
   const footprint = config.governanceFootprint ?? 'compact';
@@ -184,21 +184,6 @@ export function artifactDefinitions(config, scan) {
   add('docs/ai/verification-profiles.yaml', 'routing', () => verificationProfiles(config), { source: 'template:runtime-verification' });
   add('docs/ai/task-routing-policy.json', 'routing', () => stableJson(taskRoutingPolicy(config)), { ownership: 'full', kind: 'task-routing-policy', source: 'template:task-routing-policy' });
   const existingDevelopment = config.initialization?.lifecycle === 'existing' && hasDocumentableDevelopmentUnit(scan);
-  const emittedBundledSkillIds = new Set();
-  for (const entry of resolveActiveBundledSkills({ existingDevelopment, optionalSkills: config.optionalSkills ?? [] })) {
-    emittedBundledSkillIds.add(entry.id);
-    const loaded = loadBundledSkillFiles(entry);
-    for (const file of loaded.files) {
-      const isEntry = file.relative === 'SKILL.md';
-      add(file.path, 'routing', () => file.content, {
-        ownership: 'full',
-        kind: file.kind,
-        source: file.source,
-        routeProfiles: isEntry ? entry.routeProfiles : [],
-      });
-      if (isEntry) addSkillAdapters(file.path, () => file.content, 'routing', []);
-    }
-  }
   add('docs/ai/routing/task-semantics.md', 'routing', () => readText(path.join(PACKAGE_ROOT, 'assets/task-semantics/host-prompt.md')).replaceAll('assets/task-semantics/assessment.schema.json', 'docs/ai/routing/task-assessment.schema.json').replaceAll('`assessment.schema.json`', '`docs/ai/routing/task-assessment.schema.json`').replaceAll('(assessment.schema.json)', '(task-assessment.schema.json)').replaceAll('aicg route', governanceCommand(config, 'route')), { ownership: 'full', kind: 'task-semantic-guide', source: 'asset:task-semantics' });
   add('docs/ai/routing/task-assessment.schema.json', 'routing', () => readText(path.join(PACKAGE_ROOT, 'assets/task-semantics/assessment.schema.json')), { ownership: 'full', kind: 'task-semantic-schema', source: 'asset:task-semantics' });
   // Role routing ships at Standard and Complete when the approved discovery decision and
@@ -224,22 +209,6 @@ export function artifactDefinitions(config, scan) {
     requires: [(value) => true],
     ownership: 'full', kind: 'skill-management-index', source: 'approved-skill-governance-plan', routeProfiles: ['behavior_change:skill_discovery'],
   });
-  if (config.skillDiscovery?.bundledSkillImports === hasSkillManagement(config)) {
-    const decision = config.skillDiscovery.decision;
-    if (decision?.status !== 'approved') throw usageError('Bundled Skill imports require an approved discovery decision.');
-    for (const candidate of decision.candidates.filter((item) => decision.selectedIds.includes(item.id) && item.sourceKind === 'official-curated')) {
-      const bundle = bundledSkillFiles(candidate);
-      if (!bundle || emittedBundledSkillIds.has(bundle.id)) continue;
-      for (const file of bundle.files) {
-        const relative = `docs/ai/skills/${bundle.id}/${file.relative}`;
-        add(relative, 'skill-management', () => file.content, {
-          ownership: 'full', kind: 'bundled-skill', source: candidate.source,
-          requires: [(value) => true],
-        });
-        if (file.relative === 'SKILL.md') addSkillAdapters(relative, () => file.content, 'skill-management', [(value) => true]);
-      }
-    }
-  }
   add('docs/ai/agent-team.json', 'skill-management', () => stableJson({ ...config.agentTeam, roles: config.agentTeam.roleProposals }), {
     requires: [(value) => true],
     ownership: 'full', kind: 'project-agent-team', source: 'approved-skill-governance-plan', routeProfiles: ['behavior_change:team_orchestrator'],
@@ -283,7 +252,8 @@ export function artifactDefinitions(config, scan) {
       const index = definitions.length;
       add(artifact.path, 'routing', () => artifact.content, {
         ownership: artifact.ownership, kind: artifact.kind, source: artifact.source,
-        requires: [(value) => value.features?.deliveryLoop !== false],
+        requires: [(value, current) => value.features?.deliveryLoop !== false
+          && (!value.features.onDemand || hasGovernanceUsage(current, 'delivery-loop') || hasArtifactEvidence(current, artifact.path))],
       });
       definitions[index].build = () => artifact;
     }
@@ -320,7 +290,7 @@ export function artifactDefinitions(config, scan) {
   // completion prompt". The canonical README references it so it is discoverable instead of an
   // orphaned seed.
   add('docs/ai/bootstrap-prompt.md', 'routing', () => bootstrapPrompt(config), { requires: [(value) => !hasCompactManagement(value)], source: 'template:bootstrap-prompt' });
-  add('.gitignore', 'routing', () => '!/reviews/\n/reviews/*\n!/reports/\n/reports/*', { ownership: 'gitignore-block', kind: 'local-output-ignore', source: 'template:local-output-layout' });
+  add('.gitignore', 'routing', (selected) => buildGitignoreBody({ root: scan.root, config, selected, footprint }), { ownership: 'gitignore-block', kind: 'local-output-ignore', source: 'template:local-output-layout' });
 
   // Development documentation explains code-backed behavior. A repository with neither
   // code nor a build manifest - a repository-family orchestrator parent, or a
@@ -341,8 +311,8 @@ export function artifactDefinitions(config, scan) {
   }
   if (existingDevelopment) {
     const unitTechnicalSelection = selectTechnicalStandards(scan, config).selected;
-    const adoptedConventions = config.features?.knowledge
-      ? buildProjectConventionArtifacts(config, scan, buildMemoryArtifacts(config, scan).discoveryFacts)
+    const adoptedConventions = businessMemoryEnabled(config)
+      ? buildProjectConventionArtifacts(config, scan, (options.memoryOverride ?? buildMemoryArtifacts(config, scan)).discoveryFacts)
       : { candidates: [], artifacts: [] };
     const adoptedPaths = new Set(adoptedConventions.artifacts.filter((item) => item.adopted === true).map((item) => item.path));
     const development = buildDevelopmentDocumentationArtifacts(config, scan, {
@@ -396,12 +366,18 @@ export function artifactDefinitions(config, scan) {
     }
   }
 
-  const antiPatternsActive = (value, current) => !hasSkillManagement(value) || hasGovernanceUsage(current, 'anti-patterns') || hasArtifactEvidence(current, 'docs/ai/anti-patterns.md');
+  const antiPatternsActive = (value, current) => (!value.features.onDemand && !hasSkillManagement(value)) || hasGovernanceUsage(current, 'anti-patterns') || hasArtifactEvidence(current, 'docs/ai/anti-patterns.md');
   add('docs/ai/anti-patterns.md', 'policy', () => antiPatterns(config), { requires: [antiPatternsActive], routeProfiles: ['behavior_change:anti_patterns'], source: 'template:anti-patterns' });
-  add('docs/ai/stack-profile.json', 'policy', () => stableJson({ schemaVersion: 1, packs: packs.map((pack) => ({ id: pack.id, lifecycle: pack.lifecycle, evidence: pack.evidence, validationSources: pack.validation_sources })) }), { requires: [stack], ownership: 'full', source: 'capability-pack-registry', routeProfiles: ['behavior_change:stack'] });
+  add('docs/ai/stack-profile.json', 'policy', () => stableJson({
+    schemaVersion: 1,
+    profileRevision: computeRevisionTag('stacks', packs.map((pack) => pack.id).join(',')),
+    packs: packs.map((pack) => ({ id: pack.id, lifecycle: pack.lifecycle, evidence: pack.evidence, validationSources: pack.validation_sources })),
+  }), { requires: [stack], ownership: 'full', source: 'capability-pack-registry', routeProfiles: ['behavior_change:stack'] });
   add('docs/ai/rules/20_stack.mdc', 'policy', () => checkedRule(stackRule(config, packs, scan), '20_stack'), { requires: [stack], source: 'capability-pack-registry', routeProfiles: ['behavior_change:stack'] });
   add('docs/ai/architecture-profile.json', 'policy', () => stableJson(architectureProfileDocument(config)), { requires: [architecture], ownership: 'full', kind: 'architecture-profile', source: 'architecture-profile-registry-and-initialization-decision', gateAssertions: ['architecture-placement', 'architecture-route'], routeProfiles: ['behavior_change:architecture'] });
-  add('docs/ai/rules/15_architecture.mdc', 'policy', () => checkedRule(architectureRule(config), '15_architecture'), { requires: [architecture], ownership: 'full', kind: 'architecture-rule', source: 'architecture-profile-registry-and-initialization-decision', routeProfiles: ['behavior_change:architecture'] });
+  const rulePath = 'docs/ai/rules/15_architecture.mdc';
+  const profileHref = relativeReference(locate(rulePath), locate('docs/ai/architecture-profile.json'));
+  add(rulePath, 'policy', () => checkedRule(architectureRule(config, profileHref), '15_architecture'), { requires: [architecture], ownership: 'full', kind: 'architecture-rule', source: 'architecture-profile-registry-and-initialization-decision', routeProfiles: ['behavior_change:architecture'] });
   add('docs/ai/module-graph.json', 'policy', () => stableJson(moduleGraphDeclaration(config)), { requires: [architecture, (value) => Boolean(moduleGraphDeclaration(value))], ownership: 'full', kind: 'architecture-module-graph', source: 'architecture-profile-registry-and-initialization-decision', gateAssertions: ['module-graph'] });
   add('docs/ai/rules/30_business.mdc', 'policy', () => checkedRule(businessRule(config), '30_business'), { requires: [business], ownership: 'full', kind: 'business-rule', source: 'owner-confirmed-config', routeProfiles: ['behavior_change:business'] });
   add(BUSINESS_CONSTRAINTS_PATH, 'policy', () => businessConstraintRegistryContent(config), { requires: [business], ownership: 'full', kind: 'business-constraint-registry', source: 'owner-confirmed-config', gateAssertions: ['business-route'], routeProfiles: ['behavior_change:business'] });
@@ -481,7 +457,7 @@ export function artifactDefinitions(config, scan) {
     // was installed before the topology change, so a single-repo install that later
     // migrates does not leave orphans behind.
     const stackGuidanceActive = (value, current) => value.projectMode !== 'repository-family'
-      && (pack.id !== 'generic-unknown' || !hasSkillManagement(value) || hasGovernanceUsage(current, 'stack') || hasArtifactEvidence(current, canonicalPath));
+      && (pack.id !== 'generic-unknown' || (!value.features.onDemand && !hasSkillManagement(value)) || hasGovernanceUsage(current, 'stack') || hasArtifactEvidence(current, canonicalPath));
     const selectedForPack = standardsForPack(pack, technicalSelection?.selected ?? []).map((entry) => entry.standard);
     add(canonicalPath, 'policy', () => stackSkill(config, pack, scan, selectedForPack), { requires: [complete, stackGuidanceActive], routeProfiles: [`behavior_change:pack_${pack.id.replaceAll('-', '_')}`], kind: 'canonical-skill', source: 'capability-pack-registry' });
     addSkillAdapters(canonicalPath, () => stackSkill(config, pack, scan, selectedForPack), 'policy', [complete, stackGuidanceActive]);
@@ -511,17 +487,18 @@ export function artifactDefinitions(config, scan) {
     });
     definitions.at(-1).build = () => capabilityArtifacts().find((artifact) => artifact.path === relative);
   }
-  add('docs/ai/lifecycle.md', 'lifecycle', () => config.artifactLanguage === 'zh-CN' ? '# 治理生命周期\n\n一个功能使用一个工作单元，包含页面、API、服务、数据和测试，不按端点拆分。L0 无工作单元；L1 保持轻量。L2/L3 生产交付使用 `aicg work-unit plan . --work-unit <relative-json>` 和 `status` 预览校验，然后 `aicg complete . --work-unit <relative-json>` 绑定精确批准与一次显式验证。\n\n需求、计划、初始测试、QA 补充案例、Memory 实体覆盖和 no-memory-impact 决策均绑定计划。验证输出逐项 `AICG_QA_RESULT`；缺失、重复、失败或 blocked 必需案例阻断完成。验证后把返回的 recordedEvidence 与 recordedResults 写回同一文档，hook 只检查当前输入绑定，不重复执行；重放为 operator-declared 结构证据。行为变更必须同步 Memory。\n\n将重复出现且有证据支持的指引提升为候选规则或技能；保留唯一维护者，不自动提升或执行。\n' : '# Governance lifecycle\n\nOne feature uses one work unit across pages, APIs, services, data and tests, never one task per endpoint. L0 has no unit; L1 stays lightweight. L2/L3 production delivery uses `aicg work-unit plan . --work-unit <relative-json>` and `status` for preview, then `aicg complete . --work-unit <relative-json>` with exact approval and one explicit verification run.\n\nRequirements, plan, initial tests, QA additions, canonical Memory coverage and no-memory-impact decisions bind the plan. Verification emits per-case `AICG_QA_RESULT` markers; missing, duplicate, failed or blocked required cases prevent completion. Copy returned recordedEvidence and recordedResults into the same document after verification. Hooks check current input bindings without rerunning; replay is operator-declared structural evidence. Behavior changes synchronize Memory.\n\nPromote repeated evidence-backed guidance as candidates with one owner; never auto-promote or execute.\n', { source: 'template:lifecycle' });
-  if (config.features.knowledge) {
-    const memory = buildMemoryArtifacts(config, scan);
+  const requireMemory = businessMemoryEnabled(config);
+  add('docs/ai/lifecycle.md', 'lifecycle', () => config.artifactLanguage === 'zh-CN' ? '# 治理生命周期\n\n一个功能使用一个工作单元，包含页面、API、服务、数据和测试，不按端点拆分。L0 无工作单元；L1 保持轻量。L2/L3 生产交付使用 `aicg work-unit plan . --work-unit <relative-json>` 和 `status` 预览校验，然后 `aicg complete . --work-unit <relative-json>` 绑定精确批准与一次显式验证。\n\n需求、计划、初始测试、QA 补充案例、' + (requireMemory ? 'Memory 实体覆盖和 no-memory-impact 决策' : '源码覆盖') + '均绑定计划。验证输出逐项 `AICG_QA_RESULT`；缺失、重复、失败或 blocked 必需案例阻断完成。验证后把返回的 recordedEvidence 与 recordedResults 写回同一文档，hook 只检查当前输入绑定，不重复执行；重放为 operator-declared 结构证据。' + (requireMemory ? '行为变更必须同步 Memory。' : '') + '\n\n将重复出现且有证据支持的指引提升为候选规则或技能；保留唯一维护者，不自动提升或执行。\n' : '# Governance lifecycle\n\nOne feature uses one work unit across pages, APIs, services, data and tests, never one task per endpoint. L0 has no unit; L1 stays lightweight. L2/L3 production delivery uses `aicg work-unit plan . --work-unit <relative-json>` and `status` for preview, then `aicg complete . --work-unit <relative-json>` with exact approval and one explicit verification run.\n\nRequirements, plan, initial tests, QA additions, ' + (requireMemory ? 'canonical Memory coverage and no-memory-impact decisions' : 'and source coverage') + ' bind the plan. Verification emits per-case `AICG_QA_RESULT` markers; missing, duplicate, failed or blocked required cases prevent completion. Copy returned recordedEvidence and recordedResults into the same document after verification. Hooks check current input bindings without rerunning; replay is operator-declared structural evidence.' + (requireMemory ? ' Behavior changes synchronize Memory.' : '') + '\n\nPromote repeated evidence-backed guidance as candidates with one owner; never auto-promote or execute.\n', { source: 'template:lifecycle' });
+  if (businessMemoryEnabled(config)) {
+    const memory = options.memoryOverride ?? buildMemoryArtifacts(config, scan);
     for (const artifact of memory.artifacts) add(artifact.path, 'core', () => artifact.content, {
       ownership: artifact.ownership, kind: artifact.kind, source: artifact.source,
-      routeProfiles: artifact.path === 'docs/memory/INDEX.json' ? ['behavior_change:memory'] : [],
+      routeProfiles: artifact.path === 'docs/memory/README.md' ? ['behavior_change:memory'] : [],
     });
     for (const artifact of buildProjectConventionArtifacts(config, scan, memory.discoveryFacts).artifacts) {
       add(artifact.path, 'core', () => artifact.content, {
         ownership: artifact.ownership, kind: artifact.kind, source: artifact.source,
-        routeProfiles: artifact.path === 'docs/ai/project-conventions.json' || artifact.adopted === true ? ['behavior_change:project_conventions'] : [],
+        routeProfiles: artifact.adopted === true ? [`behavior_change:${artifact.routeCondition ?? 'project_conventions'}`] : [],
       });
       definitions.at(-1).build = () => artifact;
       // An adopted project convention is a loadable project Skill, so it needs the same
@@ -557,19 +534,19 @@ export function artifactDefinitions(config, scan) {
   return definitions;
 }
 
-export function selectedArtifactDefinitions(config, scan) {
+export function prepareSelectedArtifactDefinitions(config, scan) {
   config = normalizeConfigDefaults(config, scan);
-  return selectNormalizedArtifactDefinitions(config, scan);
+  return prepareArtifactDefinitions(config, scan);
 }
 
-function selectNormalizedArtifactDefinitions(config, scan) {
-  return prepareArtifactDefinitions(config, scan).selected;
+export function selectedArtifactDefinitions(config, scan) {
+  return prepareSelectedArtifactDefinitions(config, scan).selected;
 }
 
-function prepareArtifactDefinitions(config, scan) {
+function prepareArtifactDefinitions(config, scan, options = {}) {
   validateConfig(config);
   validateSkillGovernanceConfig(config, scan.root);
-  const definitions = artifactDefinitions(config, scan);
+  const definitions = artifactDefinitions(config, scan, options);
   return { definitions, selected: selectArtifactDefinitions(config, scan, definitions) };
 }
 
@@ -578,9 +555,12 @@ export function buildArtifacts(config, scan) {
 }
 
 /** Keep definition metadata and rendering in one invocation for callers that need both. */
-export function buildArtifactsWithDefinitions(config, scan) {
+export function buildArtifactsWithDefinitions(config, scan, prepared = null, options = {}) {
   config = normalizeConfigDefaults(config, scan);
-  const { definitions, selected } = prepareArtifactDefinitions(config, scan);
+  const memoryOverride = !prepared && options.refreshMemory === true && businessMemoryEnabled(config)
+    ? buildRefreshedMemoryArtifacts(config, scan)
+    : null;
+  const { definitions, selected } = prepared ?? prepareArtifactDefinitions(config, scan, memoryOverride ? { memoryOverride } : {});
   const artifacts = renderDefinitions(selected, config.governanceFootprint ?? 'compact');
   let governanceCostDrift = null;
   if (hasSkillManagement(config) && rendersSkillManagementArtifacts(artifacts)) {
@@ -605,7 +585,13 @@ export function buildArtifactsWithDefinitions(config, scan) {
       governanceCostDrift = { computed: cost.total, recorded: recorded.total, migrated: false };
     }
   }
-  return { artifacts, definitions, governanceCostDrift };
+  return {
+    artifacts,
+    definitions,
+    selected,
+    governanceCostDrift,
+    ...(memoryOverride?.refreshSummary ? { memoryRefresh: memoryOverride.refreshSummary } : {}),
+  };
 }
 
 /**

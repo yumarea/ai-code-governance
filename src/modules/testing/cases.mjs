@@ -1,3 +1,4 @@
+import { evaluateJobEvidence, jobCheckPlan, renderJobChecks } from './job-checks.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -6,9 +7,44 @@ import { writeAtomicFile } from '../../adapters/filesystem/index.mjs';
 import { isSafeRelative, normalizeRelative, sha256, stableJson } from '../../shared/index.mjs';
 import { usageError } from '../../kernel/index.mjs';
 
+export const TEST_RESULT_STATUSES = Object.freeze(['PASS', 'FAIL', 'BLOCKED', 'SKIPPED', 'NOT_RUN']);
+
+function declarationVerdict(status, reason, caseIds = []) {
+  const decision = status === 'PASS' ? 'GO' : status === 'FAIL' ? 'NO-GO' : 'NOT ASSESSED';
+  return { status, decision, reason, caseIds };
+}
+
+export function decideVerification(results, requiredIds, allowedIds = requiredIds) {
+  if (!Array.isArray(results) || !Array.isArray(requiredIds) || !Array.isArray(allowedIds)) return declarationVerdict('BLOCKED', 'INVALID_SCOPE');
+  const required = new Set(requiredIds);
+  const allowed = new Set(allowedIds);
+  const statuses = new Map();
+  const failures = [], blocked = [];
+  const validId = (id) => typeof id === 'string' && id.trim().length > 0;
+  let invalid = required.size !== requiredIds.length || !requiredIds.every((id) => validId(id) && allowed.has(id))
+    || allowed.size !== allowedIds.length || !allowedIds.every(validId);
+  for (const result of results) {
+    const { id, status } = result ?? {};
+    if (!allowed.has(id) || statuses.has(id) || !TEST_RESULT_STATUSES.includes(status)) invalid = true;
+    statuses.set(id, status);
+    if (status === 'FAIL') failures.push(id);
+    if (status === 'BLOCKED') blocked.push(id);
+  }
+  if (invalid || !required.size) return declarationVerdict('BLOCKED', 'INVALID_SCOPE');
+  if (failures.length) return declarationVerdict('FAIL', 'FAILED_CASES', failures);
+  if (blocked.length) return declarationVerdict('BLOCKED', 'BLOCKED_CASES', blocked);
+  const missing = requiredIds.filter((id) => statuses.get(id) !== 'PASS');
+  if (missing.length) return declarationVerdict('NOT_RUN', 'REQUIRED_CASES_NOT_RUN', missing);
+  return declarationVerdict('PASS', 'REQUIRED_CASES_PASSED');
+}
+
+export function assessDeclarations(manifest, session) {
+  const assessment = decideVerification(session.results, manifest.cases.map((entry) => entry.id));
+  return assessment.status === 'PASS' ? declarationVerdict('BLOCKED', 'OBSERVED_EVIDENCE_REQUIRED') : assessment;
+}
+
 export const TEST_CASE_SCHEMA_VERSION = 2;
 export const TEST_CASE_LIMIT = 512 * 1024;
-export const TEST_RESULT_STATUSES = ['PASS', 'FAIL', 'BLOCKED', 'SKIPPED', 'NOT_RUN'];
 export const TEST_RESULT_CLASSIFICATIONS = ['automated', 'ai-simulated-human', 'manual-professional', 'real-user'];
 export const TEST_DRIVERS = ['browser', 'api', 'device', 'terminal', 'mixed'];
 export const TEST_PRIORITIES = ['P0', 'P1', 'P2', 'P3'];
@@ -211,6 +247,7 @@ export function validateTestCaseManifest(value, { executable = true } = {}) {
     if (decision.caseIds.some((id) => !caseIds.has(id))) fail(`coverage ${dimension} references an unknown case.`);
     nonempty(decision.rationale, `coverage ${dimension}.rationale`);
   }
+  jobCheckPlan(value);
   if (executable && value.coverageDimensions.smoke.status === 'COVERED' && !value.coverageDimensions.smoke.caseIds.some((id) => value.cases.find((entry) => entry.id === id)?.tags.includes('smoke'))) fail('Smoke coverage must reference at least one smoke-tagged case.');
   return value;
 }
@@ -268,9 +305,11 @@ export function selectTestCasePacket(manifest, filters = {}) {
   return { ...base, packetDigest: sha256(stableJson(base)) };
 }
 
-function safeEvidence(root, relative, label) {
+function safeEvidence(root, relative, label, inspect) {
   safeRelative(relative, label);
   const { bytes } = readBoundedRepositoryFile(root, relative, 32 * 1024 * 1024);
+  if (!bytes.length) fail(`${label} is empty.`);
+  inspect?.(bytes);
   return { path: relative, sha256: sha256(bytes), bytes: bytes.length };
 }
 
@@ -319,6 +358,7 @@ export function recordTestCaseResults(root, { manifest, packet, external, ledger
   for (const field of ['operator', 'method', 'startedAt', 'finishedAt']) nonempty(external[field], `external.${field}`, 512);
   list(external.results, 'external.results', { allowEmpty: false, maximum: 1000 });
   const selectedCases = new Map(packet.cases.map((entry) => [entry.id, entry]));
+  const jobChecks = new Map(jobCheckPlan(manifest).map(({ id, check }) => [id, check]));
   const provided = new Map();
   for (const result of external.results) {
     exactFields(result, ['id', 'status', 'actual', 'durationSeconds', 'evidence', 'classification'], `result ${result?.id ?? '<unknown>'}`);
@@ -327,9 +367,16 @@ export function recordTestCaseResults(root, { manifest, packet, external, ledger
     if (!TEST_RESULT_CLASSIFICATIONS.includes(result.classification)) fail(`result ${result.id}.classification must identify automated, AI-simulated-human, manual-professional, or real-user evidence.`);
     if (typeof result.durationSeconds !== 'number' || !Number.isFinite(result.durationSeconds) || result.durationSeconds < 0) fail(`result ${result.id}.durationSeconds must be non-negative.`);
     list(result.evidence, `result ${result.id}.evidence`, { maximum: 64 });
-    const evidence = result.evidence.map((relative) => safeEvidence(root, relative, `result ${result.id} evidence`));
+    const check = jobChecks.get(result.id);
+    let jobEvidence;
+    const inspect = check && result.status === 'PASS' ? (bytes) => {
+      jobEvidence = evaluateJobEvidence(bytes, result.id, check, external.sessionId);
+    } : undefined;
+    const evidence = result.evidence.map((relative, index) =>
+      safeEvidence(root, relative, `result ${result.id} evidence`, index === 0 ? inspect : undefined));
     if (['PASS', 'FAIL'].includes(result.status) && !evidence.length) fail(`result ${result.id} requires durable evidence for ${result.status}.`);
-    provided.set(result.id, { ...result, actual: result.actual.trim(), durationSeconds: Math.round(result.durationSeconds * 1000) / 1000, evidence });
+    const evaluated = jobEvidence ? { status: jobEvidence.status, jobEvidence: { declaredStatus: result.status, ...jobEvidence } } : {};
+    provided.set(result.id, { ...result, ...evaluated, actual: result.actual.trim(), durationSeconds: Math.round(result.durationSeconds * 1000) / 1000, evidence });
   }
   const now = new Date().toISOString();
   const normalized = manifest.cases.map((testCase) => provided.get(testCase.id) ?? {
@@ -364,7 +411,7 @@ export function recordTestCaseResults(root, { manifest, packet, external, ledger
     }
     const existing = ledger.sessions.find((entry) => entry.sessionId === session.sessionId);
     if (existing) {
-      if (existing.sessionDigest !== session.sessionDigest) fail(`Session ${session.sessionId} already exists with different content.`);
+      if (existing.sessionDigest !== session.sessionDigest || sha256(stableJson(sessionProjection(existing))) !== existing.sessionDigest) fail(`Session ${session.sessionId} already exists with different content.`);
       return { status: 'already-recorded', session: existing, ledger };
     }
     ledger.sessions.push(session);
@@ -373,13 +420,16 @@ export function recordTestCaseResults(root, { manifest, packet, external, ledger
   } finally { releaseLock(lock, lockPath); }
 }
 
-export function renderTestReport(manifest, session, language = manifest.locale) {
+export function renderTestReport(manifest, session, language = manifest.locale, packet = null) {
   const zh = language === 'zh-CN';
   const counts = Object.fromEntries(TEST_RESULT_STATUSES.map((status) => [status, session.results.filter((entry) => entry.status === status).length]));
-  const decision = counts.FAIL ? 'NO-GO' : counts.BLOCKED || counts.NOT_RUN ? 'NOT ASSESSED' : 'GO';
+  const { decision, reason, caseIds } = assessDeclarations(manifest, session);
+  const selected = packet ? `${packet.selectedCount}/${manifest.cases.length}` : session.packetDigest;
+  const detail = caseIds.length ? `${reason} (${caseIds.join(', ')})` : reason;
   const rows = session.results.map((entry) => `| \`${entry.id}\` | ${entry.status} | ${entry.classification} | ${String(entry.actual).replaceAll('|', '\\|').replaceAll('\n', ' ')} | ${entry.evidence.map((item) => `\`${item.path}\``).join(', ') || '-'} |`).join('\n');
-  return zh ? `# ${manifest.scope} 测试报告\n\n- 基线版本：\`${manifest.baselineVersion}\`\n- 清单摘要：\`${session.manifestSha256}\`\n- 执行会话：\`${session.sessionId}\`\n- 结论：\`${decision}\`\n\n## 状态汇总\n\n| PASS | FAIL | BLOCKED | SKIPPED | NOT_RUN |\n| ---: | ---: | ---: | ---: | ---: |\n| ${counts.PASS} | ${counts.FAIL} | ${counts.BLOCKED} | ${counts.SKIPPED} | ${counts.NOT_RUN} |\n\n## 用例结果\n\n| Case ID | 状态 | 证据类别 | 实际结果 | 证据 |\n| --- | --- | --- | --- | --- |\n${rows}\n\n## 证据边界\n\nAI 模拟真人结果与真实用户结果必须分别记录；本报告不会把模拟结果计为真实用户证据。\n`
-    : `# ${manifest.scope} test report\n\n- Baseline version: \`${manifest.baselineVersion}\`\n- Manifest digest: \`${session.manifestSha256}\`\n- Execution session: \`${session.sessionId}\`\n- Conclusion: \`${decision}\`\n\n## Status summary\n\n| PASS | FAIL | BLOCKED | SKIPPED | NOT_RUN |\n| ---: | ---: | ---: | ---: | ---: |\n| ${counts.PASS} | ${counts.FAIL} | ${counts.BLOCKED} | ${counts.SKIPPED} | ${counts.NOT_RUN} |\n\n## Case results\n\n| Case ID | Status | Evidence class | Actual | Evidence |\n| --- | --- | --- | --- | --- |\n${rows}\n\n## Evidence boundary\n\nSimulated-human and real-user results must remain separate; this report never counts simulation as real-user evidence.\n`;
+  const checks = renderJobChecks(manifest, session, zh);
+  return zh ? `# ${manifest.scope} 测试报告\n\n- 基线版本：\`${manifest.baselineVersion}\`\n- 清单摘要：\`${session.manifestSha256}\`\n- 执行会话：\`${session.sessionId}\`\n- 执行包范围：${selected}\n- 结论：\`${decision}\`\n- 依据：${detail}\n\n以下为提交方声明（operator-declared），不代表已独立实跑验证。局部执行不能缩小清单范围。\n\n## 声明状态汇总\n\n| PASS | FAIL | BLOCKED | SKIPPED | NOT_RUN |\n| ---: | ---: | ---: | ---: | ---: |\n| ${counts.PASS} | ${counts.FAIL} | ${counts.BLOCKED} | ${counts.SKIPPED} | ${counts.NOT_RUN} |\n\n## 用例结果\n\n| Case ID | 状态 | 证据类别 | 实际结果 | 证据 |\n| --- | --- | --- | --- | --- |\n${rows}\n${checks}\n## 证据边界\n\nAI 模拟真人结果与真实用户结果必须分别记录；本报告不会把模拟结果计为真实用户证据。\n`
+    : `# ${manifest.scope} test report\n\n- Baseline version: \`${manifest.baselineVersion}\`\n- Manifest digest: \`${session.manifestSha256}\`\n- Execution session: \`${session.sessionId}\`\n- Packet scope: ${selected}\n- Conclusion: \`${decision}\`\n- Reason: ${detail}\n\nThese operator-declared results do not establish observed verification. A partial packet cannot narrow the manifest scope.\n\n## Declared status summary\n\n| PASS | FAIL | BLOCKED | SKIPPED | NOT_RUN |\n| ---: | ---: | ---: | ---: | ---: |\n| ${counts.PASS} | ${counts.FAIL} | ${counts.BLOCKED} | ${counts.SKIPPED} | ${counts.NOT_RUN} |\n\n## Case results\n\n| Case ID | Status | Evidence class | Actual | Evidence |\n| --- | --- | --- | --- | --- |\n${rows}\n${checks}\n## Evidence boundary\n\nSimulated-human and real-user results must remain separate; this report never counts simulation as real-user evidence.\n`;
 }
 
 export function safeTestingPath(root, relative) {

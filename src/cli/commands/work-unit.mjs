@@ -9,9 +9,9 @@ export function workUnitCommand(target, action, options) {
   if (!options['work-unit']) throw usageError('work-unit requires --work-unit <safe-relative-json>.');
   let result;
   try {
-    const unit = readWorkUnit(target, options['work-unit']);
     let config = {};
     try { config = validateConfig(JSON.parse(readMemoryFile(target, '.ai-governance/config.json'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    const unit = readWorkUnit(target, options['work-unit'], config);
     result = action === 'plan' ? planWorkUnit(target, unit, { config }) : checkWorkUnit(target, unit, { config, completion: false });
   } catch (error) {
     result = { ok: false, status: 'invalid', issues: [error.message] };

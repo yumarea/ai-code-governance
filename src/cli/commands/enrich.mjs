@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { scanProjectMemoryFacts } from '../../modules/memory/index.mjs';
+import { historicalEnrichmentEnabled, scanProjectMemoryFacts } from '../../modules/memory/index.mjs';
 import { discoverProjectConventionCandidates } from '../../modules/standards/index.mjs';
 import { buildExecutionPlan } from '../../execution-plan.mjs';
 import { classifyProject } from '../../project-assessment.mjs';
@@ -24,12 +24,16 @@ async function assistEnrichment(target, options) {
   const existing = loadExistingConfig(scan.root);
   if (!existing) throw usageError('aicg enrich --assist requires initialized governance; run aicg init first.');
   const config = validateConfig(mergeConfig(defaultConfig(scan), existing));
+  if (config.features?.knowledge === false) {
+    console.log(JSON.stringify({ schemaVersion: 1, status: 'disabled', reason: 'Business Memory is disabled. No agent was invoked.' }, null, 2));
+    return;
+  }
   if ((config.features?.brownfieldEnrichment ?? 'ask') === 'off') {
     console.log(JSON.stringify({ schemaVersion: 1, status: 'disabled', boundary: 'features.brownfieldEnrichment is off; no business content is generated.' }, null, 2));
     return;
   }
   if (config.brownfieldEnrichmentDecision?.status === 'declined') {
-    console.log(JSON.stringify({ schemaVersion: 1, status: 'disabled', reason: 'the owner declined brownfield enrichment', decidedAt: config.brownfieldEnrichmentDecision.decidedAt, boundary: 'A declined decision is respected; pass --regenerate to override deliberately.' }, null, 2));
+    console.log(JSON.stringify({ schemaVersion: 1, status: 'disabled', reason: 'the owner declined brownfield enrichment', decidedAt: config.brownfieldEnrichmentDecision.decidedAt, boundary: 'A declined decision is respected even with --regenerate.' }, null, 2));
     return;
   }
   const before = brownfieldProgress(scan, config);
@@ -75,7 +79,7 @@ export async function enrichCommand(target, options) {
   const plan = buildExecutionPlan({ intent: INTENT, scan: prepared.scan, artifactPlan: prepared.plan, config: prepared.config });
   const configArgument = JSON.stringify(path.resolve(options.config));
   const targetArgument = JSON.stringify(prepared.scan.root);
-  const memory = prepared.config.features.knowledge ? scanProjectMemoryFacts(prepared.scan) : null;
+  const memory = historicalEnrichmentEnabled(prepared.config) ? scanProjectMemoryFacts(prepared.scan) : null;
   const applyArgs = `init ${targetArgument} --config ${configArgument} --yes --approve ${plan.planHash}`;
   console.log(JSON.stringify({
     schemaVersion: 1,

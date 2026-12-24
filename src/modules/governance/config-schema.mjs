@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { CLIENT_SUPPORT_MODES, CLIENT_SUPPORT_SOURCES, CONFIG_PATH, CONFIG_SCHEMA_VERSION, INVOCATION_MODES, SUPPORTED_CODE_DOCUMENTATION_POLICIES, SUPPORTED_CONFIRMED_RISK_SIGNALS, SUPPORTED_DEPTHS, SUPPORTED_GOVERNANCE_FOOTPRINTS, SUPPORTED_INTERACTION_LANGUAGES, SUPPORTED_LANGUAGES, SUPPORTED_OSES, SUPPORTED_TEST_CASE_FORMATS, TOOL_NAME, TOOL_VERSION } from '../../constants.mjs';
-import { allBuiltInClientIds, resolveAgents, resolvePacks, validateOptionalSkills } from '../../catalogs/index.mjs';
+import { CLIENT_SUPPORT_MODES, CLIENT_SUPPORT_SOURCES, CONFIG_PATH, CONFIG_SCHEMA_VERSION, INVOCATION_MODES, SUPPORTED_CODE_DOCUMENTATION_POLICIES, SUPPORTED_CONFIRMED_RISK_SIGNALS, SUPPORTED_DEPTHS, SUPPORTED_EDITIONS, SUPPORTED_GOVERNANCE_FOOTPRINTS, SUPPORTED_GOVERNANCE_TRACKING, SUPPORTED_INTERACTION_LANGUAGES, SUPPORTED_LANGUAGES, SUPPORTED_OSES, SUPPORTED_TEST_CASE_FORMATS, TOOL_NAME, TOOL_VERSION } from '../../constants.mjs';
+import { allBuiltInClientIds, resolveAgents, resolvePacks } from '../../catalogs/index.mjs';
 import { validateArchitectureDecision } from '../architecture/index.mjs';
 import { validateCapabilityEvolution, validateProjectCapabilities } from '../capabilities/index.mjs';
 import { classifyProject, EXISTING_CODE_STRATEGIES, INITIALIZATION_LIFECYCLES, INITIALIZATION_SOURCES } from '../repository/index.mjs';
@@ -53,6 +53,28 @@ export function recordedGovernanceFootprint(root) {
   }
 }
 
+export function recordedEdition(root, projectMode = 'greenfield') {
+  try {
+    const existing = JSON.parse(fs.readFileSync(path.join(root, CONFIG_PATH), 'utf8'));
+    return SUPPORTED_EDITIONS.includes(existing?.edition) ? existing.edition : undefined;
+  } catch {
+    return projectMode === 'repository-family' ? 'advanced' : 'basic';
+  }
+}
+
+export function recordedGovernanceTracking(root) {
+  try {
+    const existing = JSON.parse(fs.readFileSync(path.join(root, CONFIG_PATH), 'utf8'));
+    return SUPPORTED_GOVERNANCE_TRACKING.includes(existing?.governanceTracking) ? existing.governanceTracking : undefined;
+  } catch {
+    return 'tracked';
+  }
+}
+
+export function resolveGovernanceTracking(config) {
+  return config?.governanceTracking === 'gitignored' ? 'gitignored' : 'tracked';
+}
+
 export function projectLocalAvailable(root) {
   if (!root) return false;
   try {
@@ -101,6 +123,8 @@ export function defaultConfig(scan) {
       requiredDecisions,
     },
     canonicalRoot: 'docs/ai',
+    ...(recordedEdition(scan.root, scan.projectMode) ? { edition: recordedEdition(scan.root, scan.projectMode) } : {}),
+    ...(recordedGovernanceTracking(scan.root) ? { governanceTracking: recordedGovernanceTracking(scan.root) } : {}),
     clients: ['codex', 'claude-code', 'cursor'],
     governanceFootprint: recordedGovernanceFootprint(scan.root),
     stacks: scan.stacks.map((stack) => stack.id),
@@ -117,7 +141,6 @@ export function defaultConfig(scan) {
     },
     supportedOs: ['macos', 'windows', 'linux'],
     technologyPackages: [],
-    optionalSkills: [],
     projectCapabilities: [],
     skillDiscovery: { enabled: false },
     agentTeam: { enabled: false },
@@ -167,7 +190,8 @@ export function normalizeConfigDefaults(config, scan) {
   }
   return {
     ...config,
-    optionalSkills: config.optionalSkills ?? [],
+    ...(config.optionalSkills !== undefined ? { optionalSkills: config.optionalSkills } : {}),
+    ...(config.skillPaths !== undefined ? { skillPaths: config.skillPaths } : {}),
     governanceFootprint: config.governanceFootprint ?? 'preserve',
     testing: {
       schemaVersion: 1,
@@ -216,6 +240,12 @@ export function validateConfig(config) {
   }
   if (config.canonicalRoot !== 'docs/ai') throw usageError('The first CLI release requires canonicalRoot to be docs/ai.');
   validateWorkflowPreservation(config);
+  if (config.edition !== undefined && !SUPPORTED_EDITIONS.includes(config.edition)) {
+    throw usageError(`config.edition must be one of: ${SUPPORTED_EDITIONS.join(', ')}.`);
+  }
+  if (config.governanceTracking !== undefined && !SUPPORTED_GOVERNANCE_TRACKING.includes(config.governanceTracking)) {
+    throw usageError(`config.governanceTracking must be one of: ${SUPPORTED_GOVERNANCE_TRACKING.join(', ')}.`);
+  }
   config = { ...config, governanceFootprint: config.governanceFootprint ?? 'preserve' };
   if (!SUPPORTED_GOVERNANCE_FOOTPRINTS.includes(config.governanceFootprint)) {
     throw usageError(`config.governanceFootprint must be one of: ${SUPPORTED_GOVERNANCE_FOOTPRINTS.join(', ')}.`);
@@ -280,12 +310,34 @@ export function validateConfig(config) {
   if (config.technologyPackages !== undefined && (!Array.isArray(config.technologyPackages) || config.technologyPackages.some((value) => typeof value !== 'string' || !value))) {
     throw usageError('technologyPackages must be an array of non-empty package names when provided.');
   }
-  if (config.optionalSkills !== undefined) validateOptionalSkills(config.optionalSkills);
+  if (config.optionalSkills !== undefined) {
+    if (!Array.isArray(config.optionalSkills) || config.optionalSkills.some((id) => typeof id !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,127}$/.test(id))) {
+      throw usageError('config.optionalSkills must be an array of valid Skill ids.');
+    }
+    if (new Set(config.optionalSkills).size !== config.optionalSkills.length) {
+      throw usageError('config.optionalSkills must not contain duplicate ids.');
+    }
+  }
+  if (config.skillPaths !== undefined) {
+    if (!Array.isArray(config.skillPaths) || config.skillPaths.length > 16
+      || config.skillPaths.some((value) => typeof value !== 'string' || !value.trim() || value.length > 512 || /[\u0000-\u001f\u007f]/.test(value))) {
+      throw usageError('config.skillPaths must be an array of at most 16 non-empty single-line directory paths.');
+    }
+    if (new Set(config.skillPaths.map((value) => value.trim())).size !== config.skillPaths.length) {
+      throw usageError('config.skillPaths must not contain duplicate paths.');
+    }
+  }
   validateProjectCapabilities(config.projectCapabilities);
   validateCapabilityEvolution(config.capabilityEvolution, config.projectCapabilities ?? []);
   validateArchitectureDecision(config.architecture, config.initialization ?? null);
   validateSkillGovernanceConfig(config);
   if (!config.features || typeof config.features !== 'object') throw usageError('config.features is required.');
+  if (config.features.onDemand !== undefined && typeof config.features.onDemand !== 'boolean') {
+    throw usageError('config.features.onDemand must be a boolean.');
+  }
+  if (config.features.knowledge !== undefined && typeof config.features.knowledge !== 'boolean') {
+    throw usageError('config.features.knowledge must be a boolean.');
+  }
   if (config.features.architectureDocumentation !== undefined && typeof config.features.architectureDocumentation !== 'boolean') {
     throw usageError('config.features.architectureDocumentation must be a boolean.');
   }

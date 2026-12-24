@@ -1,4 +1,4 @@
-import { TOOL_VERSION } from '../constants.mjs';
+import { displayVersion } from './display-version.mjs';
 import { helpFor } from './help.mjs';
 
 function handler(module, exportName, argumentKeys = ['target', 'options']) {
@@ -37,6 +37,7 @@ export const COMMAND_HANDLERS = Object.freeze({
   'test-case': handler('./commands/testing.mjs', 'testCaseCommand', ['target', 'action', 'options']),
   hook: handler('./commands/completion.mjs', 'hookCommand', ['target', 'action', 'options']),
   'release-check': handler('./commands/completion.mjs', 'releaseCheckCommand'),
+  companions: handler('./commands/companions.mjs', 'companionsCommand', ['action', 'options']),
   doctor: handler('./commands/read-only.mjs', 'doctorCommand'),
   assess: handler('./commands/read-only.mjs', 'assessCommand'),
   architecture: handler('./commands/read-only.mjs', 'architectureCommand'),
@@ -77,7 +78,7 @@ export function deprecationNotice(command) {
 
 export const COMMAND_REGISTRY = Object.freeze({
   help: ({ options }) => console.log(helpFor(options.locale)),
-  version: () => console.log(TOOL_VERSION),
+  version: () => console.log(displayVersion()),
   ...Object.fromEntries(Object.entries(COMMAND_HANDLERS).map(([command, definition]) => [command, async (context) => {
     const notice = deprecationNotice(command);
     // stderr keeps stdout byte-for-byte parseable for `--json` consumers of retired commands.

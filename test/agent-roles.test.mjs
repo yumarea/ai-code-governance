@@ -151,3 +151,16 @@ test('nested generated READMEs cannot change the selected domain roles by inflat
   const config = configFor(scan, { stacks: ['backend-node'] });
   assert.deepEqual(proposedProjectRoles(config, scan, projectRoleContext(config, scan)).map((role) => role.id), ['alpha-domain-specialist', 'bravo-domain-specialist']);
 });
+
+test('generated memory module READMEs cannot self-corroborate domain role proposals', (t) => {
+  const root = fixture(t, 'no-memory-role-corroboration', {
+    'src/components/layout/Shell.tsx': 'export function Shell() { return null; }\n',
+    'src/catalog/items.ts': 'export function loadCatalog() { return []; }\n',
+    'docs/memory/src-components-layout/README.md': '# src/components/layout\n',
+    '.dsh/skills/development-catalog/SKILL.md': '# Projected skill\n',
+    'docs/memory/src-catalog/README.md': '# src/catalog\n',
+  });
+  const scan = scanProject(root);
+  const config = configFor(scan, { stacks: ['frontend-react'] });
+  assert.deepEqual(proposedProjectRoles(config, scan, projectRoleContext(config, scan)), []);
+});

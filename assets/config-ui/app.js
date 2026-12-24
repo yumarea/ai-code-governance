@@ -1,11 +1,13 @@
 import { translateConfiguration } from './locale.mjs';
+import { initTelemetryFrame } from './telemetry-frame.mjs';
 
 const locale = document.documentElement.lang;
 const t = (id, values) => translateConfiguration(locale, id, values);
-const listFormat = new Intl.ListFormat(locale, { style: 'short', type: 'unit' });
-const formatList = (items) => listFormat.format(items);
+const listSeparator = /^(?:zh|ja)(?:[-_]|$)/i.test(locale) ? '、' : ', ';
+const formatList = (items) => items.join(listSeparator);
 
 const session = document.querySelector('meta[name="aicg-session"]').content;
+initTelemetryFrame(document);
 const $ = (id) => document.getElementById(id);
 // Owner-facing labels: [short name, what it actually does]. The page is the owner's
 // surface, so a capability's consequence matters more than its internal key.
@@ -46,6 +48,9 @@ let base = null;
 let sha = null;
 let previewHash = null;
 let toolVersion = null;
+let currentAdvancedProvider = null;
+let currentObservationRequired = false;
+let currentLicenseGates = null;
 let generation = 0;
 let controller = null;
 let downloadUrl = null;
@@ -280,8 +285,9 @@ function fill(config) {
   document.querySelectorAll('input[name="java-frameworks"]').forEach((input) => { input.checked = (config.technologyPackages ?? []).includes(input.value); });
   document.querySelectorAll('input[name="oses"]').forEach((input) => { input.checked = (config.supportedOs ?? []).includes(input.value); });
   document.querySelectorAll('input[name="features"]').forEach((input) => { input.checked = Boolean(config.features?.[input.value]); });
-  document.querySelectorAll('input[name="optional-skills"]').forEach((input) => { input.checked = (config.optionalSkills ?? []).includes(input.value); });
   $('brownfield-enrichment').value = config.features?.brownfieldEnrichment ?? 'ask';
+  $('edition').value = config.edition ?? '';
+  if ($('governance-tracking')) $('governance-tracking').value = config.governanceTracking ?? 'tracked';
   $('lifecycle').value = config.initialization?.lifecycle ?? (projectAssessment?.codebase.lifecycle.value === 'ambiguous' ? '' : projectAssessment?.codebase.lifecycle.value === 'greenfield' ? 'greenfield' : 'existing');
   $('strategy').value = config.initialization?.existingCodeStrategy ?? 'keep-existing';
   $('artifact-language').value = config.artifactLanguage ?? 'en';
@@ -295,9 +301,54 @@ function fill(config) {
   $('constraints').value = (config.domainConstraints ?? []).join('\n');
   lifecycleChanged();
   syncFeatureAvailability();
+  syncCompatibilityNotices();
   syncSummaries();
   invalidate();
   dirty = false;
+}
+
+function syncCompatibilityNotices() {
+  const editionBox = $('edition-provider-notice');
+  if (editionBox) {
+    const editionVal = $('edition')?.value ?? '';
+    if (editionVal === 'advanced' && currentAdvancedProvider) {
+      editionBox.hidden = false;
+      if (currentAdvancedProvider.providerStatus === 'loaded') {
+        editionBox.className = 'sub';
+        editionBox.textContent = t('advanced-provider-loaded', { version: currentAdvancedProvider.version || '0.12.2' });
+      } else if (currentAdvancedProvider.providerStatus === 'not-installed') {
+        editionBox.className = 'warn';
+        editionBox.textContent = currentObservationRequired
+          ? t('advanced-provider-missing-blocked')
+          : t('advanced-provider-missing-warning');
+      } else {
+        editionBox.className = 'warn';
+        editionBox.textContent = t('advanced-provider-error', { status: currentAdvancedProvider.providerStatus });
+      }
+    } else {
+      editionBox.hidden = true;
+      editionBox.textContent = '';
+    }
+  }
+  const ratBox = $('rat-compatibility-notice');
+  if (ratBox) {
+    if (currentLicenseGates?.detected) {
+      ratBox.hidden = false;
+      const trackingVal = $('governance-tracking')?.value ?? 'tracked';
+      if (trackingVal === 'gitignored') {
+        ratBox.className = 'sub';
+        ratBox.textContent = t('rat-compatibility-mitigated');
+      } else {
+        ratBox.className = 'warn';
+        ratBox.textContent = currentLicenseGates.hasActiveGate
+          ? t('rat-compatibility-active-warning')
+          : t('rat-compatibility-potential-warning');
+      }
+    } else {
+      ratBox.hidden = true;
+      ratBox.textContent = '';
+    }
+  }
 }
 
 function lifecycleChanged() {
@@ -340,7 +391,13 @@ function collect() {
   config.features = { ...(config.features ?? {}) };
   for (const key of Object.keys(featureLabels)) config.features[key] = checked('features').includes(key);
   config.features.brownfieldEnrichment = $('brownfield-enrichment').value;
-  config.optionalSkills = checked('optional-skills');
+  if ($('edition').value) config.edition = $('edition').value;
+  else delete config.edition;
+  if ($('governance-tracking')) {
+    const trackingVal = $('governance-tracking').value;
+    if (trackingVal === 'gitignored') config.governanceTracking = 'gitignored';
+    else if (Object.hasOwn(base, 'governanceTracking') || trackingVal === 'tracked') config.governanceTracking = trackingVal || 'tracked';
+  }
   config.artifactLanguage = $('artifact-language').value;
   config.interactionLanguage = $('interaction-language').value;
   config.codeDocumentationPolicy = $('code-language').value;
@@ -422,6 +479,7 @@ function renderPreview(result) {
   target.append(renderTree(previewTree(shown)));
   if (changed.length > shown.length) { const more = document.createElement('p'); more.textContent = t('showing-the-first-of-files', { limit: MAX_PREVIEW_FILES, total: changed.length }); target.append(more); }
   if (result.conflicts.length) { const warning = document.createElement('p'); warning.className = 'warn'; warning.textContent = t('resolve-before-applying', { items: formatList(result.conflicts) }); target.append(warning); }
+  if (result.notices?.length) { for (const noteText of result.notices) { const note = document.createElement('p'); note.className = 'sub'; note.textContent = noteText; target.append(note); } }
   if (result.skippedMembers?.length) { const note = document.createElement('p'); note.textContent = t('uninitialized-submodules-skipped', { items: formatList(result.skippedMembers) }); target.append(note); }
   if (result.linksToMigrate.length) { const warning = document.createElement('p'); warning.className = 'warn'; warning.textContent = t('links-requiring-manual-migration', { count: result.linksToMigrate.length }); target.append(warning); }
 }
@@ -480,6 +538,9 @@ function showProject(data) {
   home = data.home;
   agentRegistry = data.agents ?? [];
   builtInClients = data.builtInClients ?? agentRegistry.filter((agent) => agent.builtIn).map((agent) => agent.id);
+  currentAdvancedProvider = data.advancedProvider ?? null;
+  currentObservationRequired = data.observationRequired === true;
+  currentLicenseGates = data.licenseGates ?? null;
   renderRecent(data.recent ?? []);
   renderTrustWarning(data.managedTrust);
   $('project').textContent = data.root;
@@ -520,19 +581,32 @@ function showProject(data) {
   choices('oses', 'oses', Object.keys(osLabels).map((id) => ({ id, label: osLabels[id] })), selected.supportedOs ?? []);
   choices('features', 'features', Object.entries(featureLabels).map(([id, values]) => ({ id, label: values[0] })), Object.entries(selected.features ?? {}).filter(([, enabled]) => enabled).map(([id]) => id),
     (id) => featureLabels[id]?.[1] ?? '');
-  const optionalCatalog = data.optionalSkills ?? [];
-  const optionalById = new Map(optionalCatalog.map((entry) => [entry.id, entry]));
-  choices('optional-skills', 'optional-skills', optionalCatalog.map((entry) => ({
-    id: entry.id,
-    label: entry.labels?.[locale] ?? entry.labels?.en ?? entry.id,
-  })), selected.optionalSkills ?? [], (id) => {
-    const entry = optionalById.get(id);
-    if (!entry) return '';
-    const parts = [entry.descriptions?.[locale] ?? entry.descriptions?.en ?? ''];
-    if (entry.permissions?.length) parts.push(t('optional-skill-permissions', { items: entry.permissions.join(', ') }));
-    if (entry.externalDependencies?.length) parts.push(t('optional-skill-external-deps', { items: entry.externalDependencies.join(', ') }));
-    return parts.filter(Boolean).join(' · ');
-  });
+  const localContainer = $('local-skills');
+  if (localContainer) {
+    localContainer.replaceChildren();
+    const discovered = data.localSkills?.skills ?? [];
+    const companions = data.localSkills?.companions ?? [];
+    const companionIds = new Set(companions.map((entry) => entry.id));
+    if (discovered.length === 0 && companions.length === 0) {
+      const empty = document.createElement('div');
+      empty.textContent = t('local-skills-empty');
+      localContainer.append(empty);
+    } else {
+      for (const entry of companions) {
+        const line = document.createElement('div');
+        const label = entry.labels?.[locale] ?? entry.labels?.en ?? entry.id;
+        line.textContent = entry.status === 'available'
+          ? t('local-skill-available', { id: entry.id, label, source: entry.sourceLabel ?? entry.entryPath ?? '' })
+          : t('local-skill-not-installed', { id: entry.id, label, repo: entry.repository ?? '' });
+        localContainer.append(line);
+      }
+      for (const entry of discovered.filter((item) => !companionIds.has(item.id))) {
+        const line = document.createElement('div');
+        line.textContent = t('local-skill-available', { id: entry.id, label: entry.name || entry.id, source: entry.sourceLabel ?? entry.entryPath ?? '' });
+        localContainer.append(line);
+      }
+    }
+  }
   fill(selected);
   updateRouteGuide('configure');
   if (data.handoff) {
@@ -771,8 +845,8 @@ $('browse-up').addEventListener('click', () => action(() => browse($('browse-up'
 $('browse-use').addEventListener('click', () => action(() => selectProject(browseLocation)));
 $('import-export-toggle').addEventListener('click', () => { const box = $('import-export'); box.hidden = !box.hidden; });
 
-$('editor').addEventListener('input', () => { invalidate(); dirty = true; lifecycleChanged(); syncFeatureAvailability(); syncSummaries(); });
-$('editor').addEventListener('change', () => { invalidate(); dirty = true; lifecycleChanged(); syncFeatureAvailability(); syncSummaries(); });
+$('editor').addEventListener('input', () => { invalidate(); dirty = true; lifecycleChanged(); syncFeatureAvailability(); syncCompatibilityNotices(); syncSummaries(); });
+$('editor').addEventListener('change', () => { invalidate(); dirty = true; lifecycleChanged(); syncFeatureAvailability(); syncCompatibilityNotices(); syncSummaries(); });
 
 async function previewConfiguration() {
   const mark = generation;

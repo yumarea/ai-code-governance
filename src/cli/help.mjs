@@ -1,4 +1,6 @@
-import { governanceBootstrapCommand } from '../generator.mjs';
+import { TOOL_VERSION } from '../constants.mjs';
+
+const BOOTSTRAP_HELP_COMMAND = `npm exec --yes --package=ai-code-governance@${TOOL_VERSION} -- aicg help`;
 
 // The recommended entry point for new and brownfield repositories is `aicg config open`, which
 // opens the visual editor at 127.0.0.1, lets the owner walk through every decision, and on save
@@ -18,14 +20,15 @@ Usage:
   aicg handoff [path]        Print the project-specific prompt for an AI coding agent.
 
 For AI coding agents (drive these from the chat, not by hand):
-  aicg init [path] [--guided | --config answers.json | --clients all|client,...] [--locale zh-CN|en]
+  aicg init [path] [--guided | --config answers.json | --clients all|client,...] [--edition basic|advanced] [--governance-tracking tracked|gitignored] [--locale zh-CN|en] [--memory on|off] [--on-demand on|off]
                   [--yes] [--approve planHash] [--dry-run] [--family|--no-family] [--no-assist]
                   [--assist codex|claude-code|cursor|deepseek|antigravity] [--review] [--migrate-links] [--force] [--adopt-foreign-governance]
-  aicg check [path] [--json] [--enforce]
+  aicg check [path] [--json] [--enforce] [--summary]
   aicg handoff [path] [--config aicg.config.json] [--locale zh-CN|en] [--json]
   aicg handoff [path] --text "task" [--assessment <relative-json>] --scope MODULE [--paths src/module.js] [--locale zh-CN|en] [--json]
     Read-only next step: reuse authoritative documents and show scoped content gaps; no execution or approval.
-  aicg sync [path] [--dry-run] [--force] [--migrate-links] [--prune] [--approve planHash]
+  aicg sync [path] [--dry-run] [--force] [--migrate-links] [--prune] [--refresh-memory] [--approve planHash] [--memory on|off] [--on-demand on|off] [--activate delivery-loop|anti-patterns|stack]
+  aicg companions [status|install|update] [--clients codex,antigravity] [--id <skill>] [--json]
   aicg doctor [path] [--locale zh-CN|en] [--json] [--enforce]
   aicg team [path] --config <relative-json> [--evidence <relative-json> [--enforce]] [--json]
   aicg team --guide [--locale <en|zh-CN>]
@@ -40,8 +43,8 @@ For AI coding agents (drive these from the chat, not by hand):
           --family prepares one exact plan for the orchestrator and every detected member repository; preview with --dry-run, then approve the combined planHash. All repositories roll back if any apply or check fails.
           Existing executable governance under the canonical roots stops the run before any write; re-run with --adopt-foreign-governance to keep and register those files as user-owned, or run without it to cancel.
   check   Validate configuration, managed files, drift, and reachability. Findings are written to reports/aicg/latest-check.json.
-  sync    Regenerate managed adapters from canonical governance sources; --prune removes obsolete managed files when paired with --approve.
-  doctor  Inspect the local environment and report; also covers the read-only classifications that used to live in assess / architecture / standards.
+  sync    Regenerate managed adapters from canonical governance sources; --prune removes obsolete managed files when paired with --approve; --refresh-memory safely generates or recovers docs/memory/INDEX.json facts with --approve.
+  doctor  Inspect the local environment, repository prerequisites, companion Skill discovery, and contextHealth budget diagnostics.
   team    Validate task roles and reviewed answers.
   --assessment is a host-generated, original-text-bound JSON file; omission requests host interpretation and blocks implementation.
   route   Plan task depth and recommend approved project Agent roles without launching an Agent or editing code.
@@ -56,11 +59,19 @@ Advanced delivery (agent runtime, optional; each name keeps its full reference b
   aicg delivery prepare [path] --text <task> [--assessment <relative-json>] --scope <MODULE> [--paths <csv>] [--yes]
   aicg delivery assess [path] --text <task> [--assessment <relative-json>] --scope <MODULE> [--paths <csv>] [--enforce]
           Read selected artifacts for placeholders, copied content, missing sections and case references; structural readiness is not acceptance.
-  aicg delivery test-case <init|validate|select|record> [path] [--manifest <relative-json>] [--scope <id>] [--output <relative-path>]
-  aicg delivery complete [path] [--task-level L0|L1|L2|L3] [--review-mode <mode>] [--approval-evidence <relative-json>] [--work-unit <relative-json>] [--approve <planHash>] [--verify <discovered-command>] [--json] [--enforce]
+  aicg delivery test-case <init|validate|select|record|verify|replay> [path] [--manifest <relative-json>] [--scope <id>] [--output <relative-path>]
+  aicg delivery complete [path] [--task-level L0|L1|L2|L3] [--review-mode <mode>] [--approval-evidence <relative-json>] [--work-unit <relative-json>] [--approve <planHash>] [--verify <discovered-command>] [--json] [--enforce] [--summary]
   aicg delivery hook <install|status> [path] [--yes] [--json]
   aicg delivery release-check [path] --type <bugfix|feature|major> [--evidence <repository-relative-json>] [--replay --approve planHash] [--json] [--enforce]
+  aicg evaluation compare [path] --base before.json --candidate after.json [--json] [--enforce]
   aicg evaluation golden-path <path> --requirement <relative-json> [--architecture <relative-json>] [--matrix <relative-json>] [--probes <relative-json>] [--pack <id>] [--agent <id>] [--live-agent] [--output <relative-path>] [--json]
+  aicg evaluation locate . --evidence <file.json>
+  aicg evaluation develop . --evidence <file.json>
+  aicg evaluation counterexamples . --evidence <file.json>
+  aicg evaluation reproduce . --evidence <file.json> [--agent codex]
+  aicg evaluation architecture-delta . --evidence <file.json>
+  aicg evaluation coordinate . --evidence <file.json>
+  aicg evaluation measure . --evidence <file.json>
   aicg evaluation held-out <provider-root> [--output <relative-path>] [--json]   Read-only held-out provider evaluation; live execution needs explicit authority.
   aicg candidate review [path] [--json]   Read-only view of candidate-rule state and the next legal action; it never approves or promotes.
   aicg candidate observe [path] --text <observation> [--project <id>] [--json]   Record one project observation as a candidate; recording never approves it.
@@ -72,6 +83,10 @@ Advanced delivery (agent runtime, optional; each name keeps its full reference b
   inspect    Read canonical delivery state without mutating it.
   work-unit  Preview or validate one bounded vertical feature document. Writes a local report and never launches Agents.
   test-case  Create and validate schema-v2 cases, emit minimal AI packets, and record evidence-bound results.
+  aicg delivery test-case replay . --work-unit docs/unit.json --receipt reports/run.json
+  aicg delivery test-case verify . --manifest cases.json --packet packet.json --work-unit docs/unit.json --receipt reports/run.json --enforce
+  Use delivery complete --receipt reports/run.json --enforce with protected policy and receipt digests.
+  Observed release-check also requires --work-unit, --receipt, --acceptance and --enforce.
   complete  Report completion findings; a selected project verification command is explicit and never inferred.
             Review modes: single, quick-review, independent-pk, high-consequence-pk. Production changes require a declared level and bound approval references.
             Approval JSON: schemaVersion:1, planHash, reviewEvidence:{}, professionalBoundaries:[], approvals:[{id,reference,sha256,source:"operator-declared",participantId}].
@@ -84,7 +99,7 @@ Advanced delivery (agent runtime, optional; each name keeps its full reference b
   release-check  Apply the risk-tiered acceptance policy; replay requires approval of the exact command plan hash.
 
 Hidden advanced commands (still work; use only when automating):
-  aicg config init|validate|launcher   Create, validate, or install a launcher for aicg.config.json without the page.
+  aicg config init|validate|launcher   Create, validate, or install a launcher for aicg.config.json without the page (--edition basic|advanced, --governance-tracking tracked|gitignored).
   aicg request [path] --text <request> Legacy one-line chat routing; prefer your coding agent with the AICG Skill.
 
 All AICG checks write a JSON report and return exit code 0 by default, including failed findings. Pass --enforce to a check command to return exit code 1 for failed findings. Initialization transactions still reject invalid writes.
@@ -100,7 +115,7 @@ Chat start:
   In an already governed project, say "update the governance framework". The Agent scans source and ownership, refreshes affected development guidance, previews and applies routine safe changes, then checks the result. It asks only about unresolved owner decisions or destructive/foreign-file conflicts.
 
 Bootstrap help (package resolution only at setup):
-  ${governanceBootstrapCommand({})}
+  ${BOOTSTRAP_HELP_COMMAND}
 Daily commands require an installed project-local or global AICG. If unavailable, stop and explicitly install it. Pinned bootstrap does not install a persistent CLI.
 
 --guided asks for AI coding tools first, governance artifact language second, and test-case format/location third, followed by project stage, technology stack confirmation or selection, the complete governance baseline and future AICG command style. It requires an interactive terminal and never turns --yes into implicit answers.
@@ -118,14 +133,15 @@ export const HELP_ZH = `AI 代码治理 CLI
   aicg handoff [路径]        输出交给 AI 编码助手继续完善治理的项目提示词。
 
 给 AI 编码助手（由对话驱动，不建议手敲）：
-  aicg init [路径] [--guided | --config answers.json | --clients all|客户端,...] [--locale zh-CN|en]
+  aicg init [路径] [--guided | --config answers.json | --clients all|客户端,...] [--edition basic|advanced] [--locale zh-CN|en] [--memory on|off] [--on-demand on|off]
                   [--yes] [--approve planHash] [--dry-run] [--family|--no-family] [--no-assist] [--review] [--adopt-foreign-governance]
                   [--assist codex|claude-code|cursor|deepseek|antigravity]
-  aicg check [路径] [--json] [--enforce]
+  aicg check [路径] [--json] [--enforce] [--summary]
   aicg handoff [路径] [--config aicg.config.json] [--locale zh-CN|en] [--json]
   aicg handoff [路径] --text "任务" [--assessment <relative-json>] --scope MODULE [--paths src/module.js] [--locale zh-CN|en] [--json]
     只读给出下一步，复用权威资料并指出模块内容缺口；不执行、不代替批准。
-  aicg sync [路径] [--dry-run] [--prune] [--approve planHash]
+  aicg sync [路径] [--dry-run] [--prune] [--refresh-memory] [--approve planHash] [--memory on|off] [--on-demand on|off] [--activate delivery-loop|anti-patterns|stack]
+  aicg companions [status|install|update] [--clients codex,antigravity] [--id <skill>] [--json]
   aicg doctor [路径] [--locale zh-CN|en] [--json] [--enforce]
   aicg team [路径] --config <相对路径.json> [--evidence <相对路径.json> [--enforce]] [--json]
   aicg team --guide [--locale <en|zh-CN>]
@@ -138,8 +154,8 @@ export const HELP_ZH = `AI 代码治理 CLI
 
   init          扫描仓库并初始化治理；客户端支持范围必须显式选择。--family 为编排仓及所有成员仓生成一个精确计划，全部成功才提交，任一失败则全部回滚。
                 docs/ai 下已有外部可执行治理时会在写入前停止；用 --adopt-foreign-governance 保留并登记为 user-owned，或不加该参数取消。
-  sync          从治理正典重新生成客户端适配器；--prune 与 --approve 配合可清掉过期受管文件。
-  doctor        检查本地环境并输出报告；同时覆盖原 assess / architecture / standards 的只读分类。
+  sync          从治理正典重新生成客户端适配器；--prune 与 --approve 配合可清掉过期受管文件；--refresh-memory 与 --approve 配合可安全生成或恢复 docs/memory/INDEX.json 结构索引。
+  doctor        检查本地环境、仓库前置条件、本地配套 Skill 动态发现及 contextHealth 上下文预算诊断。
   team          检查任务分工与审核后的答案。
   --assessment 由宿主 AI 自动理解原文并生成；缺失时要求宿主补充解读，禁止实施，无需用户选择语言或手写 JSON。
   route         按任务证据规划流程并建议已审批的项目 Agent 角色，不启动 Agent 或修改代码。
@@ -154,11 +170,19 @@ export const HELP_ZH = `AI 代码治理 CLI
   aicg delivery prepare [路径] --text <任务> [--assessment <relative-json>] --scope <模块标识> [--paths <csv>] [--yes]
   aicg delivery assess [路径] --text <任务> [--assessment <relative-json>] --scope <模块标识> [--paths <csv>] [--enforce]
           检查所选产物是否存在占位符、照搬内容、缺失章节与用例引用；结构就绪不等于验收通过。
-  aicg delivery test-case <init|validate|select|record> [路径] [--manifest <相对路径.json>] [--scope <标识>] [--output <相对路径>]
-  aicg delivery complete [路径] --work-unit <相对路径.json> --task-level L2 --approval-evidence <相对路径.json> --approve <planHash> [--verify <已发现命令>] [--json] [--enforce]
+  aicg delivery test-case <init|validate|select|record|verify|replay> [路径] [--manifest <相对路径.json>] [--scope <标识>] [--output <相对路径>]
+  aicg delivery complete [路径] --work-unit <相对路径.json> --task-level L2 --approval-evidence <相对路径.json> --approve <planHash> [--verify <已发现命令>] [--json] [--enforce] [--summary]
   aicg delivery hook <install|status> [路径] [--yes] [--json]
   aicg delivery release-check [路径] --type <bugfix|feature|major> [--evidence <相对路径.json>] [--json] [--enforce]
+  aicg evaluation compare [path] --base before.json --candidate after.json [--json] [--enforce]
   aicg evaluation golden-path <路径> --requirement <相对路径.json> [--architecture <相对路径.json>] [--matrix <相对路径.json>] [--probes <相对路径.json>] [--pack <标识>] [--agent <标识>] [--live-agent] [--output <相对路径>] [--json]
+  aicg evaluation locate . --evidence <file.json>
+  aicg evaluation develop . --evidence <file.json>
+  aicg evaluation counterexamples . --evidence <file.json>
+  aicg evaluation reproduce . --evidence <file.json> [--agent codex]
+  aicg evaluation architecture-delta . --evidence <file.json>
+  aicg evaluation coordinate . --evidence <file.json>
+  aicg evaluation measure . --evidence <file.json>
   aicg evaluation held-out <提供方根目录> [--output <相对路径>] [--json]   只读的 held-out 提供方评估；实跑需要显式授权。
   aicg candidate review [路径] [--json]   只读查看候选规则状态与下一个合法动作；该命令不会批准或提升任何候选。
   aicg candidate observe [路径] --text <观测> [--project <标识>] [--json]   把一次项目观测记录为候选；记录不等于批准。
@@ -169,7 +193,9 @@ export const HELP_ZH = `AI 代码治理 CLI
   session       持久化并检查可恢复的交付状态机。内置 Agent 条目仍为未验证状态，不会被隐式启用为可执行适配器。
   inspect       只读查看规范交付状态，不修改会话。
   work-unit     预览或校验一个垂直功能工作单元，只写本地报告，不启动 Agent。
-  test-case     创建和校验 schema v2 测试用例、生成最小 AI 执行包，并记录证据绑定结果。
+  test-case     replay 只读复核原始输出，verify 使用固定策略实跑用例，complete --receipt 在强制模式下核对凭证。
+                release-check 还要提供 --work-unit、--receipt、--acceptance 和 --enforce。
+                创建和校验 schema v2 测试用例、生成最小 AI 执行包，并记录证据绑定结果。
   complete      报告交付收尾；所选项目验证命令必须显式给出，工具不会自动推断。
   hook          安装或检查受管的 Git pre-commit 收尾门；安装必须带 --yes。
   release-check 应用分级发布验收策略；replay 需要对精确命令 planHash 批准。
@@ -191,7 +217,7 @@ export const HELP_ZH = `AI 代码治理 CLI
   已接入治理的旧项目，直接对 AI 说“更新治理框架”。Agent 检查源码与归属，更新受影响的开发规范，预览并应用常规安全变更，再复查结果；只有负责人决策缺失或涉及删除、迁移、外来文件冲突时才询问。
 
 高级设置：
-  固定版本启动帮助（仅在设置阶段解析包）：${governanceBootstrapCommand({})}
+  固定版本启动帮助（仅在设置阶段解析包）：${BOOTSTRAP_HELP_COMMAND}
   日常命令要求已安装项目本地或全局 AICG；缺少时停止并显式安装。固定版本启动不会安装持久 CLI。
   中文交互可使用 aicg init . --guided --locale zh-CN
 

@@ -3,7 +3,7 @@ import { sourceTokens } from './source-tokenizer.mjs';
 const DECLARATIONS = new Set(['class', 'function', 'const', 'let', 'var']);
 const STATEMENTS = new Set([...DECLARATIONS, 'export', 'import']);
 
-function afterGenerics(tokens, closes, start) {
+export function afterGenerics(tokens, closes, start) {
   if (tokens[start]?.value !== '<') return start;
   let depth = 0;
   for (let cursor = start; cursor < tokens.length; cursor += 1) {
@@ -47,8 +47,8 @@ export function implementationBodyAfter(tokens, closes, start) {
   return tokens[cursor]?.value === '{' && closes.has(cursor) ? cursor : -1;
 }
 
-export function publicDeclarations(content) {
-  const tokens = sourceTokens(content);
+export function publicDeclarations(content, options = {}) {
+  const tokens = sourceTokens(content, options);
   const depths = [];
   const closes = new Map();
   const stack = [];

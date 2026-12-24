@@ -4,3 +4,4 @@ export * from './repository-digest.mjs';
 export * from './certification.mjs';
 export * from './held-out.mjs';
 export * from './qualified-user.mjs';
+export { compareRuns } from './compare.mjs';

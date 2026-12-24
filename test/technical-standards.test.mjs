@@ -245,22 +245,18 @@ test('Maven dependency facts select Spring and MyBatis implementation Skills', (
   }
 });
 
-test('professional testing asks about simulated humans and recommends roles and real-user cohorts', (context) => {
+test('professional testing stays decoupled as an independent companion while preserving testing config defaults', (context) => {
   const root = fixture('professional-testing');
   context.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const registryIds = loadTechnicalStandardRegistry().standards.map((entry) => entry.id);
   assert.equal(registryIds.includes('professional-testing'), false);
   assert.equal(registryIds.includes('standard-skill-authoring'), false);
   const scan = scanProject(root);
-  const artifacts = buildArtifacts({ ...defaultConfig(scan), artifactLanguage: 'zh-CN' }, scan);
-  const skill = artifacts.find((artifact) => artifact.path === 'docs/ai/skills/professional-testing/SKILL.md');
-  const workflow = artifacts.find((artifact) => artifact.path === 'docs/ai/skills/professional-testing/references/workflow.md');
-  assert.ok(skill);
-  assert.ok(workflow);
-  assert.match(skill.content, /Do not contact, recruit, record, or compensate real users/);
-  assert.match(skill.content, /simulation never substitutes for real-user validation/);
-  assert.match(workflow.content, /simulated-human testing is requested/);
-  assert.match(workflow.content, /recommend roles\/cohorts without fabricating identities/);
+  const config = { ...defaultConfig(scan), artifactLanguage: 'zh-CN' };
+  assert.equal(config.testing.caseFormat, 'aicg-json-v2');
+  assert.equal(config.testing.humanPerspective, 'ask');
+  const artifacts = buildArtifacts(config, scan);
+  assert.equal(artifacts.some((artifact) => artifact.path.startsWith('docs/ai/skills/professional-testing/')), false);
 });
 
 test('full-owned reusable standards stay stable when project verification scripts change', (context) => {

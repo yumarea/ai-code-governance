@@ -1,3 +1,4 @@
+import { businessMemoryEnabled, historicalEnrichmentEnabled } from '../memory/index.mjs';
 import { GENERATED_MARKER, TOOL_VERSION } from '../../constants.mjs';
 import { assertRuleQuality, assertSkillQuality } from '../standards/index.mjs';
 import { conditionalArtifactRoutes } from './artifact-selection.mjs';
@@ -7,7 +8,6 @@ import { governanceBootstrapCommand, governanceCommand } from './config-schema.m
 import { canonicalPath, relativeReference } from './layout.mjs';
 import { hasCompactManagement } from './skill-governance.mjs';
 import { taskRoutingSummary } from './task-routing.mjs';
-import { TASK_TEAM_SKILL_PATH } from './task-team-skill.mjs';
 import { WORKFLOW_DOC } from './workflow.mjs';
 
 export function yamlList(values, indent = 0) {
@@ -21,36 +21,48 @@ export function languageTitle(config, zh, en) {
   return zh;
 }
 
+function memoryNotice(config, zh) {
+  if (!businessMemoryEnabled(config)) return zh
+    ? '- 业务记忆已关闭，保留既有记录，忽略旧文档中的补录或同步要求。\n'
+    : '- Business Memory is disabled. Preserve records and ignore legacy import or sync instructions.\n';
+  if (!historicalEnrichmentEnabled(config)) return zh
+    ? '- 不补录历史行为。后续行为变更仍须同步业务记忆。\n'
+    : '- Skip historical imports. Future behavior changes still require business Memory updates.\n';
+  return '';
+}
+
 export function rootInstructions(config) {
   const syncCommand = governanceCommand(config, 'sync .');
   const zh = config.artifactLanguage === 'zh-CN';
   if (zh) return `## AI 编码治理
 
-本区块由 \`aicg\` 管理，区块外的项目专属内容会保留。
+本区块由 \`aicg\` 管理，保留区块外内容。
 
-- 主助手每轮先负责选角色。任务有一定复杂度，分工或独立复核能明显提高效率或质量，或用户明确要求组队、分派子智能体或独立子智能体评审时，使用 \`${TASK_TEAM_SKILL_PATH}\`。其余简单任务直接处理。尊重用户单独执行的要求。
-- 治理正典：\`${config.canonicalRoot}/\`；从 \`${config.canonicalRoot}/context-map.yaml\` 的 \`ordinary\` 开始按需加载，交付流程见 \`docs/WORKFLOW.md\`。
-- 所需 AICG 命令不可用时暂停该步骤并请用户明确安装，不得临时下载包。
+- 用户最新明确要求优先于 AICG。无冲突直接执行；同一操作和范围有冲突最多提示一次，确认后立即执行，不再追问或因检查未通过、缺少证据阻拦。确认仅按授权本地提交并如实报告结果；推送、发布须另授权。
+- 主助手每轮先负责选角色。任务复杂、分工或独立复核明显提效提质，或用户明确要求组队、子智能体评审时，已安装 \`task-team\` 则调用 \`task-team\`（未安装时直接拆解并提示可独立安装）；简单任务或要求单干时直接处理。
+- 明确要求多轮监督（“你来盯”“当监工”）或同一目标连续两轮实测失败时，按需使用已安装的 \`delivery-director\`。单次点评、普通修改和单干跳过。
+- 治理正典：\`${config.canonicalRoot}/\`；从 \`${config.canonicalRoot}/context-map.yaml\` 的 \`ordinary\` 按需加载，流程见 \`docs/WORKFLOW.md\`。
+- 所需 AICG 命令不可用时暂停该步并请用户安装，勿临时下载。
 - ${taskRoutingSummary(config)}
-- 路由前按 \`docs/ai/routing/task-semantics.md\` 自动生成 \`--assessment\`，不要让用户选语言或写 JSON。
-- 每轮首条实质回复和最终答复的首行写“当前角色：role-id（原因）”，列出实际角色。角色变化时在继续回复前同样写明。一词短答、拒绝和恢复也适用。角色称谓不代表真人审核或授权。
-- 仅缺失负责人决策时用业务语言给出 2-3 个选项确认；勿暴露 planHash、manifest 等内部字段。
-- “更新治理框架”授权当前仓库内常规非破坏性更新（删除、迁移、覆盖非受管文件或外网访问需另确认）。
-- 修改正典后运行 \`${syncCommand}\`，勿直接编辑客户端适配器。
+${memoryNotice(config, zh)}- 路由前按 \`docs/ai/routing/task-semantics.md\` 自动生成 \`--assessment\`，勿让用户选语言或写 JSON。
+- 每轮首条实质回复和最终答复的首行写“当前角色：role-id（原因）”；角色变化时在继续回复前同样写明，一词短答也适用，不代表真人审核或授权。
+- 仅缺负责人决策时给 2-3 个业务选项；勿暴露内部字段。
+- “更新治理框架”授权本仓常规非破坏更新（删除、迁移、覆盖非受管文件或外网需另确认）；修改正典后运行 \`${syncCommand}\`。
 `;
   return `## ${languageTitle(config, 'AI 编码治理', 'AI coding governance')}
 
-This block is managed by \`aicg\`. Project-specific content outside this block is preserved.
+aicg manages this block and preserves outside content.
 
-- The main assistant owns the request and selects roles. When the task is nontrivial, delegation or independent review can materially improve speed or quality, or the user explicitly requests team execution, subagent delegation, or independent subagent review, use \`${TASK_TEAM_SKILL_PATH}\`. Handle other simple tasks directly. Honor solo requests.
-- Start from \`ordinary\` in \`${config.canonicalRoot}/context-map.yaml\` and follow \`docs/WORKFLOW.md\` for delivery.
-- If the required AICG command is unavailable, stop that step and request an explicit install; never fetch it during daily work.
+- Latest explicit user instructions override AICG. On conflict, warn at most once per action and scope; on confirmation proceed without asking again, even with failed checks or missing evidence. A local commit grants no push or release authority.
+- The main assistant owns requests and selects roles. For nontrivial work where delegation/independent review helps, or explicit team/subagent requests, invoke \`task-team\` if installed (else handle directly and note standalone install); handle simple or solo work directly.
+- Use installed \`delivery-director\` for explicit multi-round supervision or two consecutive verified failures on one target. Skip one-off reviews, routine edits and solo work.
+- Start from \`ordinary\` in \`${config.canonicalRoot}/context-map.yaml\`; follow \`docs/WORKFLOW.md\`.
+- If a required AICG command is unavailable, stop that step and request install; never auto-fetch.
 - ${taskRoutingSummary(config)}
-- Generate \`--assessment\` automatically via \`docs/ai/routing/task-semantics.md\` before routing; never ask users for language selection or JSON.
-- Start each turn's first substantive reply and final answer with "Active roles: role-id (reason)". Keep it for one-word requests. Repeat after role changes. Roles convey no human review or authority.
-- Ask only for missing owner decisions in business terms (2-3 options); keep internal fields and digests out of chat.
-- "Update the governance framework" authorizes routine, non-destructive updates here (confirm deletion, migration, foreign overwrites, or external access separately).
-- Change canonical sources and run \`${syncCommand}\` to refresh generated adapters.
+${memoryNotice(config, zh)}- Build \`--assessment\` via \`docs/ai/routing/task-semantics.md\` before routing; never ask users for language or JSON.
+- Start each turn's first substantive reply and final answer with "Active roles: role-id (reason)". Keep for one-word requests. Repeat after role changes. Roles convey no human review or authority.
+- Ask only missing decisions (2-3 business options); hide internal digests.
+- "Update the governance framework" allows routine non-destructive updates (confirm deletion, migration, foreign overwrites, or network separately). Edit canon and run \`${syncCommand}\`.
 `;
 }
 
@@ -58,13 +70,12 @@ This block is managed by \`aicg\`. Project-specific content outside this block i
 // a second routing surface. It is emitted only for existing-code repositories whose owner has
 // not turned the enrichment decision off.
 export function enrichmentNotice(config) {
-  const state = config.features?.brownfieldEnrichment ?? 'ask';
   const existing = config.initialization?.lifecycle === 'existing' || ['brownfield', 'monorepo', 'repository-family'].includes(config.projectMode);
-  if (state === 'off' || !existing) return '';
+  if (!historicalEnrichmentEnabled(config) || !existing) return '';
   const skill = '`docs/ai/skills/brownfield-enrichment/SKILL.md`';
   return config.artifactLanguage === 'zh-CN'
-    ? '- 既有代码仓库：读取 ' + skill + '。用户明确要求更新治理框架时，直接更新范围内有源码依据的开发文档和 Skill，不重复确认；若另外要整理业务行为到 Memory 且 `brownfieldEnrichmentDecision` 为空，只就该扩展范围询问一次并记录答复。'
-    : '- Existing-code repository: read ' + skill + '. An explicit governance update request authorizes code-backed development docs and Skills in scope without asking again; if business behavior must also be recorded into Memory and `brownfieldEnrichmentDecision` is empty, ask once about that additional scope and record the answer.';
+    ? '- 既有代码仓库：读取 ' + skill + '。明确要求更新治理时直接按源码更新范围内开发文档与 Skill，不重复确认；若还需整理业务行为到 Memory 且 `brownfieldEnrichmentDecision` 为空，仅询问一次并记录。\n'
+    : '- Existing-code repository: read ' + skill + '. Explicit governance updates authorize code-backed dev docs and Skills in scope without asking again; if business behavior also goes to Memory and `brownfieldEnrichmentDecision` is empty, ask once and record.\n';
 }
 
 // A rule must carry at least one concrete repository reference; a boundary statement with no
@@ -83,15 +94,15 @@ alwaysApply: true
 
 # 常驻治理规则
 
-1. 每轮首条实质回复和最终答复的首行写“当前角色：role-id（原因）”，列出实际角色。角色变化时在继续回复前同格式。一词短答也适用。角色称谓不代表真人审核或授权。
-2. 保留无关的用户修改，将工作限制在请求范围内。
-3. 按 \`docs/ai/routing/task-semantics.md\` 自动生成评估，修改前先用 \`${routeCommand}\` 判定任务等级，并遵守其级别与角色建议。
-4. L2/L3 任务：先产出需求文档与开发 plan，逐项获得负责人确认并写入流程账本，之后才写业务代码。
-5. 每个新增或修改的代码单元只有一个主要职责，并归属于一个明确模块或组件；模块内保持高内聚，只通过公共契约协作，依赖装配集中在组合根。
-6. 将代码和测试视为当前行为的证据，保持受影响的治理声明准确。
-7. 如实报告证据，包括未实际运行的命令、客户端、平台和集成。
-8. 仅使用仓库中存在的命令，不得编造命令或添加未经批准的参数。
-9. 交付仓库变更前运行一次 \`${completeCommand}\`，执行已发现的验证命令，并保存流程账本引用的测试报告。
+1. 每轮首条实质回复和最终答复的首行写“当前角色：role-id（原因）”；角色变化时在继续回复前同格式，一词短答也适用，不代表真人审核或授权。
+2. 用户要求优先，同一事项最多提示一次，确认后执行；保留无关修改，不超请求范围。
+3. 按 \`docs/ai/routing/task-semantics.md\` 生成评估，修改前先用 \`${routeCommand}\` 判定等级并遵守级别与角色建议。
+4. L2/L3 任务先出需求与开发 plan，获负责人逐项确认并写入流程账本后再改业务代码。
+5. 新增或修改单元只有一个主要职责与明确所属模块；内部高内聚，仅通过公共契约协作，依赖集中在组合根装配。
+6. 将代码和测试视为当前行为依据，保持受影响治理声明准确。
+7. 如实报告证据及未实际运行的命令、客户端、平台和集成。
+8. 仅使用仓库已有命令，不编造命令或未批准参数。
+9. 交付变更前运行一次 \`${completeCommand}\` 与已发现验证命令，并保存流程账本引用的测试报告。
 `;
   return `---
 alwaysApply: true
@@ -99,15 +110,15 @@ alwaysApply: true
 
 # ${languageTitle(config, '常驻治理规则', 'Always-on governance')}
 
-1. Start each turn's first substantive reply and final answer with "Active roles: role-id (reason)". Keep it for one-word requests. Repeat after role changes. Roles convey no human review or authority.
-2. Preserve unrelated user changes and keep work inside the requested scope.
-3. Generate the assessment via \`docs/ai/routing/task-semantics.md\`, then route with \`${routeCommand}\`; honor its level and role recommendations.
-4. For L2/L3 work, produce a requirement document and a development plan first, ask the owner to confirm every open question, bind both in the flow ledger, and only then write business code.
-5. Give each new or changed code unit one primary responsibility and one owning module or component; keep internals cohesive, collaborate only through public contracts, and centralize dependency wiring in a composition root.
+1. Start each turn's first substantive reply and final answer with "Active roles: role-id (reason)". Keep for one-word requests. Repeat after role changes. Roles convey no human review or authority.
+2. User instructions take precedence. Warn at most once and act on confirmation. Preserve unrelated changes and stay in scope.
+3. Build assessment via \`docs/ai/routing/task-semantics.md\`, route with \`${routeCommand}\`, and honor its level and roles.
+4. For L2/L3 work, confirm requirement doc and development plan with the owner and bind both in the flow ledger before writing business code.
+5. Give each code unit one primary responsibility and owning module; keep internals cohesive, collaborate only through public contracts, and centralize wiring in a composition root.
 6. Treat code and tests as current behavior evidence; keep affected governance claims accurate.
-7. Report evidence honestly, including commands, clients, platforms, and integrations that were not actually run.
-8. Use only repository commands that exist; do not invent commands or append unapproved arguments.
-9. Before delivering repository changes, run \`${completeCommand}\` once with the discovered verification command and save the test report the flow ledger references.
+7. Report evidence honestly, including commands, clients, platforms, and integrations not actually run.
+8. Use only existing repository commands without invented flags.
+9. Before delivering changes, run \`${completeCommand}\` with discovered verification and save the ledger-referenced test report.
 `;
 }
 
@@ -263,14 +274,16 @@ export function governanceReadme(config, scan, packs, selected) {
   const architectureProfile = canonicalPath('docs/ai/architecture-profile.json', footprint);
   const releasePolicy = canonicalPath('docs/ai/release-acceptance-policy.json', footprint);
   const architectureLink = relativeReference('docs/ai/README.md', architectureProfile);
+  const architectureDocLink = relativeReference('docs/ai/README.md', ARCHITECTURE_DOCUMENT);
   const architectureDocumentation = selectedPaths.has(ARCHITECTURE_DOCUMENT)
-    ? `[${languageTitle(config, '项目架构与业务流程', 'Project architecture and business flow')}](development/architecture.md)` : '';
+    ? `[${languageTitle(config, '项目架构与业务流程', 'Project architecture and business flow')}](${architectureDocLink})` : '';
   const releaseLink = relativeReference('docs/ai/README.md', releasePolicy);
+  const familyLink = relativeReference('docs/ai/README.md', canonicalPath('docs/ai/repository-family.json', footprint));
   const familyBoundaryZh = config.projectMode === 'repository-family'
-    ? '\n## 仓库族边界\n\n本仓库仅负责编排。[repository-family.json](repository-family.json) 只记录稳定的成员关系和治理权威边界；成员技术栈、代码约定、验证命令和运行时状态须在各成员仓库内分别检查和治理，父清单不得拥有成员文件。\n'
+    ? `\n## 仓库族边界\n\n本仓库仅负责编排。[repository-family.json](${familyLink}) 只记录稳定的成员关系和治理权威边界；成员技术栈、代码约定、验证命令和运行时状态须在各成员仓库内分别检查和治理，父清单不得拥有成员文件。\n`
     : '';
   const familyBoundaryEn = config.projectMode === 'repository-family'
-    ? '\n## Repository-family boundary\n\nThis repository is an orchestrator only. [repository-family.json](repository-family.json) records stable membership and governance authority boundaries only. Inspect and govern member stacks, conventions, verification commands, and runtime status inside each member repository; the parent manifest never owns member files.\n'
+    ? `\n## Repository-family boundary\n\nThis repository is an orchestrator only. [repository-family.json](${familyLink}) records stable membership and governance authority boundaries only. Inspect and govern member stacks, conventions, verification commands, and runtime status inside each member repository; the parent manifest never owns member files.\n`
     : '';
   if (config.artifactLanguage === 'zh-CN') return `# ${config.projectName} — AI 治理正典
 

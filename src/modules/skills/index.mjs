@@ -2,3 +2,4 @@ export { discoverSkills, readSkillManifest, serializeSkillDiscovery } from './di
 export { decideSkillCandidates, validateSkillDecision, validateApprovedAgentTeam } from './decisions.mjs';
 export { adaptiveDecisionEvidenceHash, reconcileAdaptiveDecisions, validateAdaptiveDecisions } from './adaptive-decisions.mjs';
 export { compileDevelopmentDocument, humanDocumentFromSkill, buildProjectDocumentSkills, retainedHumanDocument, migrateHumanDocument } from './document-derived.mjs';
+export { defaultLocalSkillRoots, discoverLocalSkills, findLocalSkill, parseLocalSkillFrontmatter, recommendLocalSkillsForTask, resolveTaskExecutionMode } from './local-skills.mjs';

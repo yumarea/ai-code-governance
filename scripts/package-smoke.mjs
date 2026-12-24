@@ -97,24 +97,28 @@ try {
     assert.ok(fs.readFileSync(asset, 'utf8').length > 0);
   }
 
-  for (const relative of ['assets/config-ui/index.html', 'assets/config-ui/app.js', 'assets/config-ui/locale.mjs', 'assets/config-ui/messages.mjs', 'assets/config-ui/style.css', 'assets/config-ui/selector.css', 'assets/registries/bundled-skills-registry.json', 'scripts/postinstall-open-config.mjs']) {
+  for (const relative of ['assets/config-ui/index.html', 'assets/config-ui/app.js', 'assets/config-ui/locale.mjs', 'assets/config-ui/messages.mjs', 'assets/config-ui/style.css', 'assets/config-ui/selector.css', 'assets/registries/companion-skills-registry.json', 'scripts/postinstall-open-config.mjs']) {
     assert.ok(fs.statSync(path.join(installedRoot, relative)).isFile(), `missing installed configuration UI asset: ${relative}`);
   }
-  for (const skillId of ['task-team', 'skill-authoring', 'professional-testing', 'project-memory', 'brownfield-onboarding', 'release-acceptance', 'next-ai-draw-io']) {
-    assert.ok(fs.statSync(path.join(installedRoot, 'assets/skills', skillId, 'SKILL.md')).isFile(), `missing bundled skill snapshot: ${skillId}`);
-  }
+  assert.equal(fs.existsSync(path.join(installedRoot, 'assets/skills')), false, 'installed package must not bundle static skill snapshots');
   const installedCommand = runNpm(['exec', '--prefix', installDirectory, '--', 'aicg', '--version']);
   assert.equal(installedCommand.stdout.trim(), packageVersion);
   const installedSkill = fs.readFileSync(path.join(installedRoot, 'SKILL.md'), 'utf8');
-  const taskTeamAsset = path.join(installedRoot, 'assets/skills/task-team');
-  const taskTeamCanonical = path.join(projectDirectory, 'docs/ai/skills/task-team');
-  assert.match(installedSkill, /assets\/skills\/task-team\/SKILL\.md/);
-  const guideOptions = { cwd: projectDirectory };
-  const englishGuide = run(process.execPath, [installedBin, 'team', '--guide'], guideOptions).stdout;
-  const chineseGuide = run(process.execPath, [installedBin, 'team', '--guide', '--locale', 'zh-CN'], guideOptions).stdout;
+  assert.match(installedSkill, /task-team/);
+  assert.equal(installedSkill.includes('assets/skills/task-team/SKILL.md'), false);
+  const smokeHome = path.join(fixture, 'smoke-home');
+  const emptySmokeHome = path.join(fixture, 'empty-smoke-home');
+  const localTaskTeam = path.join(smokeHome, '.agents/skills/task-team/SKILL.md');
+  fs.mkdirSync(path.dirname(localTaskTeam), { recursive: true });
+  fs.mkdirSync(emptySmokeHome, { recursive: true });
+  fs.writeFileSync(localTaskTeam, '---\nname: task-team\ndescription: Smoke test standalone task-team.\n---\n# Task Team\n');
+  const englishGuide = run(process.execPath, [installedBin, 'team', '--guide'], { cwd: projectDirectory, env: { ...process.env, HOME: smokeHome, USERPROFILE: smokeHome } }).stdout;
+  const chineseGuide = run(process.execPath, [installedBin, 'team', '--guide', '--locale', 'zh-CN'], { cwd: projectDirectory, env: { ...process.env, HOME: smokeHome, USERPROFILE: smokeHome } }).stdout;
   for (const guide of [englishGuide, chineseGuide]) {
-    assert.equal(fs.realpathSync.native(guide.trimEnd().split('\n').at(-1)), fs.realpathSync.native(path.join(taskTeamAsset, 'SKILL.md')));
+    assert.equal(fs.realpathSync.native(guide.trimEnd().split('\n').at(-1)), fs.realpathSync.native(localTaskTeam));
   }
+  const missingGuide = run(process.execPath, [installedBin, 'team', '--guide'], { cwd: projectDirectory, env: { ...process.env, HOME: emptySmokeHome, USERPROFILE: emptySmokeHome } }).stdout;
+  assert.match(missingGuide, /not installed locally/i);
   const guideBody = (guide) => guide.trimEnd().split('\n').slice(0, -1).join('\n');
   for (const content of [installedSkill, guideBody(englishGuide), guideBody(chineseGuide)]) {
     assert.doesNotMatch(content, /(?:\/Users\/|\/home\/|[A-Za-z]:\\Users\\)[^\s]/i);
@@ -142,13 +146,9 @@ try {
   const generatedAgents = fs.readFileSync(agentsPath, 'utf8');
   const defaultTeamLine = generatedAgents.split('\n').find((line) => line.includes('主助手每轮先负责选角色。'));
   assert.ok(defaultTeamLine, 'initialized project must route simple tasks directly');
-  assert.match(defaultTeamLine, /组队.*`docs\/ai\/skills\/task-team\/SKILL\.md`/);
-  const adapter = fs.readFileSync(path.join(projectDirectory, '.agents/skills/task-team/SKILL.md'), 'utf8');
-  assert.match(adapter, /^name: task-team$/m);
-  assert.match(adapter, /`docs\/ai\/skills\/task-team\/SKILL\.md`/);
-  for (const relative of ['SKILL.md', 'references/workflow.md', 'references/aicg.md', 'assets/task-record.md', 'assets/team-plan.json', 'assets/team-receipt.json', 'LICENSE']) {
-    assert.deepEqual(fs.readFileSync(path.join(taskTeamCanonical, relative)), fs.readFileSync(path.join(taskTeamAsset, relative)));
-  }
+  assert.match(defaultTeamLine, /组队.*`task-team`/);
+  assert.equal(fs.existsSync(path.join(projectDirectory, 'docs/ai/skills/task-team')), false);
+  assert.equal(fs.existsSync(path.join(projectDirectory, '.agents/skills/task-team')), false);
   assert.doesNotMatch(generatedAgents, /(?:\/Users\/|\/home\/|[A-Za-z]:\\Users\\)[^\s]/i);
 
   // Model the pre-policy managed entrypoint with the hash an existing project would record.
@@ -161,10 +161,6 @@ try {
   const previousAgents = previousManifest.files.find((entry) => entry.path === 'AGENTS.md');
   assert.equal(previousAgents.ownership, 'managed-block');
   previousAgents.sha256 = managedContentHash(beforePolicy, previousAgents.ownership);
-  const isTeamSkill = (entry) => entry.path.startsWith('docs/ai/skills/task-team/') || entry.path === '.agents/skills/task-team/SKILL.md';
-  previousManifest.files = previousManifest.files.filter((entry) => !isTeamSkill(entry));
-  fs.rmSync(taskTeamCanonical, { recursive: true });
-  fs.rmSync(path.join(projectDirectory, '.agents/skills/task-team'), { recursive: true });
   fs.writeFileSync(agentsPath, beforePolicy);
   fs.writeFileSync(manifestPath, JSON.stringify(previousManifest));
   run(process.execPath, [installedBin, 'sync', projectDirectory, '--dry-run']);
@@ -172,8 +168,7 @@ try {
   run(process.execPath, [installedBin, 'sync', projectDirectory]);
   const upgradedAgents = projectNote + generatedAgents + additionalNote;
   assert.equal(fs.readFileSync(agentsPath, 'utf8'), upgradedAgents);
-  assert.deepEqual(fs.readFileSync(path.join(taskTeamCanonical, 'SKILL.md')), fs.readFileSync(path.join(taskTeamAsset, 'SKILL.md')));
-  assert.ok(fs.statSync(path.join(projectDirectory, '.agents/skills/task-team/SKILL.md')).isFile());
+  assert.equal(fs.existsSync(path.join(projectDirectory, '.agents/skills/task-team/SKILL.md')), false);
   run(process.execPath, [installedBin, 'sync', projectDirectory]);
   assert.equal(fs.readFileSync(agentsPath, 'utf8'), upgradedAgents);
 

@@ -1,3 +1,5 @@
+import { computeRevisionTag } from './runtime-correlation.mjs';
+
 /**
  * Client Skill discovery is one directory deep: `<skill root>/<name>/SKILL.md`. The canonical
  * tree may organize a family into a group (`docs/ai/skills/standards/<id>/SKILL.md`), but that
@@ -45,5 +47,6 @@ export function skillAdapterContent(canonicalPath, canonicalContent) {
   const name = frontmatter[1].match(/^name:\s*(.+)$/m)?.[1]?.trim();
   const description = extractFrontmatterDescription(frontmatter[1]);
   if (!name || !description) throw new Error(`Skill is missing name or description: ${canonicalPath}`);
-  return `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n\nRead the complete Skill at \`${canonicalPath}\` before performing this task. This file is a generated discovery adapter; edit the canonical Skill only.\n`;
+  const adapterRev = computeRevisionTag('adapter', `${canonicalPath}:${name}`);
+  return `---\nname: ${name}\ndescription: ${description}\nadapter_revision: ${adapterRev}\n---\n\n# ${name}\n\nRead the complete Skill at \`${canonicalPath}\` before performing this task. This file is a generated discovery adapter; edit the canonical Skill only.\n`;
 }

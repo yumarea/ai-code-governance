@@ -192,7 +192,7 @@ test('an exact add decision safely promotes a convention seed into a routed mana
     skills: [{ id: candidate.id, action: 'add', evidenceHash: adaptiveDecisionEvidenceHash(candidate) }],
     roles: [],
   };
-  assert.deepEqual(artifactDefinitions(config, refreshedScan).find((entry) => entry.path === candidate.skill)?.routeProfiles, ['behavior_change:project_conventions']);
+  assert.deepEqual(artifactDefinitions(config, refreshedScan).find((entry) => entry.path === candidate.skill)?.routeProfiles, ['behavior_change:project_conventions_api_client']);
   assert.ok(selectedArtifactDefinitions(config, refreshedScan).some((entry) => entry.path === candidate.skill));
   write(root, candidate.skill, `${seedContent}\nowner change\n`);
   const rejectedPlan = planArtifacts(root, buildArtifacts(config, refreshedScan));
@@ -247,6 +247,105 @@ test('a single-file component excerpt starts at its script block, not a long tem
   assert.match(shape.body, /const value/);
   assert.doesNotMatch(shape.body, /^<template>/);
   fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('adopted project conventions route per surface on demand without loading full project-conventions.json', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-conventions-budget-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  write(root, 'package.json', JSON.stringify({ name: 'sample-portal', scripts: { test: 'node --test' } }));
+  const sampleFiles = [
+    'src/services/orders.ts', 'src/services/billing.ts', 'src/services/catalog.ts',
+    'src/store/ordersStore.ts', 'src/store/billingStore.ts',
+    'src/pages/OrdersPage.tsx', 'src/pages/BillingPage.tsx',
+    'src/components/OrderCard.tsx', 'src/components/BillingCard.tsx',
+  ];
+  for (const relative of sampleFiles) {
+    write(root, relative, `export function handle${path.basename(relative, path.extname(relative))}() {\n  return true;\n}\n`);
+  }
+
+  for (const footprint of ['compact', 'preserve']) {
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), `aicg-conv-${footprint}-`));
+    t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+    write(repo, 'package.json', JSON.stringify({ name: 'sample-portal', scripts: { test: 'node --test' } }));
+    for (const relative of sampleFiles) {
+      write(repo, relative, `export function handle${path.basename(relative, path.extname(relative))}() {\n  return true;\n}\n`);
+    }
+    const scan = scanProject(repo, { probeEnvironment: false });
+    const memory = scanProjectMemoryFacts(scan);
+    const candidates = discoverProjectConventionCandidates(scan, memory).candidates;
+    assert.ok(candidates.length >= 5, `expected layout + 4 surfaces, got ${candidates.length}`);
+
+    // 1. No adopted conventions: index is generated, not routed in context-map.yaml.
+    const noneConfig = {
+      ...defaultConfig(scan),
+      clients: ['codex'],
+      governanceFootprint: footprint,
+      adaptiveDecisions: { schemaVersion: 1, skills: reconcileAdaptiveDecisions(candidates, []), roles: [] },
+    };
+    const noneArtifacts = buildArtifacts(noneConfig, scan);
+    const indexPath = footprint === 'compact' ? '.ai-governance/state/project-conventions.json' : 'docs/ai/project-conventions.json';
+    assert.ok(noneArtifacts.some((artifact) => artifact.path === indexPath));
+    const noneMap = noneArtifacts.find((artifact) => artifact.path === 'docs/ai/context-map.yaml').content;
+    assert.equal(noneMap.includes('project-conventions.json'), false);
+    assert.equal(noneMap.includes('project_conventions'), false);
+
+    // 2. Multiple adopted conventions: each surface gets its own condition; index stays unrouted and budget stays <= 7000.
+    const multiConfig = {
+      ...noneConfig,
+      adaptiveDecisions: {
+        schemaVersion: 1,
+        skills: reconcileAdaptiveDecisions(candidates, candidates.map((entry) => ({ id: entry.id, action: 'add' }))),
+        roles: [],
+      },
+    };
+    applyArtifactPlan(repo, planArtifacts(repo, buildArtifacts(multiConfig, scan)));
+    assert.equal(fs.existsSync(path.join(repo, indexPath)), true);
+    const contextMap = fs.readFileSync(path.join(repo, 'docs/ai/context-map.yaml'), 'utf8');
+    assert.equal(contextMap.includes('project-conventions.json'), false);
+    for (const expectedCondition of [
+      'project_conventions_layout:',
+      'project_conventions_services:',
+      'project_conventions_state:',
+      'project_conventions_screens:',
+      'project_conventions_components:',
+    ]) {
+      assert.ok(contextMap.includes(`      ${expectedCondition}`), `missing ${expectedCondition} in ${footprint} context-map`);
+    }
+    // Every adopted Skill is referenced once (no duplicates) and points to project-conventions.json on demand.
+    for (const candidate of candidates) {
+      const matches = contextMap.split(candidate.skill).length - 1;
+      assert.equal(matches, 1, `expected ${candidate.skill} once in context-map, found ${matches}`);
+      const skillBody = fs.readFileSync(path.join(repo, candidate.skill), 'utf8');
+      assert.match(skillBody, /project-conventions\.json/);
+    }
+
+    const checked = checkProject(scanProject(repo, { probeEnvironment: false }));
+    assert.equal(checked.ok, true, JSON.stringify(checked.errors));
+    assert.equal(checked.telemetry.context.declared.profile, 7000);
+    assert.ok(
+      checked.telemetry.context.conditional.effectiveSingleConditionTokens <= 7000,
+      `expected single-condition tokens <= 7000, got ${checked.telemetry.context.conditional.effectiveSingleConditionTokens}`,
+    );
+    assert.equal(checked.warnings.some((warning) => warning.includes('project-conventions.json')), false);
+
+    // 3. Legacy route warning + non-destructive migration via planArtifacts.
+    const legacyMap = contextMap.replace(
+      '    conditional:\n',
+      `    conditional:\n      project_conventions:\n        # Owner convention note\n        - ${indexPath}\n        - ${candidates[0].skill}\n        - docs/custom-conventions.md\n`,
+    );
+    write(repo, 'docs/ai/context-map.yaml', legacyMap);
+    const legacyCheck = checkProject(scanProject(repo, { probeEnvironment: false }));
+    assert.ok(legacyCheck.warnings.some((warning) => warning.includes('project-conventions.json') && warning.includes('context budget')));
+
+    const migrationPlan = planArtifacts(repo, buildArtifacts(multiConfig, scanProject(repo, { probeEnvironment: false })));
+    assert.deepEqual(migrationPlan.conflicts, []);
+    applyArtifactPlan(repo, migrationPlan);
+    const migratedMap = fs.readFileSync(path.join(repo, 'docs/ai/context-map.yaml'), 'utf8');
+    assert.match(migratedMap, /# Owner convention note/);
+    assert.match(migratedMap, /docs\/custom-conventions\.md/);
+    assert.equal(migratedMap.includes('project-conventions.json'), false);
+    assert.equal(migratedMap.split(candidates[0].skill).length - 1, 1);
+  }
 });
 
 test('a Chinese convention candidate names its evidence scope so adoption passes the quality gate', (t) => {

@@ -1,3 +1,4 @@
+import { applyFeatureOptions } from '../feature-options.mjs';
 import path from 'node:path';
 import { scanProjectMemoryFacts } from '../../modules/memory/index.mjs';
 import { discoverProjectConventionCandidates } from '../../modules/standards/index.mjs';
@@ -9,7 +10,7 @@ import { buildArtifacts, defaultConfig, prepareSkillGovernancePlan, refreshSkill
 import { buildApprovedProjectAgentTeam, proposeProjectAgentTeam, validateApprovedProjectAgentTeam } from '../../project-agent-team.mjs';
 import { canonicalPath } from '../../modules/governance/index.mjs';
 import { adaptiveDecisionEvidenceHash, decideSkillCandidates, discoverSkills, reconcileAdaptiveDecisions, serializeSkillDiscovery, validateAdaptiveDecisions } from '../../modules/skills/index.mjs';
-import { isSafeRelative, sha256, stableJson } from '../../shared/index.mjs';
+import { isSafeRelative, sha256, stableJson, withRuntimeVector } from '../../shared/index.mjs';
 import { allBuiltInClientIds, selectedSkillDirectories, governanceRoots, inferClientScopeFromRepository, loadCuratedSkillRecords } from '../../catalogs/index.mjs';
 import { BUSINESS_CONSTRAINT_SKILL_PATH } from '../../modules/governance/business-constraints.mjs';
 import { applyArtifactPlan, planArtifacts, restoreUserOwnedLink } from '../../managed-files.mjs';
@@ -24,6 +25,7 @@ import { buildGreenfieldLayoutArtifacts } from '../../modules/repository/greenfi
 import { readBoundedRepositoryFile, readJson, readText, writeGateReport } from '../../adapters/filesystem/index.mjs';
 import { usageError } from '../../kernel/index.mjs';
 import { assertManagedArchitectureConfigTrusted, clientSupportFromClients, loadExistingConfig, mergeConfig, normalizeClientSupport, printScan } from '../shared.mjs';
+import { assertPublicAdvancedCapability, resolveActiveRuntimeVector } from '../capability-loader.mjs';
 import { rollbackSnapshot, restoreRollbackSnapshot } from '../../modules/governance/artifact-rollback.mjs';
 import { reviewGeneratedGovernance } from '../../modules/governance/post-generation-review.mjs';
 import { buildGovernanceHandoff } from '../../modules/governance/handoff-prompt.mjs';
@@ -271,11 +273,13 @@ export async function prepareInit(target, options, { allowDefaults = false, supp
   let codeDocumentationPolicyExplicit = existing?.codeDocumentationPolicy !== undefined;
   let decisionSource = existing?.initialization?.source ?? (existing?.initialization?.lifecycle ? 'existing-governance' : null);
   let topologyMigrationDecisionExplicit = false;
+  let editionExplicit = Boolean(options.edition !== undefined);
   let prompted = false;
   if (options.config || suppliedConfig) {
     const supplied = suppliedConfig ?? readJson(path.resolve(options.config));
     if (Object.hasOwn(supplied, 'adaptiveDecisions') && (!existing?.adaptiveDecisions || stableJson(supplied.adaptiveDecisions) !== stableJson(existing.adaptiveDecisions))) throw usageError('adaptiveDecisions must come from the trusted managed config; submit new decisions through adaptiveGovernance and exact approval.');
     if (supplied.codeDocumentationPolicy !== undefined) codeDocumentationPolicyExplicit = true;
+    if (supplied.edition !== undefined) editionExplicit = true;
     if (supplied.initialization?.lifecycle !== undefined) topologyMigrationDecisionExplicit = true;
     if (!options.yes && !allowDefaults) requireConfiguredChoices(supplied);
     const { initialClassification: _ignoredClassification, architecture: _ignoredArchitecture, projectMode: _ignoredProjectMode, ...safeSupplied } = supplied;
@@ -289,6 +293,16 @@ export async function prepareInit(target, options, { allowDefaults = false, supp
     if (safeSupplied.initialization?.lifecycle !== undefined && !sameInitialization(existing?.initialization, safeSupplied.initialization)) {
       decisionSource = 'config';
     }
+  }
+  if (options.edition !== undefined) {
+    if (!['basic', 'advanced'].includes(options.edition)) throw usageError('--edition must be basic or advanced.');
+    config = { ...config, edition: options.edition };
+  }
+  if (options['governance-tracking'] !== undefined) {
+    if (!['tracked', 'gitignored'].includes(options['governance-tracking'])) {
+      throw usageError('--governance-tracking must be tracked or gitignored.');
+    }
+    config = { ...config, governanceTracking: options['governance-tracking'] };
   }
   if (options.clients) {
     const clients = clientsFromOption(options.clients);
@@ -348,6 +362,7 @@ export async function prepareInit(target, options, { allowDefaults = false, supp
     }
   }
   config = { ...config, projectMode: scan.projectMode, projectName: scan.projectName, toolVersion: TOOL_VERSION, invocationMode: config.invocationMode ?? 'npm-exec-pinned' };
+  if (options.memory || options['on-demand']) config = applyFeatureOptions(config, options);
   if (options['no-assist']) config.features.aiAssist = false;
   if (options.assist) config.features.aiAssist = true;
   if (options.assist && !config.clients.includes(options.assist)) {
@@ -361,6 +376,7 @@ export async function prepareInit(target, options, { allowDefaults = false, supp
   if (topologyMigrationRequired) {
     config = {
       ...config,
+      ...(scan.projectMode === 'repository-family' && !editionExplicit ? { edition: 'advanced' } : {}),
       initialClassification: {
         codebase: currentAssessment.codebase,
         implementationBoundary: currentAssessment.implementationBoundary,
@@ -463,8 +479,18 @@ export async function prepareInit(target, options, { allowDefaults = false, supp
     };
     validateConfig(config);
   }
-  const artifacts = buildArtifacts(config, scan);
-  const plan = planArtifacts(scan.root, artifacts, { force: options.force, replaceExisting: options.replaceExisting, rebaseline: options.rebaseline === true, migrateLinks: options['migrate-links'], adoptForeignGovernance });
+  const runtimeVector = await resolveActiveRuntimeVector(scan.root, config);
+  const { artifacts, plan } = withRuntimeVector(runtimeVector, () => {
+    const builtArtifacts = buildArtifacts(config, scan);
+    const plannedArtifacts = planArtifacts(scan.root, builtArtifacts, {
+      force: options.force,
+      replaceExisting: options.replaceExisting,
+      rebaseline: options.rebaseline === true,
+      migrateLinks: options['migrate-links'],
+      adoptForeignGovernance,
+    });
+    return { artifacts: builtArtifacts, plan: plannedArtifacts };
+  });
   if (detectedForeignGovernance.length > 0 && !adoptForeignGovernance) {
     const zh = config.interactionLanguage === 'zh-CN';
     const listed = detectedForeignGovernance.slice(0, 8).join(', ');
@@ -488,19 +514,22 @@ export async function prepareInit(target, options, { allowDefaults = false, supp
     plan.contextCost = { ordinary: { files: 3, estimatedTokens: Math.ceil([...ordinary, ordinaryMap].join('\n').length / 4) }, management: config.skillDiscovery?.artifactPlan?.cost ?? { increment: { files: 0, bytes: 0, managementProfileTokens: 0, alwaysRuleTokens: 0 } }, advisories: adaptive.summary.budgetAdvisories ?? [] };
   }
   assertInitializationWriteBoundary(plan, config, scan);
-  return { scan, config, plan, assertSourcesFresh: adaptive?.assertSourcesFresh };
+  return { scan, config, plan, runtimeVector, assertSourcesFresh: adaptive?.assertSourcesFresh };
 }
 
 function inheritedMemberConfig(parentConfig, unit) {
   const existing = unit.sourceFileCount > 0 || unit.manifests.length > 0;
   return {
+    ...(parentConfig.edition !== undefined ? { edition: parentConfig.edition } : {}),
+    ...(parentConfig.governanceTracking !== undefined ? { governanceTracking: parentConfig.governanceTracking } : {}),
     artifactLanguage: parentConfig.artifactLanguage,
     interactionLanguage: parentConfig.interactionLanguage,
     supportedOs: parentConfig.supportedOs,
     invocationMode: parentConfig.invocationMode,
     codeDocumentationPolicy: existing ? 'inherit-existing' : parentConfig.codeDocumentationPolicy,
     testing: { ...parentConfig.testing },
-    optionalSkills: [...(parentConfig.optionalSkills ?? [])],
+    ...(parentConfig.skillPaths !== undefined ? { skillPaths: [...parentConfig.skillPaths] } : {}),
+    ...(parentConfig.optionalSkills !== undefined ? { optionalSkills: [...parentConfig.optionalSkills] } : {}),
     features: { ...parentConfig.features, aiAssist: false },
     domainConstraints: [],
     confirmedRiskSignals: [],
@@ -579,6 +608,7 @@ function familyExecutionPlan(parent, members) {
  * combined approval binds all of them and one rollback boundary covers the run.
  */
 export async function prepareRepositoryFamilyInit(parent, options = {}) {
+  assertPublicAdvancedCapability(parent.scan.root, 'repository.family', parent.config);
   if (options.guided) throw usageError('--family uses one exact non-interactive plan; complete guided root decisions first, then run --family --dry-run.');
   if (parent.config.features.aiAssist) throw usageError('--family supports deterministic governance generation only; use --no-assist and run any AI completion separately per repository.');
   const members = await prepareRepositoryFamilyMembers(parent, options);
@@ -606,7 +636,7 @@ export function applyRepositoryFamilyInit(prepared, options = {}) {
       const applied = applyArtifactPlan(entry.scan.root, entry.plan, {
         migrateLinks: options['migrate-links'],
         transactional: false,
-        verify: () => checkProject(scanProject(entry.scan.root)),
+        verify: () => withRuntimeVector(entry.runtimeVector, () => checkProject(scanProject(entry.scan.root))),
       });
       results.push({ path: entry.path, changedFiles: applied.changed.length, governanceCheck: applied.verification.ok ? 'pass' : 'fail' });
     }
@@ -669,7 +699,7 @@ export async function initCommand(target, options) {
   // writing an input file, so a failed rebuild never changes the editable draft on disk.
   const prepared = await prepareInit(target, effective, { suppliedConfig: options.suppliedConfig ?? null });
   if (effective.family) return initRepositoryFamily(prepared, effective);
-  const { scan, config, plan, assertSourcesFresh } = prepared;
+  const { scan, config, plan, runtimeVector, assertSourcesFresh } = prepared;
   const needsApproval = Boolean(plan.requireTopologyApproval || plan.requireAdaptiveApproval || options.requireApproval || config.skillDiscovery?.enabled || config.agentTeam?.enabled);
   const approvalBlocked = plan.adaptiveGovernance?.status === 'decision-refresh-required';
   const guidedConfirmation = options.guided && !options.approve && !options['dry-run'] && !approvalBlocked;
@@ -729,7 +759,7 @@ export async function initCommand(target, options) {
       assertArtifactPlanMatches(executionPlan, scan.root, plan);
       assertSourcesFresh?.();
     } : undefined,
-    verify: () => checkProject(scanProject(scan.root), { externalGovernancePaths: config.externalGovernance?.adopted ?? [] }),
+    verify: () => withRuntimeVector(runtimeVector, () => checkProject(scanProject(scan.root), { externalGovernancePaths: config.externalGovernance?.adopted ?? [] })),
   });
   if (!options.guided) console.log(`initialized=${scan.root} changed_files=${applied.changed.length}`);
   let result = applied.verification;
@@ -757,7 +787,7 @@ export async function initCommand(target, options) {
       console.log(`ai_assist=${productChanges.length ? 'unverified' : assist.status} reason=${assist.reason}`);
       if (!assist.ok) console.log(`retry=${assist.retry}`);
       if (productChanges.length) console.warn(`WARN: Brownfield assistance changed product files; review these changes separately: ${productChanges.join(', ')}`);
-      try { result = checkProject(refreshed); }
+      try { result = withRuntimeVector(runtimeVector, () => checkProject(refreshed)); }
       catch (error) { result = { ok: false, status: 'error', errors: [error.message], warnings: [] }; }
       if (!options.guided) {
         if (result.status === 'error') console.warn(`WARN: Brownfield post-assist check failed: ${result.errors.join('; ')}`);

@@ -6,7 +6,9 @@ import { scanProject } from '../../scanner.mjs';
 import { stableJson } from '../../shared/index.mjs';
 import { usageError } from '../../kernel/index.mjs';
 import {
+  assessDeclarations,
   defaultTestCaseManifest,
+  jobCheckSummary,
   loadTestCaseManifest,
   recordTestCaseResults,
   renderTestReport,
@@ -15,6 +17,7 @@ import {
   validateTestCaseManifest,
 } from '../../testing.mjs';
 import { loadExistingConfig, mergeConfig } from '../shared.mjs';
+import { invokeAdvancedCommand } from '../capability-loader.mjs';
 
 function configured(root) {
   const scan = scanProject(root, { probeEnvironment: false });
@@ -70,7 +73,7 @@ function validateCases(root, options) {
   try {
     const manifest = loadTestCaseManifest(root, jsonFile(root, options.manifest, '--manifest'));
     validateTestCaseManifest(manifest);
-    result = { ok: true, valid: true, schemaVersion: manifest.schemaVersion, scope: manifest.scope, caseCount: manifest.cases.length };
+    result = { ok: true, valid: true, schemaVersion: manifest.schemaVersion, scope: manifest.scope, caseCount: manifest.cases.length, ...jobCheckSummary(manifest) };
   } catch (error) {
     result = { ok: false, valid: false, errors: [error.message] };
   }
@@ -102,8 +105,18 @@ function recordCases(root, options, config) {
   const recorded = recordTestCaseResults(root, { manifest, packet, external, ledgerPath });
   const reportPath = relativeOrDefault(options.report, `${config.testing.reportRoot}/${manifest.scope}-test-report.md`);
   const absoluteReport = safeTestingPath(root, reportPath);
-  writeAtomicFile(absoluteReport, renderTestReport(manifest, recorded.session, config.testing.reportLanguage));
-  console.log(JSON.stringify({ status: recorded.status, sessionId: recorded.session.sessionId, sessionDigest: recorded.session.sessionDigest, ledger: ledgerPath, report: reportPath }, null, 2));
+  const assessment = assessDeclarations(manifest, recorded.session);
+  writeAtomicFile(absoluteReport, renderTestReport(manifest, recorded.session, config.testing.reportLanguage, packet));
+  const ok = assessment.status === 'PASS';
+  console.log(JSON.stringify({
+    status: recorded.status, sessionId: recorded.session.sessionId, sessionDigest: recorded.session.sessionDigest,
+    ledger: ledgerPath, report: reportPath, source: 'operator-declared',
+    selectedCount: packet.selectedCount, totalCount: manifest.cases.length,
+    ok, gateMode: options.enforce ? 'enforce' : 'report',
+    ...jobCheckSummary(manifest, recorded.session),
+    decision: assessment.decision, effectiveStatus: assessment.status, reason: assessment.reason, caseIds: assessment.caseIds,
+  }, null, 2));
+  if (options.enforce && !ok) process.exitCode = 1;
 }
 
 export function testCaseCommand(target, action, options) {
@@ -112,5 +125,21 @@ export function testCaseCommand(target, action, options) {
   if (action === 'init') return initCases(root, options, configured(root));
   if (action === 'select') return selectCases(root, options);
   if (action === 'record') return recordCases(root, options, configured(root));
-  throw usageError('test-case requires init, validate, select, or record.');
+  if (action === 'replay') {
+    return invokeAdvancedCommand({
+      target: root,
+      capability: 'delivery.test-case.replay',
+      selectAction: (registration) => registration.deliveryTestCaseActions.replay,
+      options,
+    });
+  }
+  if (action === 'verify') {
+    return invokeAdvancedCommand({
+      target: root,
+      capability: 'delivery.test-case.verify',
+      selectAction: (registration) => registration.deliveryTestCaseActions.verify,
+      options,
+    });
+  }
+  throw usageError('test-case requires init, validate, select, record, verify, or replay.');
 }

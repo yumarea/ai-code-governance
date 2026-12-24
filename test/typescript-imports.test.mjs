@@ -48,6 +48,16 @@ test('extracts static TypeScript imports and exports while marking dynamic synta
   assert.deepEqual(extracted.unsupportedReasons, ['computed-dynamic-import', 'dynamic-import']);
 });
 
+test('distinguishes JSX closing tags from a regex following a comparison', () => {
+  const extracted = extractTypeScriptReferences(`
+    const view = <><ui.Panel><my-label>Title</my-label><Icon /></ui.Panel></>;
+    const ok = n < /don't/.test(s);
+    import './after-view';
+  `);
+  assert.deepEqual(extracted.unsupportedReasons, []);
+  assert.deepEqual(extracted.references.map(item => item.specifier), ['./after-view']);
+});
+
 test('resolves relative paths, declared aliases, workspace packages, and external packages deterministically', () => {
   const shared = resolveTypeScriptReference({
     source: 'apps/api/src/domain/user.ts',

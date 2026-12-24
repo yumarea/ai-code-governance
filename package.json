@@ -4,7 +4,8 @@
   "description": "Set up, update, and check shared repository rules for AI coding agents like Codex, Claude Code, and Cursor.",
   "type": "module",
   "bin": {
-    "aicg": "bin/aicg.js"
+    "aicg": "bin/aicg.js",
+    "aicg-calibrate": "bin/aicg-calibrate.mjs"
   },
   "files": [
     "bin/",
@@ -19,6 +20,7 @@
     "scripts/public-surface-check.mjs",
     "scripts/prepublish-check.mjs",
     "scripts/postinstall-open-config.mjs",
+    "scripts/companion-install.mjs",
     "SKILL.md",
     "README.md",
     "LICENSE"
@@ -27,12 +29,12 @@
     "node": ">=22"
   },
   "scripts": {
+    "install:git": "npm install --global --ignore-scripts --no-audit --no-fund . && node bin/aicg.js companions install",
+    "update:git": "git pull --ff-only && npm run install:git --",
     "postinstall": "node scripts/postinstall-open-config.mjs",
     "catalog:vendor": "node scripts/skill-catalog.mjs vendor",
     "catalog:build": "node scripts/skill-catalog.mjs build",
     "catalog:check": "node scripts/skill-catalog.mjs check",
-    "skills:sync": "node scripts/bundled-skills.mjs sync",
-    "skills:check": "node scripts/bundled-skills.mjs check",
     "test": "node --test test/*.test.mjs test/real-scenarios/*.test.mjs",
     "test:fast": "node --test test/complete-governance-contract.test.mjs test/readme-sync.test.mjs test/args.test.mjs test/config-file-workflow.test.mjs test/configuration-web.test.mjs test/configuration-launcher.test.mjs test/onboarding-product-flow.test.mjs test/sync-prune.test.mjs test/context-budget.test.mjs test/artifact-selection.test.mjs test/task-routing.test.mjs test/execution-plan.test.mjs test/retired-command-output.test.mjs test/flow-evidence.test.mjs test/flow-command.test.mjs test/telemetry.test.mjs test/governance-budget.test.mjs test/governance-reachability.test.mjs test/generation-quality.test.mjs test/agent-roles.test.mjs test/independent-review.test.mjs test/empty-skill-directory.test.mjs test/generation.test.mjs test/technical-standards.test.mjs test/architecture-boundaries.test.mjs test/public-surface-guard.test.mjs",
     "test:full": "node --test --test-skip-pattern=\"repeated CLI check\" test/*.test.mjs test/real-scenarios/*.test.mjs && node --test test/performance-budget.test.mjs",
@@ -41,7 +43,7 @@
     "test:scenarios": "node --test test/real-scenarios/*.test.mjs",
     "validate:skill": "node scripts/validate-skill.mjs && node scripts/validate-skill.mjs --negative-probe",
     "check:public-surface": "node scripts/public-surface-check.mjs",
-    "validate": "npm run validate:skill && npm run skills:check && npm run catalog:check && npm run check:public-surface && node bin/aicg.js doctor . --json",
+    "validate": "npm run validate:skill && npm run catalog:check && npm run check:public-surface && node bin/aicg.js doctor . --json",
     "smoke": "node scripts/smoke-test.mjs",
     "smoke:package": "node scripts/package-smoke.mjs",
     "release:check": "node bin/aicg.js release-check .",

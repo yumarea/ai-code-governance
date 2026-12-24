@@ -1,3 +1,4 @@
+import { historicalEnrichmentEnabled } from '../memory/index.mjs';
 import { GENERATED_MARKER } from '../../constants.mjs';
 import { assertSkillQuality } from '../standards/index.mjs';
 
@@ -67,10 +68,9 @@ ${enrichmentBody(config, zh)}
 }
 
 export function buildBrownfieldEnrichmentArtifacts(config) {
-  const state = config.features?.brownfieldEnrichment ?? 'ask';
   const existing = config.initialization?.lifecycle === 'existing'
     || ['brownfield', 'monorepo', 'repository-family'].includes(config.projectMode);
-  if (state === 'off' || !existing) return { artifacts: [] };
+  if (!historicalEnrichmentEnabled(config) || !existing) return { artifacts: [] };
   return { artifacts: [{
     path: BROWNFIELD_ENRICHMENT_SKILL,
     content: brownfieldEnrichmentSkill(config),

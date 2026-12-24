@@ -52,14 +52,29 @@ Task meaning comes from the installed host AI interpreting the original request,
 
 AICG is a repository governance CLI and Agent Skill. It supports new and legacy projects across stacks such as React, Vue, Angular, Node.js, and Java, while keeping macOS, Windows, and Linux evidence separate from marketing claims.
 
+### Install from Git with companion Skills
+
+```bash
+git clone git@github.com:yumarea/ai-code-governance.git
+cd ai-code-governance
+npm run install:git -- --clients codex,antigravity
+aicg companions status --clients codex,antigravity
+```
+
+Requires Node.js 22+, npm, Git and read access to the selected repositories. This installs the global CLI and client companion directories. Keep the checkout for updates. Git uses the checkout transport by default. Set `AICG_SKILL_TRANSPORT=ssh` or `AICG_SKILL_TRANSPORT=https` to override it. Run `npm run update:git -- --clients codex,antigravity` there to fast-forward AICG and refresh the pinned Skills. A bare clone or pull only changes files. The explicit Git installer also works with npm versions that block dependency lifecycle scripts. A direct `npm install` in the checkout also installs companions if lifecycle scripts are allowed. Set `AICG_SKIP_COMPANIONS=1` to skip that hook.
+
+Default Skills are `task-team`, `delivery-director`, `professional-testing` and `project-memory`. Previously installed optional Skills stay updated on their selected clients. Without `--clients` the installer detects Codex and Antigravity, defaulting to both on a fresh home. Use `aicg companions install --id skill-authoring --clients codex` for optional Skills. Use `aicg companions update` to retry or align with the installed AICG pins. Status is offline. Modified files, manual copies and links are preserved. Resolve any conflicts before retrying. Normal project checks and sync never fetch Skills.
+
 <!-- sync:task-team -->
 ## Automatic task teams
 
-`aicg init .` installs the independent [task-team Skill](https://github.com/yumarea/task-team) into the project's governance and creates discovery adapters for selected clients. In existing managed projects, run `aicg sync .` to install it through the normal sync plan. Simple tasks are handled directly. When the task is nontrivial, delegation or independent review can materially improve speed or quality, or the user explicitly requests team execution or independent subagent review, the Skill delegates through the client and sends the integrated result to a fresh reviewer. You can ask for solo execution at any time.
+Companion Skills—including [task-team](https://github.com/yumarea/task-team), `delivery-director`, `skill-authoring`, `professional-testing`, `project-memory`, `brownfield-onboarding`, `release-acceptance`, and `next-ai-draw-io`—are completely independent of AICG and are never statically bundled into governed repositories. Install them (or any other local Skill) in your client's Skill directory (such as `~/.agents/skills`, `~/.codex/skills`, `~/.claude/skills`, `~/.cursor/skills`, or `~/.gemini/config/skills`) or inside the project, and AICG commands (`aicg doctor`, `aicg route`, `aicg team --guide`) discover and route to them dynamically at runtime.
 
-For use outside managed projects, install [task-team](https://github.com/yumarea/task-team) in your client's Skill directory. Ask in your own words. The `组队：<task>` and `组队` shortcuts still work. The Skill includes its own workflow and templates. If your client uses user instructions for routing, direct it to choose Task Team from the work itself. If the project already has a manually installed copy at the generated client path, move that copy to the client’s user-level Skill directory before initializing or syncing AICG.
+Simple tasks are handled directly. Task impact level (`L0`–`L3`) and execution topology (`executionMode`: `solo`, `team`, or `auto`) are decoupled: AICG will not force multi-agent spawning solely because a change is `L2` or `L3`. When delegation or independent review can materially improve speed or quality—or when the user explicitly requests team execution or independent subagent review—AICG routes to your locally installed `task-team` Skill (or degrades gracefully when absent). Explicit solo requests and negated team instructions keep execution in the single main loop without lowering required verification, while `组队：<task>` / `组队` shortcuts continue to work.
 
 With a compatible AICG CLI, `aicg team . --config team-plan.json` optionally checks assignment coverage. Add `--evidence team-receipt.json --enforce` to check the recorded review against the reviewed answer. The Skill reports any limits of client delegation or review.
+
+Use `delivery-director` to supervise work across rounds. Install the standalone Skill in each participating client. Try “Use delivery-director to supervise another thread. Check the same input each round.” A named tool or thread needs an accessible worker and an acknowledged handoff. A recommendation alone starts no work. `task-team` handles individual rounds. A one-off critique skips supervision.
 
 <!-- sync:how-it-works -->
 ## How it works
@@ -116,6 +131,7 @@ Classification combines mutation, scope, risk, and clarity; sentence length does
 5. **Existing-code policy** — choose `keep-existing`, `new-code-standard`, or `staged-migration`. Initialization never silently modernizes product code.
 6. **Complete framework** — always generate development Skills, role definitions and task routing. There is no preset/depth selection; legacy values cannot reduce the baseline.
 7. **Optional capabilities** — memory, hooks, CI, workflows, Skills, and specialist roles remain separate choices.
+8. **Governance edition** — new single repositories default to `basic` (core setup, checks, routing, dynamic Companion Skills, declaration-based testing, `golden-path`, and `held-out`). Selecting `advanced` enables built-in advanced workflows (Studio, Delivery Session, Inspect, Review, Telemetry, Candidate, and Repository Family) and loads the optional `@aicg/advanced` provider for observed verification, receipt replay, and field evaluations. Existing configurations without `edition` preserve legacy behavior.
 
 For repeatable setup, open the local visual editor from any directory and select a project on the page. Recent projects, an absolute-path field, and a folder browser are available; passing a path opens that project directly. It uses the same `aicg.config.json` as the CLI, offers explained choices, and can import or download JSON for sharing. An interactive npm installation (project-local or global) attempts to open the project picker automatically; if npm skips installation scripts or a browser is unavailable, open it manually. The page listens only on `127.0.0.1`. The page follows your system language by default and supports English, Simplified Chinese, Japanese, Korean, and French. If the system language is outside that list, AICG uses a supported browser language when available and otherwise displays English. Generated documents use the separate language setting in the project configuration. Uploaded JSON stays in the form until validated and saved; applying governance requires a fresh exact-plan preview and explicit confirmation.
 
@@ -149,7 +165,7 @@ Existing projects receive `docs/ai/development/index.json`, one evidence baselin
 
 AICG checks default to advisory exit code 0 and write JSON findings under `reports/aicg/`. Pass `--enforce` to opt into a nonzero exit code for failed findings. The installed pre-commit hook uses the advisory default.
 
-Every framework generates an expanded `professional-testing` Skill. It uses stable Case IDs, shared context, minimal AI execution packets, evidence-bound PASS/FAIL, an idempotent result ledger, automatic `NOT_RUN`, and ledger-derived reports. Automated, AI-simulated-human, and real-user evidence remain separate.
+`aicg delivery test-case` supports the standalone `professional-testing` Companion Skill (`schemaVersion: 2`). It uses stable Case IDs, shared context, minimal AI execution packets, evidence-bound PASS/FAIL, an idempotent result ledger, automatic `NOT_RUN`, and ledger-derived reports. Automated, AI-simulated-human, and real-user evidence remain separate, and operator declarations remain distinct from observed verification.
 
 ```bash
 aicg delivery test-case init . --scope ACCOUNT --format aicg-json-v2 --output docs/ai/testing --yes
@@ -159,6 +175,14 @@ aicg delivery test-case record . --manifest docs/ai/testing/ACCOUNT-test-cases.j
 ```
 
 Every project receives the complete framework. Human development documentation and architecture diagrams live together under `docs/development/`; complete implementation Skills are compiled from its action-specific guides. Role definitions and task routing are always present. External integrations remain explicit.
+
+### Optional files and verification scope
+
+Use `--memory off` with init or sync to stop business memory generation and checking, including work units. This preserves existing records. Setting only `features.brownfieldEnrichment` to `off` skips historical imports and preserves future memory obligations. Review feature changes with `aicg sync . --memory off --on-demand on --dry-run`, then repeat with `--approve <planHash>` in place of `--dry-run`.
+
+Opt-in `--on-demand on` defers the unused delivery loop ledger, anti-pattern guide and generic fallback stack. Keep the shared workflow, concrete stack guides and active files. Before first use run `aicg sync . --activate delivery-loop --dry-run` and apply that preview by hash. Use `anti-patterns` or `stack` for the other two. This option never deletes files.
+
+`aicg check . --summary --json --enforce` reports structural findings. Run `aicg delivery complete . --verify "<discovered-command>" --summary --enforce` with the required task inputs to include a project command from doctor. Neither action certifies a real deployment. See [job interruption and recovery](docs/internal/reference/job-checks.md) and [paired measurement](docs/internal/reference/paired-measurement.md).
 
 <!-- sync:clients-and-footprint -->
 ## Clients, canonical layout, and evidence states
@@ -279,7 +303,9 @@ Deterministic fixtures enforce file and byte budgets. Ordinary context is exactl
 <!-- sync:validation -->
 ## Contributor validation
 
-Check `package.json` for the source version. npm publication, platform verification, and real-client execution each require their own evidence.
+Run `aicg --version` or `aicg -V` to identify the running CLI. An installed package prints its `package.json` version. A Git checkout prints the next patch version with `-dev+<short-commit>` and adds `.dirty` for staged, unstaged or untracked changes. If Git cannot report the commit, the label uses `unknown`. The label is computed on each invocation and never changes npm pins or project files.
+
+npm publication, platform verification, and real-client execution each require their own evidence.
 
 Use the smallest command that proves the change locally. GitHub Actions is manual-only: choose `fast` for routine validation or `full` for the cross-platform matrix after local checks are green.
 

@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { GENERATED_MARKER, PACKAGE_ROOT } from '../../constants.mjs';
 import { clientGovernanceHomeDirectories } from '../../catalogs/index.mjs';
-import { classifyProject, discoverDevelopmentUnits, resolveGreenfieldDevelopmentUnits, isImplementationSourcePath, projectSourcePaths } from '../repository/index.mjs';
+import { classifyProject, discoverDevelopmentUnits, greenfieldDevelopmentUnits, resolveGreenfieldDevelopmentUnits, isImplementationSourcePath, projectSourcePaths } from '../repository/index.mjs';
 import { readJson } from '../../adapters/filesystem/index.mjs';
 import { usageError } from '../../kernel/index.mjs';
 import { isSafeRelative, sha256, stableJson } from '../../shared/index.mjs';
@@ -237,6 +237,28 @@ export function validateArchitectureDecision(architecture, initialization = null
   return architecture;
 }
 
+function placementFor(profile, decision, config) {
+  const candidates = decision.stackCandidates.length ? decision.stackCandidates : config.stacks ?? [];
+  const stacks = candidates.filter((stack) => stack !== 'generic-unknown');
+  // Keep the original catch-all profile when no stack has been selected.
+  if (!stacks.length) return profile.placement;
+  const entries = (selected) => profile.placement.entryFiles.filter((name) => {
+    const supported = profile.entryFileStacks[name];
+    return !supported || selected.some((stack) => supported.includes(stack));
+  });
+  const placement = { ...profile.placement, entryFiles: entries(stacks) };
+  const roots = decision.scope.roots;
+  if (config.initialization?.lifecycle === 'greenfield' && roots.length > 1) {
+    // scopeFor records resolved roots in development unit order, including custom
+    // and legacy roots. stackCandidates is sorted independently of that order.
+    const units = greenfieldDevelopmentUnits(config);
+    if (units.length === roots.length) {
+      placement.entryFilesByRoot = Object.fromEntries(roots.map((root, i) => [root, entries([units[i].stack])]));
+    }
+  }
+  return placement;
+}
+
 export function architectureProfileDocument(config) {
   const { profile } = registry();
   const decision = config.architecture ?? legacyArchitectureDecision({ initialization: config.initialization ?? null });
@@ -257,7 +279,7 @@ export function architectureProfileDocument(config) {
     topologyBinding: decision.topologyBinding,
     scope: decision.scope,
     invariants: profile.translations?.[config.artifactLanguage]?.invariants ?? profile.invariants,
-    placement: profile.placement,
+    placement: placementFor(profile, decision, config),
     verification: decision.verification,
     boundaries: config.artifactLanguage === 'zh-CN' ? [
       '此配置不创建产品目录、不生成业务代码、不移动文件，也不批准迁移。',
@@ -279,7 +301,7 @@ export function architectureProfileDocument(config) {
   };
 }
 
-export function architectureRule(config) {
+export function architectureRule(config, profileHref = '../architecture-profile.json') {
   const decision = config.architecture ?? legacyArchitectureDecision({ initialization: config.initialization ?? null });
   if (config.artifactLanguage === 'zh-CN') return `---
 alwaysApply: false
@@ -290,7 +312,7 @@ profiles: [implementation]
 
 # 架构边界
 
-唯一当前架构策略为 [architecture-profile.json](../architecture-profile.json)。状态为 \`${decision.status}\`，模式为 \`${decision.mode}\`。
+唯一当前架构策略为 [architecture-profile.json](${profileHref})。状态为 \`${decision.status}\`，模式为 \`${decision.mode}\`。
 
 - 仅在策略为 active 时应用于新实现；不得据此推断迁移或重写既有代码已获批准。
 ${decision.verification.dependencyDirection === 'aicg-check-js-ts-module-graph'
@@ -319,7 +341,7 @@ profiles: [implementation]
 
 # ${title}
 
-The sole current architecture policy is [architecture-profile.json](../architecture-profile.json). Its status is \`${decision.status}\` and mode is \`${decision.mode}\`.
+The sole current architecture policy is [architecture-profile.json](${profileHref}). Its status is \`${decision.status}\` and mode is \`${decision.mode}\`.
 
 - Use the profile for new implementation only when it is active; do not infer approval to migrate or rewrite existing code.
 ${graphGuidance}
@@ -335,11 +357,12 @@ ${graphGuidance}
 `;
 }
 
-function entryFileAllowed(relative, placement) {
+function entryFileAllowed(relative, entryFiles) {
   const basename = relative.slice('src/'.length);
   if (basename.includes('/')) return false;
   const normalized = basename.replace(/\.[^.]+$/, '').replace(/\.(?:test|spec)$/, '');
-  return placement.entryFiles.includes(normalized);
+  // Vite emits a declaration file with a compound extension.
+  return entryFiles.includes(normalized) || (basename === 'vite-env.d.ts' && entryFiles.includes('vite-env'));
 }
 
 function modulePathAllowed(relative, placement) {
@@ -391,6 +414,7 @@ export function architecturePlacementIssues(scan, config) {
     return [`repository topology changed from ${decision.topologyBinding} to ${currentTopology}; the recorded root scope is disabled until aicg init records a new architecture decision.`];
   }
   const { profile } = registry();
+  const placement = placementFor(profile, decision, config);
   const baseline = new Set(decision.scope.baselineSourcePaths);
   const developmentUnitRoots = manifestBackedDevelopmentUnitRoots(scan);
   const sourceIssues = projectSourcePaths(scan)
@@ -408,8 +432,8 @@ export function architecturePlacementIssues(scan, config) {
           && !/^[A-Za-z_$][\w$]*Application\.java$/.test(segments.at(-1))
           && segments.at(-1) !== 'Application.java';
       }
-      return !entryFileAllowed(normalized, profile.placement)
-        && !modulePathAllowed(normalized, profile.placement)
+      return !entryFileAllowed(normalized, placement.entryFilesByRoot?.[root] ?? placement.entryFiles)
+        && !modulePathAllowed(normalized, placement)
         && !developmentUnitPathAllowed(relative, developmentUnitRoots);
     })
     .sort((left, right) => left.localeCompare(right))
@@ -430,6 +454,10 @@ export function validateArchitectureProfileRegistry() {
   if (value.profiles.filter((candidate) => candidate.id === profile.id).length !== 1) throw new Error('Architecture profile registry contains duplicate profile ids.');
   if (!profile.placement.scopeRoot || !Array.isArray(profile.placement.entryFiles) || !Array.isArray(profile.placement.moduleDirectories)) {
     throw new Error('Architecture profile registry has an invalid placement contract.');
+  }
+  if (!profile.entryFileStacks || Object.entries(profile.entryFileStacks).some(([name, stacks]) =>
+    !profile.placement.entryFiles.includes(name) || !Array.isArray(stacks) || !stacks.length || stacks.some((stack) => typeof stack !== 'string'))) {
+    throw new Error('Architecture profile registry has an invalid entry file stack binding.');
   }
   return true;
 }

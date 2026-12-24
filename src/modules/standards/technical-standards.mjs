@@ -4,7 +4,7 @@ import { GENERATED_MARKER, PACKAGE_ROOT } from '../../constants.mjs';
 import { readJson } from '../../adapters/filesystem/index.mjs';
 import { usageError } from '../../kernel/index.mjs';
 import { selectedSkillDirectories } from '../../catalogs/index.mjs';
-import { adapterSkillSuffix, skillAdapterContent, stableJson, unique } from '../../shared/index.mjs';
+import { adapterSkillSuffix, computeRevisionTag, skillAdapterContent, stableJson, unique } from '../../shared/index.mjs';
 import { assertSkillQuality } from './skill-quality.mjs';
 import { canonicalPath } from '../governance/index.mjs';
 
@@ -756,8 +756,10 @@ ${zh ? standard.sources.map((source) => `- ${source.url ? `[${source.title}](${s
 }
 
 function technicalStandardsManifest(selection, config = {}) {
+  const skillIds = selection.selected.map(({ standard }) => standard.id).join(',');
   return {
     schemaVersion: 1,
+    snapshotRevision: computeRevisionTag('standards', `${selection.snapshot.reviewedAt}:${skillIds}`),
     status: selection.snapshot.status,
     reviewedAt: selection.snapshot.reviewedAt,
     refreshAfterDays: selection.snapshot.refreshAfterDays,
@@ -814,7 +816,7 @@ export function buildTechnicalStandardArtifacts(config, scan, registry = loadTec
     const canonicalPath = `docs/ai/skills/standards/${standard.id}/SKILL.md`;
     const renderedSkill = rendered.get(standard.id).content;
     const { header, body } = humanDocumentFromSkill(renderedSkill);
-    const compiled = compileDevelopmentDocument(scan.root, `docs/development/standards/${standard.id}.md`, body, header);
+    const compiled = compileDevelopmentDocument(scan.root, `docs/development/standards/${standard.id}.md`, body, header, canonicalPath);
     artifacts.push(compiled.document);
     standard.documentation = { path: compiled.document.path, sha256: compiled.sourceSha256 };
     const content = compiled.content;

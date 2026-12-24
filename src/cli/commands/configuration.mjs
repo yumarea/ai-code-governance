@@ -1,9 +1,11 @@
 import path from 'node:path';
 import { createExclusiveFile, lstatSafe, readJson, readText, writeGateReport } from '../../adapters/filesystem/index.mjs';
-import { inferClientScopeFromRepository, optionalBundledSkills } from '../../catalogs/index.mjs';
+import { inferClientScopeFromRepository } from '../../catalogs/index.mjs';
+import { discoverLocalSkills } from '../../modules/skills/index.mjs';
 import { defaultConfig } from '../../generator.mjs';
 import { classifyProject } from '../../project-assessment.mjs';
 import { scanProject } from '../../scanner.mjs';
+import { detectLicenseHeaderGates, formatLicenseGateCompatibilityNotice } from '../../modules/repository/index.mjs';
 import { isSafeRelative, normalizeRelative, stableJson } from '../../shared/index.mjs';
 import { assertNoLinkAncestor } from '../../preconditions.mjs';
 import { usageError } from '../../kernel/index.mjs';
@@ -31,14 +33,18 @@ function initializationTemplate(assessment) {
   return undefined;
 }
 
-export function buildTemplate(scan, locale) {
+export function buildTemplate(scan, locale, editionOverride = null, governanceTrackingOverride = null) {
   const defaults = defaultConfig(scan);
   const assessment = classifyProject(scan);
   const inferred = inferClientScopeFromRepository((scan?.files ?? []).map((entry) => entry.relative));
   const clients = inferred?.clients?.length ? inferred.clients : ['codex'];
   const initialization = initializationTemplate(assessment);
+  const edition = editionOverride ?? (Object.hasOwn(defaults, 'edition') ? defaults.edition : undefined);
+  const governanceTracking = governanceTrackingOverride ?? defaults.governanceTracking ?? 'tracked';
   return {
     schemaVersion: defaults.schemaVersion,
+    ...(edition ? { edition } : {}),
+    governanceTracking,
     clients,
     clientSupport: clientSupportFromClients(clients, inferred?.clients?.length ? 'inferred-repository' : 'config'),
     stacks: defaults.stacks,
@@ -49,7 +55,6 @@ export function buildTemplate(scan, locale) {
     codeDocumentationPolicy: assessment.codebase.lifecycle.value === 'existing' ? 'inherit-existing' : 'en',
     testing: defaults.testing,
     supportedOs: defaults.supportedOs,
-    optionalSkills: [],
     features: defaults.features,
     domainConstraints: [],
     confirmedRiskSignals: [],
@@ -57,31 +62,30 @@ export function buildTemplate(scan, locale) {
   };
 }
 
-function optionalSkillSummaries(locale) {
-  const key = locale === 'zh-CN' ? 'zh-CN' : 'en';
-  return optionalBundledSkills().map((entry) => ({
-    id: entry.id,
-    label: entry.labels[key] ?? entry.labels.en,
-    description: entry.descriptions[key] ?? entry.descriptions.en,
-    permissions: [...entry.permissions],
-    externalDependencies: [...entry.externalDependencies],
-  }));
+function localSkillSummary(root) {
+  const discovered = discoverLocalSkills({ root });
+  return {
+    discoveredCount: discovered.discoveredCount,
+    availableIds: discovered.skills.map((skill) => skill.id),
+    companions: discovered.companions.map(({ id, status, repository, entryPath, scope, sourceLabel }) => ({
+      id,
+      status,
+      repository,
+      entryPath,
+      scope,
+      sourceLabel,
+    })),
+  };
 }
 
 function print(payload, json) {
   if (json) console.log(JSON.stringify(payload, null, 2));
   else {
     console.log(`configuration=${payload.file ?? payload.config} status=${payload.status ?? (payload.valid ? 'valid' : 'invalid')}`);
-    if (payload.availableOptionalSkills?.length) {
-      const summary = payload.availableOptionalSkills.map((skill) => {
-        const notes = [
-          ...(skill.permissions.length ? [`permissions: ${skill.permissions.join(', ')}`] : []),
-          ...(skill.externalDependencies.length ? [`external: ${skill.externalDependencies.join(', ')}`] : []),
-        ];
-        return notes.length ? `${skill.id} (${notes.join('; ')})` : skill.id;
-      }).join(', ');
-      console.log(`optionalSkills=[] available=${summary}`);
+    if (payload.localSkills) {
+      console.log(`localSkills=${payload.localSkills.discoveredCount} available=${payload.localSkills.availableIds.join(', ') || 'none'}`);
     }
+    for (const warning of payload.compatibilityWarnings ?? []) console.warn(`WARN: ${warning}`);
     if (payload.next) console.log(`next=${payload.next}`);
     if (payload.handoff) console.log(`handoff_status=${payload.handoff.status} framework_status=${payload.handoff.frameworkStatus}\n${payload.handoff.prompt}`);
     for (const error of payload.errors ?? []) console.warn(`WARN: ${error}`);
@@ -91,24 +95,38 @@ function print(payload, json) {
 
 function initConfiguration(root, options) {
   if (!options.yes) throw usageError('config init creates a file and requires --yes.');
+  if (options.edition !== undefined && !['basic', 'advanced'].includes(options.edition)) {
+    throw usageError('--edition must be basic or advanced.');
+  }
+  const trackingOption = options['governance-tracking'];
+  if (trackingOption !== undefined && !['tracked', 'gitignored'].includes(trackingOption)) {
+    throw usageError('--governance-tracking must be tracked or gitignored.');
+  }
   const relative = options.output ?? DEFAULT_OUTPUT;
   const absolute = safeOutput(root, relative);
   const scan = scanProject(root, { probeEnvironment: false });
   const assessment = classifyProject(scan);
-  const content = stableJson(buildTemplate(scan, options.locale));
-  const availableOptionalSkills = optionalSkillSummaries(options.locale);
+  const template = buildTemplate(scan, options.locale, options.edition ?? null, trackingOption ?? null);
+  const content = stableJson(template);
+  const localSkills = localSkillSummary(root);
+  const licenseGates = detectLicenseHeaderGates(scan);
+  const compatibilityNotice = formatLicenseGateCompatibilityNotice(licenseGates, {
+    locale: options.locale,
+    governanceTracking: template.governanceTracking,
+  });
+  const compatibilityWarnings = compatibilityNotice ? [compatibilityNotice] : [];
   const current = lstatSafe(absolute);
   if (current) {
     if (!current.isFile() || current.isSymbolicLink()) throw usageError(`Refuse to replace non-regular configuration output: ${relative}.`);
     if (readText(absolute) !== content) throw usageError(`Refuse to replace existing configuration with different content: ${relative}.`);
-    return print({ status: 'unchanged', file: relative, lifecycle: assessment.codebase.lifecycle.value, requiredDecisions: assessment.requiredDecisions, availableOptionalSkills, next: `Review the file, then run aicg config validate . --config ${relative}.` }, options.json);
+    return print({ status: 'unchanged', file: relative, governanceTracking: template.governanceTracking, lifecycle: assessment.codebase.lifecycle.value, requiredDecisions: assessment.requiredDecisions, localSkills, licenseGates, compatibilityWarnings, next: `Review the file, then run aicg config validate . --config ${relative}.` }, options.json);
   }
   if (!createExclusiveFile(absolute, content)) {
     const raced = lstatSafe(absolute);
     if (!raced?.isFile() || raced.isSymbolicLink() || readText(absolute) !== content) throw usageError(`Refuse to replace concurrently created configuration: ${relative}.`);
-    return print({ status: 'unchanged', file: relative, lifecycle: assessment.codebase.lifecycle.value, requiredDecisions: assessment.requiredDecisions, availableOptionalSkills, next: `Review the file, then run aicg config validate . --config ${relative}.` }, options.json);
+    return print({ status: 'unchanged', file: relative, governanceTracking: template.governanceTracking, lifecycle: assessment.codebase.lifecycle.value, requiredDecisions: assessment.requiredDecisions, localSkills, licenseGates, compatibilityWarnings, next: `Review the file, then run aicg config validate . --config ${relative}.` }, options.json);
   }
-  return print({ status: 'created', file: relative, lifecycle: assessment.codebase.lifecycle.value, requiredDecisions: assessment.requiredDecisions, availableOptionalSkills, next: `Review the file, then run aicg config validate . --config ${relative}.` }, options.json);
+  return print({ status: 'created', file: relative, governanceTracking: template.governanceTracking, lifecycle: assessment.codebase.lifecycle.value, requiredDecisions: assessment.requiredDecisions, localSkills, licenseGates, compatibilityWarnings, next: `Review the file, then run aicg config validate . --config ${relative}.` }, options.json);
 }
 
 async function validateConfiguration(root, options) {

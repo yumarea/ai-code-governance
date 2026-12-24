@@ -14,3 +14,4 @@ export * from './brownfield-enrichment.mjs';
 export * from './telemetry.mjs';
 export * from './handoff-prompt.mjs';
 export * from './config-trust.mjs';
+export * from './runtime-calibration.mjs';

@@ -1,9 +1,7 @@
 import path from 'node:path';
-import { readJson, writeText } from '../../adapters/filesystem/index.mjs';
-import { usageError } from '../../kernel/index.mjs';
-import { loadHeldOutEvaluationSet, runGoldenPathEvaluation, runHeldOutEvaluationSet } from '../../modules/evaluation/index.mjs';
-import { GOLDEN_PATH_PACK_ID, listGoldenPathPacks, loadGoldenPathPack } from '../../modules/stack-packs/index.mjs';
-import { buildLiveGoldenPathDependencies } from '../evaluation-runtime.mjs';
+import { readBoundedRepositoryFile, readJson, writeText } from '../../adapters/filesystem/index.mjs';
+import { ADVANCED_EVALUATION_ACTIONS, usageError } from '../../kernel/index.mjs';
+import { invokeAdvancedCommand } from '../capability-loader.mjs';
 
 function preflight(environment) {
   const checks = [
@@ -21,6 +19,7 @@ function preflight(environment) {
 // Held-out provider evaluation requires explicit authority; without it the command reports blocked
 // evidence and never copies or executes a case. The live provider harness is not wired in this build.
 async function heldOutCommand(target, options = {}) {
+  const { loadHeldOutEvaluationSet, runHeldOutEvaluationSet } = await import('../../modules/evaluation/index.mjs');
   const set = loadHeldOutEvaluationSet(path.resolve(target ?? '.'), { forbiddenRoots: [path.resolve(process.cwd(), 'test-support/evaluations/golden-path/reference-work-tracker')] });
   if (options['live-agent'] === true) throw usageError('the live held-out provider harness is not wired in this build; provide --output with a dry run instead.');
   const run = await runHeldOutEvaluationSet(set, {
@@ -38,9 +37,37 @@ async function heldOutCommand(target, options = {}) {
 // The default surface is a preflight/dry evaluation. Live Agent execution requires --live-agent and
 // an authorized environment; the command never fabricates a level it cannot evidence.
 export async function evaluationCommand(target, action, options = {}, runtime = {}) {
+  if (action === 'compare') {
+    if (!options.base || !options.candidate || Object.keys(options).some((key) => !['base', 'candidate', 'json', 'enforce'].includes(key))) {
+      throw usageError('evaluation compare requires --base and --candidate relative JSON files. Optional flags are --json and --enforce.');
+    }
+    const { compareRuns } = await import('../../modules/evaluation/index.mjs');
+    const read = (file) => {
+      const { bytes } = readBoundedRepositoryFile(path.resolve(target), file, 4 * 1024 * 1024);
+      try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
+      catch { throw usageError('Expected valid UTF-8 JSON in ' + file); }
+    };
+    const result = compareRuns(read(options.base), read(options.candidate));
+    console.log(JSON.stringify(result, null, options.json ? 0 : 2));
+    if (options.enforce && !result.ok) process.exitCode = 1;
+    return result;
+  }
+  if (ADVANCED_EVALUATION_ACTIONS.includes(action)) {
+    return invokeAdvancedCommand({
+      target: path.resolve(target ?? '.'),
+      capability: `evaluation.${action}`,
+      selectAction: (registration) => registration.evaluationActions[action],
+      options,
+    });
+  }
+  if (!['held-out', 'golden-path'].includes(action)) throw usageError('Unsupported evaluation.');
+  if (options.evidence) throw usageError('Unsupported evaluation option --evidence.');
   if (action === 'held-out') return heldOutCommand(target, options);
   if (action !== 'golden-path') throw usageError('evaluation requires an action: golden-path or held-out.');
   const root = path.resolve(target ?? '.');
+  const { runGoldenPathEvaluation } = await import('../../modules/evaluation/index.mjs');
+  const { GOLDEN_PATH_PACK_ID, listGoldenPathPacks, loadGoldenPathPack } = await import('../../modules/stack-packs/index.mjs');
+  const { buildLiveGoldenPathDependencies } = await import('../evaluation-runtime.mjs');
   const packId = options.pack ?? GOLDEN_PATH_PACK_ID;
   const pack = loadGoldenPathPack(packId);
   const requirementPath = options.requirement;

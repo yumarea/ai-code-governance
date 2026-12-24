@@ -507,6 +507,8 @@ test('keep-existing and staged-migration remain advisory and do not block existi
     const rule = fs.readFileSync(path.join(root, 'docs/ai/policies/15_architecture.mdc'), 'utf8');
     assert.ok(rule.includes(`mode is \`${config.architecture.mode}\``));
     assert.match(rule, /request a separately approved architecture decision/);
+    const href = rule.match(/\[architecture-profile\.json\]\(([^)]+)\)/)[1];
+    assert.equal(path.resolve(root, 'docs/ai/policies', href), path.join(root, '.ai-governance/state/architecture-profile.json'));
   }
 });
 

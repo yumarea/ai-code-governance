@@ -1,3 +1,4 @@
+import { businessMemoryEnabled } from '../memory/index.mjs';
 import { retainedHumanDocument } from '../skills/index.mjs';
 import path from 'node:path';
 import { GENERATED_MARKER } from '../../constants.mjs';
@@ -297,7 +298,7 @@ function readmeBlock(unit, config) {
 `;
 }
 
-function unitRule(unit) {
+function unitRule(unit, config) {
   const label = unit.path === '.' ? unit.id : unit.path;
   return `---
 alwaysApply: false
@@ -306,7 +307,7 @@ profiles: [implementation]
 
 # ${label} development rule
 
-Use the development Skills selected for this task before changing this unit. Human-readable background is available in \`${unit.documentation}\`. Treat scanner facts as leads until the cited source and tests have been reviewed. Preserve existing code unless migration is separately approved. Give new or changed code one primary responsibility, keep related state, rules, and tests cohesive inside one owning module, and collaborate through a minimal public contract. Keep dependency wiring in a composition root and introduce a plugin only for a justified extension point with a versioned contract, lifecycle, and failure isolation. Keep changes inside the unit's public boundary, document contract and business behavior in the owning Memory page, run a relevant trusted verification command, and record the actual result. Do not promote inferred conventions or unverified behavior into a project Skill.
+Use the development Skills selected for this task before changing this unit. Human-readable background is available in \`${unit.documentation}\`. Treat scanner facts as leads until the cited source and tests have been reviewed. Preserve existing code unless migration is separately approved. Give new or changed code one primary responsibility, keep related state, rules, and tests cohesive inside one owning module, and collaborate through a minimal public contract. Keep dependency wiring in a composition root and introduce a plugin only for a justified extension point with a versioned contract, lifecycle, and failure isolation. Keep changes inside the unit's public boundary,${businessMemoryEnabled(config) ? ' document contract and business behavior in the owning Memory page,' : ''} run a relevant trusted verification command, and record the actual result. Do not promote inferred conventions or unverified behavior into a project Skill.
 `;
 }
 
@@ -329,11 +330,11 @@ export function buildDevelopmentDocumentationArtifacts(config, scan, { guidanceF
     artifacts.push({ path: unit.documentation, content: retainedHumanDocument(scan.root, unit.documentation, unit.path === '.' ? 'docs/ai/development/root.md' : `docs/ai/development/units/${unit.id}.md`, developmentDocument(unit, config)), ownership: 'seed', kind: 'development-documentation', source: 'repository-code-scan' });
     artifacts.push({ path: unit.readme, content: readmeBlock(unit, config), ownership: 'managed-block', kind: 'development-readme', source: 'repository-code-scan' });
     const localRoot = unit.path === '.' ? 'docs/ai' : `${unit.path}/docs/ai`;
-    artifacts.push({ path: `${localRoot}/rules/development.md`, content: unitRule(unit), ownership: 'seed', kind: 'development-unit-rule', source: unit.documentation });
+    artifacts.push({ path: `${localRoot}/rules/development.md`, content: unitRule(unit, config), ownership: 'seed', kind: 'development-unit-rule', source: unit.documentation });
     if (unit.path !== '.') {
       const guidance = [...new Set(guidanceForUnit(unit))].sort();
       const additional = guidance.length ? `\nImplementation guidance for this unit:\n${guidance.map((relative) => `- \`${relative}\``).join('\n')}\n` : '';
-      artifacts.push({ path: `${unit.path}/AGENTS.md`, content: `# ${unit.path} development\n\nUse the task-selected development Skills for implementation and root governance for role assignment. Human project context is documented in \`${unit.documentation}\`. Record verified business behavior in Memory only when enabled.\n${additional}`, ownership: 'managed-block', kind: 'development-unit-entrypoint', source: unit.documentation });
+      artifacts.push({ path: `${unit.path}/AGENTS.md`, content: `# ${unit.path} development\n\nUse the task-selected development Skills for implementation and root governance for role assignment. Human project context is documented in \`${unit.documentation}\`.${businessMemoryEnabled(config) ? ' Record verified business behavior in Memory only when enabled.' : ''}\n${additional}`, ownership: 'managed-block', kind: 'development-unit-entrypoint', source: unit.documentation });
     }
   }
   return { units, index, artifacts };

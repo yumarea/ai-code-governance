@@ -1,16 +1,13 @@
 import path from 'node:path';
 import { PACKAGE_ROOT } from '../kernel/config/constants.mjs';
-import { readJson, readBoundedRepositoryFile } from '../adapters/filesystem/index.mjs';
-import { sha256 } from '../shared/index.mjs';
-import { loadBundledSkillsRegistry } from './bundled-skills.mjs';
+import { readJson } from '../adapters/filesystem/index.mjs';
 
 /**
  * The packaged public-Skill catalog: offline metadata for `adaptiveGovernance.curatedCatalog`.
  *
  * AICG never clones, upgrades, or executes a third-party Skill at runtime. This module reads
  * the snapshot committed under `assets/registries/`, which `scripts/skill-catalog.mjs` regenerates
- * from pinned upstream commits. Every record is a candidate that needs an explicit owner
- * decision and exact `--approve <planHash>`; selected packaged Skills can then be copied.
+ * from pinned upstream commits. Every record is candidate-only metadata.
  */
 export const PUBLIC_SKILL_SOURCES_PATH = 'assets/registries/public-skill-sources.json';
 export const PUBLIC_SKILL_CATALOG_PATH = 'assets/registries/public-skill-catalog.json';
@@ -66,27 +63,7 @@ export function loadPublicSkillCatalog() {
   return document;
 }
 
-const DRAWIO_ADAPTER_PATH = 'assets/skills/next-ai-draw-io/SKILL.md';
-
-function drawioAdapterRecord() {
-  const entry = loadBundledSkillsRegistry().skills.find((item) => item.id === 'next-ai-draw-io');
-  const adapterPath = entry ? `${entry.assetDir}/SKILL.md` : DRAWIO_ADAPTER_PATH;
-  const { bytes } = readBoundedRepositoryFile(PACKAGE_ROOT, adapterPath);
-  return {
-    id: 'next-ai-draw-io',
-    source: 'curated:next-ai-draw-io/mcp-adapter',
-    name: 'next-ai-draw-io',
-    version: '0.4.1-adapter',
-    capabilities: ['diagram-authoring', 'drawio-editing'],
-    capabilityOwner: 'diagram-authoring',
-    permissions: entry ? [...entry.permissions] : ['read-project', 'write-project', 'local-mcp', 'external-provider-optional'],
-    contentSha256: sha256(bytes),
-    contentBytes: bytes.length,
-    verifiedAt: '2026-10-12T14:28:58Z',
-  };
-}
-
 /** Detached copies for `discoverSkills({ curatedCatalog })`, safe to mutate in the caller. */
 export function loadCuratedSkillRecords() {
-  return [...loadPublicSkillCatalog().catalog, drawioAdapterRecord()].map((record) => structuredClone(record));
+  return loadPublicSkillCatalog().catalog.map((record) => structuredClone(record));
 }

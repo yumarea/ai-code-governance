@@ -31,7 +31,7 @@ function unverifiedTestingProof(root, relative, reason) {
 
 /** Review occurs only after an exact approved application, never during preview. */
 export function reviewGeneratedGovernance(root, { lifecycle, selectedAgents, check, config = null, runReview = runIndependentReview } = {}) {
-  const brief = createGovernanceReviewBrief({ lifecycle, generatorAgentId: 'aicg-deterministic-generator', projectRoot: root });
+  const brief = createGovernanceReviewBrief({ lifecycle, generatorAgentId: 'aicg-deterministic-generator', projectRoot: root, config });
   const independent = runReview(root, { lifecycle, selectedAgents, roles: brief.roles });
   const receipt = fileEvidence(root, independent.reportPath);
   const review = independent.status === 'agent-accepted' && receipt ? {

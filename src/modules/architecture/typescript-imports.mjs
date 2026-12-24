@@ -3,26 +3,63 @@ import { isSafeRelative, normalizeRelative } from '../../shared/index.mjs';
 
 const JS_TS_EXTENSIONS = ['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts'];
 
+const LINE_TERMINATOR = /[\r\n\u2028\u2029]/;
+
+// In expression position a slash can open a regular expression. Quotes and
+// comment-like characters in its body must not consume subsequent imports.
+function regexPosition(previous) {
+  if (!previous || previous.controlEnd) return true;
+  if (previous.type === 'identifier') return ['return', 'throw', 'case', 'void', 'typeof', 'yield', 'await', 'delete', 'else', 'do', 'instanceof', 'in'].includes(previous.value);
+  return previous.type === 'punctuation' && '=([{,:;!?&|^~<>'.includes(previous.value);
+}
+
+function regexEnd(content, start) {
+  let inClass = false;
+  for (let i = start + 1; i < content.length; i++) {
+    const ch = content[i];
+    if (LINE_TERMINATOR.test(ch)) return -1;
+    if (ch === '\\') {
+      if (LINE_TERMINATOR.test(content[i + 1])) return -1;
+      i++;
+    } else if (ch === '[') inClass = true;
+    else if (ch === ']') inClass = false;
+    else if (ch === '/' && !inClass) {
+      while (/[a-z]/i.test(content[i + 1] ?? '')) i++;
+      return i + 1;
+    }
+  }
+  return -1;
+}
+
 function tokenize(content) {
   const tokens = [];
+  const controls = [];
+  const jsxEnd = /<\/(?:[\w$.:-]+)?\s*>/y;
   let index = 0;
   let incomplete = false;
+  let templateLoader = false;
   let lineBreakBefore = false;
   const push = (type, value) => {
-    tokens.push({ type, value, lineBreakBefore });
+    const token = { type, value, lineBreakBefore };
+    if (type === 'punctuation' && value === '(') {
+      const last = tokens.at(-1);
+      controls.push(last?.type === 'identifier' && ['if', 'while', 'for', 'with', 'catch', 'switch'].includes(last.value));
+    }
+    if (type === 'punctuation' && value === ')' && controls.pop()) token.controlEnd = true;
+    tokens.push(token);
     lineBreakBefore = false;
   };
   while (index < content.length) {
     const char = content[index];
     const next = content[index + 1];
     if (/\s/.test(char)) {
-      if (char === '\n' || char === '\r') lineBreakBefore = true;
+      if (LINE_TERMINATOR.test(char)) lineBreakBefore = true;
       index += 1;
       continue;
     }
     if (char === '/' && next === '/') {
       index += 2;
-      while (index < content.length && content[index] !== '\n') index += 1;
+      while (index < content.length && !LINE_TERMINATOR.test(content[index])) index += 1;
       continue;
     }
     if (char === '/' && next === '*') {
@@ -31,12 +68,32 @@ function tokenize(content) {
         incomplete = true;
         break;
       }
-      if (/\r|\n/.test(content.slice(index, end + 2))) lineBreakBefore = true;
+      if (LINE_TERMINATOR.test(content.slice(index, end + 2))) lineBreakBefore = true;
       index = end + 2;
       continue;
     }
+    // Consume only a complete closing tag. A comparison can also precede a regex.
+    if (char === '<' && next === '/') {
+      jsxEnd.lastIndex = index;
+      if (jsxEnd.test(content)) {
+        push('jsx-end', '');
+        index = jsxEnd.lastIndex;
+        continue;
+      }
+    }
+    if (char === '/' && regexPosition(tokens.at(-1))) {
+      const end = regexEnd(content, index);
+      if (end < 0) { incomplete = true; break; }
+      push('regex', '');
+      index = end;
+      continue;
+    }
+    // A slash after an ambiguous expression may still begin a regex. If treating
+    // it as division could mask an import behind a quote, leave the file unverified.
+    if (char === '/' && /['"`]/.test(next ?? '')) incomplete = true;
     if (char === '`') {
       index += 1;
+      const start = index;
       let closed = false;
       while (index < content.length) {
         if (content[index] === '\\') index += 2;
@@ -47,17 +104,24 @@ function tokenize(content) {
         } else index += 1;
       }
       if (!closed) incomplete = true;
+      // Expressions inside templates are opaque to this lightweight scanner.
+      const literal = content.slice(start, index);
+      if (literal.includes('${') && /\b(?:import|require)\s*(?:\(|\/[*/])/.test(literal)) templateLoader = true;
       continue;
     }
     if (char === '"' || char === "'") {
       const quote = char;
       let value = '';
+      let escaped = false;
       let closed = false;
       index += 1;
       while (index < content.length) {
         if (content[index] === '\\' && index + 1 < content.length) {
+          escaped = true;
           value += content[index + 1];
           index += 2;
+        } else if (content[index] === '\n' || content[index] === '\r') {
+          break;
         } else if (content[index] === quote) {
           index += 1;
           closed = true;
@@ -68,7 +132,9 @@ function tokenize(content) {
         }
       }
       if (!closed) incomplete = true;
+      if (/;\s*(?:import|export)\b/.test(value)) incomplete = true;
       push('string', value);
+      if (escaped) tokens.at(-1).escaped = true;
       continue;
     }
     if (/[A-Za-z_$]/.test(char)) {
@@ -81,7 +147,7 @@ function tokenize(content) {
     push('punctuation', char);
     index += 1;
   }
-  return { tokens, incomplete };
+  return { tokens, incomplete, templateLoader };
 }
 
 function statementStart(tokens, index) {
@@ -95,9 +161,14 @@ function reference(specifier, kind, typeOnly = false) {
 /** Extract only literal, statically declared TypeScript module references. */
 export function extractTypeScriptReferences(content) {
   if (typeof content !== 'string') return { references: [], unsupported: true, unsupportedReasons: ['invalid-source'] };
-  const { tokens, incomplete } = tokenize(content);
+  const { tokens, incomplete, templateLoader } = tokenize(content);
   const references = [];
   const reasons = new Set(incomplete ? ['incomplete-source'] : []);
+  if (templateLoader) reasons.add('template-loader');
+  function addReference(token, kind, typeOnly) {
+    if (token.escaped) reasons.add('escaped-specifier');
+    else references.push(reference(token.value, kind, typeOnly));
+  }
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index];
     if (token.type !== 'identifier') continue;
@@ -107,20 +178,20 @@ export function extractTypeScriptReferences(content) {
     }
     if (token.value === 'import' && tokens[index + 1]?.value === '(') {
       const literal = tokens[index + 2]?.type === 'string';
-      if (literal) references.push(reference(tokens[index + 2].value, 'dynamic-import'));
+      if (literal) addReference(tokens[index + 2], 'dynamic-import');
       reasons.add(literal ? 'dynamic-import' : 'computed-dynamic-import');
       continue;
     }
     if (!['import', 'export'].includes(token.value) || !statementStart(tokens, index)) continue;
     const typeOnly = tokens[index + 1]?.value === 'type';
     if (token.value === 'import' && tokens[index + 1]?.type === 'string') {
-      references.push(reference(tokens[index + 1].value, 'import'));
+      addReference(tokens[index + 1], 'import');
       continue;
     }
     for (let cursor = index + 1; cursor < tokens.length && tokens[cursor].value !== ';'; cursor += 1) {
       if (cursor > index + 1 && tokens[cursor].lineBreakBefore && tokens[cursor].type === 'identifier' && ['import', 'export'].includes(tokens[cursor].value)) break;
       if (tokens[cursor].value === 'from' && tokens[cursor + 1]?.type === 'string') {
-        references.push(reference(tokens[cursor + 1].value, token.value, typeOnly));
+        addReference(tokens[cursor + 1], token.value, typeOnly);
         break;
       }
     }
@@ -192,8 +263,17 @@ function packageName(specifier) {
 }
 
 /** Resolve a static reference against only declared repository alias and workspace facts. */
-export function resolveTypeScriptReference({ source, specifier, files, aliases = {}, workspacePackages = {} }) {
+export function resolveTypeScriptReference({ files, ...query }) {
+  return resolveIndexed(query, filesByPath(files));
+}
+
+// Index only the current scan. Never reuse a previous run's view of repository paths.
+export function createTypeScriptResolver(files) {
   const known = filesByPath(files);
+  return query => resolveIndexed(query, known);
+}
+
+function resolveIndexed({ source, specifier, aliases = {}, workspacePackages = {} }, known) {
   if (typeof source !== 'string' || !isSafeRelative(source) || typeof specifier !== 'string' || specifier.length === 0) {
     return result('unknown', null, null, false, 'invalid-reference');
   }

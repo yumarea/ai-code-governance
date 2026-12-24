@@ -2,6 +2,14 @@
 
 Load this reference only for its selected task branch. Return to [the Skill entrypoint](../../../SKILL.md) for another branch.
 
+When the repository enables `"edition": "advanced"` with `@aicg/advanced` installed, structured symptom reproduction, bounded local development (`locate`, `develop`, `counterexamples`), architecture-delta checks, coordination audits, and before/after measurement are executed through `aicg evaluation <action>`. In Basic Edition (`"edition": "basic"`), those provider-backed actions fail closed with `ADVANCED_EDITION_REQUIRED`.
+
+## User direction and local commits
+
+The latest explicit user instruction takes precedence over AICG workflows. Act directly when clear. If there is a material conflict, combine known concerns into at most one warning. Use confirmation already given in the conversation, including across handoffs. After confirmation for the same action and scope, proceed without another question, special phrase, approval file or passing AICG report. Honor later cancellations and limit new decisions to newly requested scope.
+
+For example, if tests failed and the user still confirms a local commit, commit the agreed changes using normal Git, verify the resulting commit and report the failed tests accurately. Keep unrelated changes out. A commit alone grants no push or release authority and does not change acceptance results. If Git or an external control actually rejects the operation, report the concrete failure and address it within the authorized scope.
+
 ## Runtime routing: L0, L1, L2, L3
 
 Automatically follow [the host semantic protocol](../../../assets/task-semantics/host-prompt.md) before the commands below. The host interprets the original text without translation or per-language keyword lists, writes its task-scoped assessment and includes the same `--assessment <relative-json>` in every call. If the CLI requests host interpretation, fulfill that next action; do not ask users to select a language or author JSON. Unknown intent is a blocked task, never a read-only shortcut. This inference is judgment, not approval, review or verified behavior.
@@ -112,3 +120,5 @@ Include `hostVerification` when the coding host ran verification. A delivery run
 The CLI checks session state, review separation, findings, candidate identity, and exact path coverage. The host supplies the review verdict, verification attestation and scenario observations. The CLI records the evidence before rendering, and returns the resulting path under the project's ignored `reports/aicg/review-delivery/` directory. The HTML shows outcomes and before/after observations first, with Git patches expandable under each scenario. Git renames appear as removal/addition pairs. Committed ranges support up to 200 changed paths and 2 MiB of Git patch text. Existing evidence without a report object retains its existing recording behavior.
 
 If rendering fails, fix the output issue and run `aicg review report . --session <id> --json` to regenerate the report from the latest recorded review evidence against its recorded commits. Recording newer evidence without a report supersedes that retry receipt. After a new candidate change, review the new candidate before recording another report. Prior HTML files remain local historical records.
+
+Declaration-only test records remain `NOT ASSESSED` and cannot establish a verified `GO`. Protected observed verification (`aicg delivery test-case verify` and `replay`) requires `"edition": "advanced"` with `@aicg/advanced` installed; repositories carrying observed verification obligations fail closed when the advanced provider is absent.

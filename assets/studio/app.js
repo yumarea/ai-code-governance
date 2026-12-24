@@ -1,3 +1,5 @@
+import { initTelemetryFrame } from './telemetry-frame.mjs';
+
 const STATE_TEXT = Object.freeze({
   draft: ['需求草稿', '补充业务目标并确认关键问题'],
   'requirements-pending': ['等待确认需求', '确认业务需求中的关键问题'],
@@ -26,6 +28,7 @@ export function mountStudio(doc = document, dependencies = {}) {
   const fetcher = dependencies.fetch ?? fetch;
   const randomKey = dependencies.randomKey ?? (() => crypto.randomUUID());
   const token = doc.querySelector('meta[name="aicg-session"]')?.content;
+  initTelemetryFrame(doc);
   const element = (id) => doc.getElementById(id);
   const view = {
     text: element('request-text'), profile: element('profile'), previewButton: element('preview-button'),

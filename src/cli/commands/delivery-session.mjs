@@ -4,6 +4,7 @@ import { usageError } from '../../kernel/index.mjs';
 import { createDeliveryRuntime, validateDeliverySession } from '../../modules/delivery-core/index.mjs';
 import { startDeliverySession } from '../../modules/delivery-start/index.mjs';
 import { canonicalValueDigest } from '../../shared/index.mjs';
+import { assertPublicAdvancedCapability } from '../capability-loader.mjs';
 
 const SESSION_BASE = '.ai-governance/state/delivery-sessions';
 const ACTIONS = new Set(['start', 'status', 'step', 'resume', 'cancel']);
@@ -53,6 +54,7 @@ function requireSessionId(options, action) {
 export async function deliverySessionCommand(target, action, options = {}) {
   if (!ACTIONS.has(action)) throw usageError('delivery session requires an action: start, status, step, resume, or cancel.');
   const root = resolveProjectDirectory(path.resolve(target));
+  assertPublicAdvancedCapability(root, 'delivery.sessions');
   const store = openDeliverySessionStore(root);
   const id = requireSessionId(options, action);
 

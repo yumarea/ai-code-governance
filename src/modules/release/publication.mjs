@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { requiresAdvancedObservation } from '../../kernel/index.mjs';
 import path from 'node:path';
 import { runGit, runNpm } from '../../adapters/process/index.mjs';
 
@@ -101,6 +102,10 @@ function packedArtifact(root, packageDocument, errors) {
 export function runEngineeringPublicationGate(target) {
   const root = path.resolve(target);
   const errors = [];
+  if (requiresAdvancedObservation(root) || process.env.AICG_ACCEPTANCE_SHA256 !== undefined) {
+    return { schemaVersion: 1, ok: false, mode: 'engineering-publication', target: root,
+      errors: ['Observed projects require independent acceptance. An engineering-only publication check cannot authorize them.'] };
+  }
   const repositoryRoot = gitResult(root, ['rev-parse', '--show-toplevel'], 'repository root', errors);
   if (repositoryRoot) {
     try {

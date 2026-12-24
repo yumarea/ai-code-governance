@@ -144,6 +144,7 @@
       "evidence": "unverified",
       "detect": {
         "manifest_any": ["pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"],
+        "fallback_manifest_any": ["pom.xml", "build.gradle", "build.gradle.kts"],
         "dependency_any": ["spring-boot", "org.springframework.boot", "quarkus", "micronaut"]
       },
       "coverage": {

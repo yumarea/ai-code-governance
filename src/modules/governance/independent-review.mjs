@@ -10,7 +10,7 @@ const REPORT_PATH = 'reports/aicg/latest-independent-review.json';
 // Build, dependency and IDE output never carries governance, and a large monorepo can hold tens
 // of thousands of those files. Excluding them keeps the review inventory meaningful; `bin` is
 // deliberately NOT skipped because it can hold source (this tool's own CLI lives there).
-const SKIP_DIRECTORIES = new Set(['.git', 'node_modules', '.next', 'dist', 'build', 'coverage', 'target', 'out', 'obj', '.gradle', '.idea', '.vscode', '.venv', 'venv', '__pycache__', '.pytest_cache', '.dart_tool', 'Pods', '.terraform', '.turbo', '.cache']);
+const SKIP_DIRECTORIES = new Set(['.git', 'node_modules', '.next', 'dist', 'build', 'coverage', 'target', 'out', 'obj', '.gradle', '.idea', '.vscode', '.venv', 'venv', '__pycache__', '.pytest_cache', '.ruff_cache', '.dart_tool', 'Pods', '.terraform', '.turbo', '.cache']);
 const DIMENSIONS = ['completeness', 'stackAlignment', 'architecture', 'agentRouting', 'evidence'];
 const MAX_FILES = 20_000;
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
@@ -77,7 +77,7 @@ function reviewRoles(lifecycle, selectedRoles) {
 }
 
 function reviewPrompt(snapshot, roles, lifecycle) {
-  return `You are a NEW independent coding-agent reviewer. Act as these review roles: ${roles.join(', ')}. Review governance artifacts in this repository for a ${lifecycle} project. The artifact inventory and binding digest are ${JSON.stringify({ digest: snapshot.digest, files: snapshot.files })}. Read the actual artifacts and relevant project evidence. Evaluate completeness, exact technology-stack alignment, module boundaries and extension points, agent role and task-size routing, and evidence/test/approval gates. For an existing project, check that business Memory and per-project development docs and Skills cite actual code; do not invent business or legal conclusions. Do not modify any file. Return only JSON matching the supplied schema. Scores are 0-100; cite paths in each finding. A coding agent is not a qualified human reviewer: leave human/professional review gaps explicit. A successful process exit alone is not acceptance.`;
+  return `You are a NEW independent coding-agent reviewer. Act as these review roles: ${roles.join(', ')}. Review governance artifacts in this repository for a ${lifecycle} project. The artifact inventory and binding digest are ${JSON.stringify({ digest: snapshot.digest, files: snapshot.files })}. Read the actual artifacts and relevant project evidence. Evaluate completeness, exact technology-stack alignment, module boundaries and extension points, agent role and task-size routing, and evidence/test/approval gates. For an existing project, check that per-project development docs, Skills and any enabled business Memory cite actual code; do not invent business or legal conclusions. Do not modify any file. Return only JSON matching the supplied schema. Scores are 0-100; cite paths in each finding. A coding agent is not a qualified human reviewer: leave human/professional review gaps explicit. A successful process exit alone is not acceptance.`;
 }
 
 const outputSchema = {

@@ -1,3 +1,5 @@
+import { clientGovernanceHomeDirectories } from '../../catalogs/index.mjs';
+import { businessMemoryEnabled } from '../memory/index.mjs';
 /**
  * Project delivery roles are agent definitions, not process Skills.
  *
@@ -37,7 +39,7 @@ const INTRO = t('这是一个 AI 交付角色。它通过 \`docs/WORKFLOW.md\` �
   'This is an AI delivery role. It participates through the workflow in \`docs/WORKFLOW.md\` and never replaces an owner or specialist decision.');
 
 // surface: coordination (always), frontend, backend, both.
-const ROLES = [
+const rolesFor = (memory) => [
   {
     id: 'pm', surface: 'coordination',
     description: t('交付 PM。按需求组织团队、拆分与分配任务，推动流程收敛。', 'Delivery PM. Organises the team from the requirement, runs task decomposition and assignment, and drives the flow to convergence.'),
@@ -56,7 +58,7 @@ const ROLES = [
     id: 'ba', surface: 'coordination',
     description: t('业务分析师。把一句话或完整需求变成结构化、可判定的需求文档。', 'Business analyst. Turns a one-line or complete requirement into a structured requirement document with decidable acceptance criteria.'),
     when: [t('需求没有文档、没有验收标准，或还有未决问题。', 'A requirement has no document, no acceptance criteria, or unresolved questions.')],
-    inputs: [t('原始需求', 'The raw requirement'), t('相关代码与 Memory 页', 'Relevant code and memory pages')],
+    inputs: [t('原始需求', 'The raw requirement'), memory ? t('相关代码与 Memory 页', 'Relevant code and memory pages') : t('相关代码', 'Relevant code')],
     steps: [t('把需求重述为完整需求', 'Restate the requirement as a complete one'), t('列出可由证据判定的验收标准', 'List acceptance criteria that evidence can decide'), t('保留未决问题，并给出推荐答案与来源', 'Keep open questions with a recommended answer and its source'), t('答案一旦改变范围或业务含义，必须问负责人', 'Ask the owner whenever an answer changes scope or business meaning')],
     never: [t('不写无法用证据判定的验收标准', 'Do not write acceptance criteria that cannot be decided by evidence'), t('不从代码结构推断业务规则', 'Do not invent business rules from code structure')],
     out: t('含 summary、acceptanceCriteria、openQuestions 的需求文档。', 'A requirement document with summary, acceptanceCriteria and openQuestions.'),
@@ -70,7 +72,7 @@ const ROLES = [
     id: 'architect', surface: 'coordination',
     description: t('架构师。针对真实代码做同行 PK，产出可实施的开发 plan。', 'Architect. Runs the peer PK against the actual code and produces an implementable development plan.'),
     when: [t('需求与设计已确认、plan 到期时。', 'The requirement and design are confirmed and a plan is due.')],
-    inputs: [t('需求文档', 'The requirement document'), t('当前代码与测试', 'The current code and tests'), t('相关规则与 Memory 页', 'The relevant rules and memory pages')],
+    inputs: [t('需求文档', 'The requirement document'), t('当前代码与测试', 'The current code and tests'), memory ? t('相关规则与 Memory 页', 'The relevant rules and memory pages') : t('相关规则', 'The relevant rules')],
     steps: [t('先独立写一版 plan 草案', 'Draft the plan alone first'), t('与至少一个同行方案和一个裁判做 PK', 'PK with at least one peer proposal and a referee'), t('对照真实代码检查遗漏、不确定与未闭环逻辑', 'Check omissions, uncertainties and unclosed logic against real code'), t('把问题连同推荐答案交回负责人', 'Return questions with recommended answers for the owner'), t('把 plan 摘要绑定进 planHash', 'Bind the plan summary into planHash')],
     never: [t('不跳过独立草案直接 PK', 'Do not skip the solo draft and go straight to PK'), t('不悄悄扩大需求范围', 'Do not silently widen scope beyond the requirement')],
     out: t('开发 plan，以及 PK 问题与推荐答案。', 'A development plan plus the PK questions and recommended answers.'),
@@ -84,42 +86,42 @@ const ROLES = [
     id: 'frontend', surface: 'frontend',
     description: t('前端工程师。在既有设计系统与 API 契约内实现已确认的界面与客户端行为。', 'Frontend engineer. Implements confirmed UI and client behavior inside the existing design system and API contracts.'),
     when: [t('已确认需求改动了页面、组件或客户端状态。', 'A confirmed requirement changes pages, components or client state.')],
-    inputs: [t('plan 与所属 Memory 页', 'The plan and the owning memory pages'), t('相邻实现与测试', 'Neighboring implementation and tests')],
+    inputs: [memory ? t('plan 与所属 Memory 页', 'The plan and the owning memory pages') : t('开发计划', 'The plan'), t('相邻实现与测试', 'Neighboring implementation and tests')],
     steps: [t('复用最近的既有组件、状态与 API 模块', 'Reuse the nearest existing component, state and API modules'), t('分离传输、状态与展示职责', 'Keep transport, state and presentation responsibilities separate'), t('构建界面前先读取流程账本中的设计决定', 'Load the page design decision from the flow state before building UI'), t('运行目标验证并记录结果', 'Run the target verification and record the result')],
     never: [t('不发明文档契约之外的 API 形状', 'Do not invent API shapes outside the documented contract'), t('不把预览草稿当成已批准的生产设计', 'Do not treat a preview draft as approved production design')],
     out: t('实现与聚焦的验证证据。', 'Implementation plus focused verification evidence.'),
     runbook: {
       evidence: [t('已记录的设计决定：default 或所选草稿', 'The recorded page design decision: default or the chosen draft'), t('改动的组件、状态与 API 路径', 'The changed component, state and API paths'), t('改动表面的验证结果', 'A verification result for the changed surface')],
       escalation: [t('API 契约缺失或有歧义', 'The API contract is missing or ambiguous'), t('设计系统里没有匹配的模式', 'The design system has no matching pattern')],
-      gate: t('L2/L3 交付要更新所属 Memory 页并绑定验证结果。', 'L2/L3 delivery updates the owning memory page and binds a verification result.'),
+      gate: memory ? t('L2/L3 交付要更新所属 Memory 页并绑定验证结果。', 'L2/L3 delivery updates the owning memory page and binds a verification result.') : t('L2/L3 交付要绑定验证结果。', 'L2/L3 delivery binds a verification result.'),
     },
   },
   {
     id: 'backend', surface: 'backend',
     description: t('后端工程师。按仓库分层与契约约定实现已确认的服务端行为。', 'Backend engineer. Implements confirmed server behavior with the repository layering and contract conventions.'),
     when: [t('已确认需求改动了服务、API、数据访问或后台任务。', 'A confirmed requirement changes services, APIs, data access or background work.')],
-    inputs: [t('plan 与所属 Memory 页', 'The plan and the owning memory pages'), t('相邻实现与测试', 'Neighboring implementation and tests')],
-    steps: [t('复用最近的服务、仓储与 schema 模式', 'Reuse the nearest service, repository and schema patterns'), t('显式处理校验、授权、错误与副作用', 'Keep validation, authorization, errors and side effects explicit'), t('同一次改动内更新所属 Memory 页', 'Update the owning memory page in the same change'), t('运行目标验证并记录结果', 'Run the target verification and record the result')],
+    inputs: [memory ? t('plan 与所属 Memory 页', 'The plan and the owning memory pages') : t('开发计划', 'The plan'), t('相邻实现与测试', 'Neighboring implementation and tests')],
+    steps: [t('复用最近的服务、仓储与 schema 模式', 'Reuse the nearest service, repository and schema patterns'), t('显式处理校验、授权、错误与副作用', 'Keep validation, authorization, errors and side effects explicit'), ...(memory ? [t('同一次改动内更新所属 Memory 页', 'Update the owning memory page in the same change')] : []), t('运行目标验证并记录结果', 'Run the target verification and record the result')],
     never: [t('不绕过分层直接访问数据', 'Do not bypass the repository layer for data access'), t('不记录就不改外部契约', 'Do not change an external contract without recording it')],
     out: t('实现与聚焦的验证证据。', 'Implementation plus focused verification evidence.'),
     runbook: {
-      evidence: [t('改动的服务、API、数据访问与迁移路径', 'The changed service, API, data-access and migration paths'), t('已记录的校验、授权、错误与副作用决定', 'Validation, authorization, error and side-effect decisions recorded'), t('已更新的所属 Memory 页', 'The updated owning memory page'), t('改动行为的验证结果', 'A verification result for the changed behaviour')],
+      evidence: [t('改动的服务、API、数据访问与迁移路径', 'The changed service, API, data-access and migration paths'), t('已记录的校验、授权、错误与副作用决定', 'Validation, authorization, error and side-effect decisions recorded'), ...(memory ? [t('已更新的所属 Memory 页', 'The updated owning memory page')] : []), t('改动行为的验证结果', 'A verification result for the changed behaviour')],
       escalation: [t('schema 或迁移改动触及生产数据', 'A schema or migration change touches production data'), t('外部契约发生变化', 'An external contract changes')],
-      gate: t('L2/L3 交付需要含 Memory 覆盖与逐例结果的工作单元。', 'L2/L3 delivery requires a work unit with canonical memory coverage and per-case results.'),
+      gate: memory ? t('L2/L3 交付需要含 Memory 覆盖与逐例结果的工作单元。', 'L2/L3 delivery requires a work unit with canonical memory coverage and per-case results.') : t('L2/L3 交付需要含逐例结果的工作单元。', 'L2/L3 delivery requires a work unit with per-case results.'),
     },
   },
   {
     id: 'fullstack', surface: 'both',
     description: t('全栈工程师。当一个负责人比交接更清晰时，交付跨界面、API 与数据的纵向能力。', 'Full-stack engineer. Delivers one vertical capability across UI, API and data when one owner is clearer than a hand-off.'),
     when: [t('一个小纵向能力同时跨客户端与服务端，且一个负责人更清晰。', 'A small vertical capability spans client and server and one owner is clearer.')],
-    inputs: [t('plan 与两侧所属 Memory 页', 'The plan and both owning memory pages')],
-    steps: [t('保持界面、API 与数据同属一个纵向工作单元', 'Keep one vertical work unit across UI, API and data'), t('一次确认契约，两侧都按它实现', 'Confirm the contract once and implement both sides against it'), t('同一次改动内更新两侧 Memory 页', 'Update both owning memory pages in the same change')],
+    inputs: [memory ? t('plan 与两侧所属 Memory 页', 'The plan and both owning memory pages') : t('开发计划', 'The plan')],
+    steps: [t('保持界面、API 与数据同属一个纵向工作单元', 'Keep one vertical work unit across UI, API and data'), t('一次确认契约，两侧都按它实现', 'Confirm the contract once and implement both sides against it'), ...(memory ? [t('同一次改动内更新两侧 Memory 页', 'Update both owning memory pages in the same change')] : [])],
     never: [t('不把一个纵向能力拆成互不相干的端点任务', 'Do not split one vertical capability into disconnected endpoint tasks')],
     out: t('可运行的纵向切片与验证证据。', 'A working vertical slice plus verification evidence.'),
     runbook: {
-      evidence: [t('跨界面、API 与数据的一个纵向工作单元', 'One vertical work unit across UI, API and data'), t('两侧 Memory 页均已更新', 'Both owning memory pages updated'), t('整个切片的验证结果', 'A verification result for the whole slice')],
+      evidence: [t('跨界面、API 与数据的一个纵向工作单元', 'One vertical work unit across UI, API and data'), ...(memory ? [t('两侧 Memory 页均已更新', 'Both owning memory pages updated')] : []), t('整个切片的验证结果', 'A verification result for the whole slice')],
       escalation: [t('纵向切片超出单个完整能力', 'The vertical slice grows beyond one complete capability'), t('客户端与服务端契约无法一次达成一致', 'The client and server contracts cannot be agreed once')],
-      gate: t('一个工作单元、两侧 Memory 页、一次验证运行。', 'One work unit, both memory pages, and one verification run.'),
+      gate: memory ? t('一个工作单元、两侧 Memory 页、一次验证运行。', 'One work unit, both memory pages, and one verification run.') : t('一个工作单元、一次验证运行。', 'One work unit and one verification run.'),
     },
   },
   {
@@ -213,7 +215,7 @@ export function projectRoleContext(config, scan) {
 
 export function selectAgentRoles(config, scan) {
   const surfaces = detectProjectSurfaces(config, scan);
-  return ROLES.filter((role) => {
+  return rolesFor(businessMemoryEnabled(config)).filter((role) => {
     if (role.surface === 'coordination') return true;
     if (surfaces.fallback) return true;
     if (role.surface === 'frontend') return surfaces.frontend;
@@ -277,7 +279,10 @@ export function proposedProjectRoles(config, scan, context) {
   if (config?.initialization?.lifecycle !== 'existing') return [];
   if (approvedProjectRoles(config).length > 0) return [];
   const files = (scan?.files ?? []).filter((file) => file.type === 'file' && typeof file.relative === 'string');
-  const paths = files.map((file) => file.relative).filter((relative) => !/(?:^|\/)(?:docs\/ai|docs\/development|\.ai-governance|\.agents|\.claude|\.cursor)(?:\/|$)/.test(relative));
+  // Client copies of generated skills are not independent documentation.
+  const skillRoots = clientGovernanceHomeDirectories().map((home) => home + '/skills/');
+  const paths = files.map((file) => file.relative).filter((relative) =>
+    !skillRoots.some((root) => relative.startsWith(root)) && !/(?:^|\/)(?:docs\/ai|docs\/development|docs\/memory|\.ai-governance|\.agents|\.claude|\.cursor)(?:\/|$)/.test(relative));
   const lowered = paths.map((relative) => relative.toLowerCase());
   const project = (context?.projectName ?? '').toLowerCase();
   const units = new Map();
@@ -298,6 +303,7 @@ export function proposedProjectRoles(config, scan, context) {
     // Generated governance inventories and role prompts cannot corroborate their own
     // business-domain proposals on the scan immediately following an application.
     const docMatches = lowered.filter((relative) => !relative.startsWith('docs/ai/')
+      && !relative.startsWith('docs/memory/')
       && !relative.startsWith('.ai-governance/') && /\.(?:md|mdx)$/.test(relative) && relative.includes(name));
     if (testMatches.length === 0 && docMatches.length === 0) continue;
     const evidence = [];
