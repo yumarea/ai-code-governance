@@ -4,8 +4,10 @@ import { scanProject } from '../src/scanner.mjs';
 import { scanProjectMemoryFacts } from '../src/modules/memory/index.mjs';
 import { buildProjectConventionArtifacts, discoverProjectConventionCandidates, projectConventionIssues, surfaceCorrectShape } from '../src/modules/standards/project-conventions.mjs';
 import { adaptiveDecisionEvidenceHash, reconcileAdaptiveDecisions } from '../src/modules/skills/index.mjs';
+import { auditSkillQuality } from '../src/modules/standards/skill-quality.mjs';
 import { memoryFixture, write } from './helpers/memory-fixture.mjs';
 import { prepareInit } from '../src/cli/commands/init.mjs';
+import { spawnSync } from 'node:child_process';
 import { applyArtifactPlan } from '../src/managed-files.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -26,10 +28,11 @@ test('repeated project-local calls yield evidence-bound candidates with stale ap
   assert.ok(candidate.evidencePaths.includes('src/api/widgets.mjs'));
   assert.match(candidate.sourceDigests['src/api/widgets.mjs'], /^[a-f0-9]{64}$/);
   assert.equal(candidate.status, 'candidate');
-  const candidateDefinition = artifactDefinitions(defaultConfig(scanProject(root)), scanProject(root))
-    .find((entry) => entry.path === candidate.skill);
-  assert.deepEqual(candidateDefinition.routeProfiles, []);
-  assert.equal(candidateDefinition.ownership, 'seed');
+  const definitions = artifactDefinitions(defaultConfig(scanProject(root)), scanProject(root));
+  assert.equal(definitions.find((entry) => entry.path === candidate.skill), undefined);
+  const catalogDefinition = definitions.find((entry) => entry.path.endsWith('/project-conventions.json'));
+  assert.deepEqual(catalogDefinition.routeProfiles, []);
+  assert.equal(catalogDefinition.ownership, 'seed');
   const receipts = reconcileAdaptiveDecisions(candidates, [{ id: candidate.id, action: 'add' }]);
   write(root, 'src/api/widgets.mjs', "export function listWidgets() { return fetch('/api/widgets', { method: 'GET' }); }\nexport function getWidget() { return fetch('/api/widgets/one'); }\n");
   const changed = discover().candidates.find((entry) => entry.id === candidate.id);
@@ -126,7 +129,8 @@ test('repeated project layout becomes an evidence-backed project Skill candidate
     adaptiveDecisions: { schemaVersion: 1, skills: [{ id: candidate.id, action: 'add', evidenceHash: adaptiveDecisionEvidenceHash(candidate) }], roles: [] },
   };
   const skill = buildProjectConventionArtifacts(config, scan, memory).artifacts.find((entry) => entry.path === candidate.skill).content;
-  for (const heading of ['When to use', 'When not to use', 'Required invariants', 'Decision flow', 'Correct implementation shape', 'Incorrect implementation shape', 'Exceptions and escalation', 'Verification matrix', 'Project evidence boundary', 'Sources']) assert.match(skill, new RegExp(`## ${heading}`));
+  for (const heading of ['When to use', 'When not to use', 'Required invariants', 'Decision flow', 'Observed current implementation (unreviewed)', 'Boundaries not to assume from layout', 'Exceptions and escalation', 'Verification matrix', 'Project evidence boundary', 'Sources']) assert.match(skill, new RegExp(`## ${heading.replace(/[()]/g, '\\$&')}`));
+  assert.doesNotMatch(skill, /## Correct implementation shape/);
   assert.match(skill, /owner-approved for new code/);
   assert.match(skill, process.platform === 'win32' ? /mvn\.cmd test.*\| `\.`/s : /mvn test.*\| `\.`/s);
   write(root, '.ai-governance/state/project-conventions.json', JSON.stringify({ schemaVersion: 1, candidates: [candidate], gaps: [] }));
@@ -183,7 +187,8 @@ test('an exact add decision safely promotes a convention seed into a routed mana
     .find((entry) => entry.id === 'project-api-client');
   assert.ok(candidate);
   const seedPath = path.join(root, candidate.skill);
-  const seedContent = fs.readFileSync(seedPath, 'utf8');
+  // Without adaptiveDecisions.skills add receipts, no convention SKILL.md is materialized.
+  assert.equal(fs.existsSync(seedPath), false);
   assert.equal(initialManifest.files.some((entry) => entry.path === candidate.skill), false);
   assert.equal(fs.readFileSync(path.join(root, 'docs/ai/context-map.yaml'), 'utf8').includes(candidate.skill), false);
   const config = JSON.parse(fs.readFileSync(path.join(root, '.ai-governance/config.json'), 'utf8'));
@@ -194,10 +199,10 @@ test('an exact add decision safely promotes a convention seed into a routed mana
   };
   assert.deepEqual(artifactDefinitions(config, refreshedScan).find((entry) => entry.path === candidate.skill)?.routeProfiles, ['behavior_change:project_conventions_api_client']);
   assert.ok(selectedArtifactDefinitions(config, refreshedScan).some((entry) => entry.path === candidate.skill));
-  write(root, candidate.skill, `${seedContent}\nowner change\n`);
+  write(root, candidate.skill, '---\nname: owner-custom\ndescription: Owner custom unowned guidance.\n---\n\n# Owner custom\n');
   const rejectedPlan = planArtifacts(root, buildArtifacts(config, refreshedScan));
   assert.ok(rejectedPlan.conflicts.some((entry) => entry === `${candidate.skill}: existing unowned file will not be overwritten`));
-  write(root, candidate.skill, seedContent);
+  fs.rmSync(seedPath);
   const plan = planArtifacts(root, buildArtifacts(config, refreshedScan));
   assert.deepEqual(plan.conflicts, []);
   assert.match(plan.operations.find((entry) => entry.path === 'docs/ai/context-map.yaml').desired, new RegExp(candidate.skill.replaceAll('/', '\\/')));
@@ -219,9 +224,10 @@ test('deferred and unreceipted candidates never materialize a Skill; add does', 
   const candidate = candidates.find((entry) => entry.id === 'project-api-client');
   assert.ok(candidate);
   const base = defaultConfig(scan);
-  // Without adaptive decisions the candidate remains a visible seed (legacy repositories).
-  const legacy = buildProjectConventionArtifacts(base, scan, memory).artifacts;
-  assert.ok(legacy.some((artifact) => artifact.path === candidate.skill));
+  // Without adaptive decisions, only the catalog is written and no convention SKILL.md is materialized.
+  const unapproved = buildProjectConventionArtifacts(base, scan, memory).artifacts;
+  assert.equal(unapproved.some((artifact) => artifact.path.endsWith('/SKILL.md')), false);
+  assert.ok(unapproved.some((artifact) => artifact.path === 'docs/ai/project-conventions.json' && artifact.content.includes(candidate.id)));
   // A defer receipt keeps the candidate in the catalog but stops emitting the Skill file.
   const deferred = { ...base, adaptiveDecisions: { schemaVersion: 1, skills: reconcileAdaptiveDecisions(candidates, [{ id: candidate.id, action: 'defer' }]), roles: [] } };
   const deferredArtifacts = buildProjectConventionArtifacts(deferred, scan, memory).artifacts;
@@ -369,4 +375,146 @@ test('a Chinese convention candidate names its evidence scope so adoption passes
   assert.match(skill.content, /description: [^\n]*证据路径/);
   assert.match(skill.content, /description: [^\n]*\//, 'the description must contain a concrete path');
 });
+
+test('observation profile enforces unreviewed observation sections and localizes disclaimers', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-conv-observation-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  write(root, 'package.json', JSON.stringify({ name: 'obs-app', scripts: { test: 'node --test' } }));
+  for (const relative of [
+    'src/services/orders.ts', 'src/services/billing.ts', 'src/services/catalog.ts',
+    'src/components/OrderCard.tsx', 'src/components/BillingCard.tsx',
+  ]) {
+    write(root, relative, `export function handle${path.basename(relative, path.extname(relative))}() {\n  return true;\n}\n`);
+  }
+  const scan = scanProject(root, { probeEnvironment: false });
+  const memory = scanProjectMemoryFacts(scan);
+  const candidates = discoverProjectConventionCandidates(scan, memory).candidates;
+  for (const [language, pattern] of [['en', /unreviewed/i], ['zh-CN', /现状实现观察（未审核）|未审核/]]) {
+    const config = {
+      ...defaultConfig(scan),
+      artifactLanguage: language,
+      adaptiveDecisions: { schemaVersion: 1, roles: [], skills: candidates.map((c) => ({ id: c.id, action: 'add', evidenceHash: adaptiveDecisionEvidenceHash(c) })) },
+    };
+    const skill = buildProjectConventionArtifacts(config, scan, memory).artifacts.find((entry) => entry.kind === 'project-convention-skill');
+    assert.ok(skill);
+    assert.match(skill.content, /^## Observed current implementation \(unreviewed\)/m);
+    assert.match(skill.content, /^## Boundaries not to assume from layout/m);
+    assert.match(skill.content, pattern);
+    assert.doesNotMatch(skill.content, /^## Correct implementation shape/m);
+    const report = auditSkillQuality(skill.content, { profile: 'observation', id: 'obs-test', requireScope: true });
+    assert.deepEqual(report.issues, [], JSON.stringify(report));
+  }
+  const missingObs = `---\nname: bad-obs\ndescription: Use for src/services/orders.ts.\n---\n\n## When to use\n\n- Case.\n\n## When not to use\n\n- Other.\n\n## Required invariants\n\n- Keep.\n\n## Decision flow\n\n1. A.\n2. B.\n3. C.\n\n## Correct implementation shape\n\n\`\`\`ts\nexport const x = 1;\n\`\`\`\n\n## Exceptions and escalation\n\n- Ask.\n\n## Verification matrix\n\n| Scenario | Expected |\n| --- | --- |\n| S | unverified |\n\n## Project evidence boundary\n\n- Read \`src/services/orders.ts\`.\n\n## Sources\n\n- \`docs/ai/project-conventions.json\`.\n`;
+  const failed = auditSkillQuality(missingObs, { profile: 'observation', id: 'bad-obs' });
+  assert.equal(failed.status, 'fail');
+  assert.ok(failed.issues.some((issue) => issue.includes('Observed current implementation')));
+});
+
+test('init --config adaptiveGovernance.decisions works on an already-initialized repo and preserves config', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-conv-reinit-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  write(root, 'package.json', JSON.stringify({ name: 'reinit-app', scripts: { test: 'node --test' } }));
+  for (const relative of [
+    'src/services/orders.ts', 'src/services/billing.ts', 'src/services/catalog.ts',
+    'src/components/OrderCard.tsx', 'src/components/BillingCard.tsx',
+  ]) {
+    write(root, relative, `export function handle${path.basename(relative, path.extname(relative))}() {\n  return true;\n}\n`);
+  }
+  const cli = path.join(process.cwd(), 'bin/aicg.js');
+  const initCfg = path.join(os.tmpdir(), `aicg-init-cfg-${process.pid}-${Date.now()}.json`);
+  const decCfg = path.join(os.tmpdir(), `aicg-dec-cfg-${process.pid}-${Date.now()}.json`);
+  t.after(() => { fs.rmSync(initCfg, { force: true }); fs.rmSync(decCfg, { force: true }); });
+  write(root, '.gitkeep', '');
+  fs.writeFileSync(initCfg, JSON.stringify({ clients: ['codex'], domainConstraints: ['preserve-order-id'], initialization: { lifecycle: 'existing', existingCodeStrategy: 'keep-existing' } }));
+  const first = spawnSync(process.execPath, [cli, 'init', root, '--config', initCfg, '--yes', '--no-assist'], { encoding: 'utf8' });
+  assert.equal(first.status, 0, first.stderr || first.stdout);
+
+  const catalog = JSON.parse(fs.readFileSync(path.join(root, '.ai-governance/state/project-conventions.json'), 'utf8'));
+  const targetId = catalog.candidates[0].id;
+  fs.writeFileSync(decCfg, JSON.stringify({ adaptiveGovernance: { installedRoots: [], decisions: { skills: [{ id: targetId, action: 'reject' }] } } }));
+  const preview = spawnSync(process.execPath, [cli, 'init', root, '--config', decCfg, '--yes', '--no-assist', '--dry-run'], { encoding: 'utf8' });
+  assert.equal(preview.status, 0, preview.stderr || preview.stdout);
+  const hash = preview.stdout.match(/"planHash":\s*"([a-f0-9]{64})"/)?.[1] ?? '';
+  assert.match(hash, /^[a-f0-9]{64}$/, preview.stdout);
+  const applied = spawnSync(process.execPath, [cli, 'init', root, '--config', decCfg, '--yes', '--no-assist', '--approve', hash], { encoding: 'utf8' });
+  assert.equal(applied.status, 0, applied.stderr || applied.stdout);
+
+  const persisted = JSON.parse(fs.readFileSync(path.join(root, '.ai-governance/config.json'), 'utf8'));
+  assert.deepEqual(persisted.clients, ['codex']);
+  assert.deepEqual(persisted.domainConstraints, ['preserve-order-id']);
+  assert.equal(persisted.adaptiveDecisions.skills.find((entry) => entry.id === targetId)?.action, 'reject');
+});
+
+test('cross-skill conflict and stale warnings surface actionable official decision command', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-conv-conflict-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  write(root, 'package.json', JSON.stringify({ name: 'conflict-app', scripts: { test: 'node --test' } }));
+  write(root, 'src/services/orders.ts', 'export function submitLegacyMixedTransportPayloadNow() {\n  return fetch("/api/orders");\n}\n');
+  write(root, 'src/services/billing.ts', 'export function submitBilling() {\n  return true;\n}\n');
+  write(root, 'src/services/catalog.ts', 'export function submitCatalog() {\n  return true;\n}\n');
+  write(root, 'src/components/OrderCard.tsx', 'export function OrderCard() {\n  return null;\n}\n');
+  write(root, 'src/components/BillingCard.tsx', 'export function BillingCard() {\n  return null;\n}\n');
+
+  const scan = scanProject(root, { probeEnvironment: false });
+  const memory = scanProjectMemoryFacts(scan);
+  const candidates = discoverProjectConventionCandidates(scan, memory).candidates;
+  const services = candidates.find((c) => c.surface === 'services');
+  assert.ok(services);
+  const config = {
+    ...defaultConfig(scan),
+    clients: ['codex'],
+    adaptiveDecisions: { schemaVersion: 1, roles: [], skills: [{ id: services.id, action: 'add', evidenceHash: adaptiveDecisionEvidenceHash(services) }] },
+  };
+  applyArtifactPlan(root, planArtifacts(root, buildArtifacts(config, scan)));
+
+  // 1. Development skill Incorrect implementation shape cites convention evidence path
+  write(root, 'docs/development/skills/order-layering.md', '---\nname: order-layering\ndescription: Order layering rules.\n---\n\n## Incorrect implementation shape\n\n```ts\n// Anti-pattern observed in src/services/orders.ts\n```\n');
+  // 2. Compiled development skill matches >=25-char line from evidence
+  write(root, 'docs/ai/skills/development/billing/SKILL.md', '---\nname: dev-billing\ndescription: Billing rules.\n---\n\n## Incorrect implementation shape\n\n```ts\nexport function submitLegacyMixedTransportPayloadNow() {\n```\n');
+
+  const checked = checkProject(scanProject(root, { probeEnvironment: false }));
+  assert.ok(checked.warnings.some((w) => w.includes('order-layering.md') && w.includes(services.id) && w.includes('aicg init . --config')));
+  assert.ok(checked.warnings.some((w) => w.includes('billing/SKILL.md') && w.includes(services.id) && w.includes('aicg init . --config')));
+
+  // 3. Stale source warning also cites official non-interactive decision command
+  write(root, 'src/services/orders.ts', 'export function submitCleanOrders() {\n  return true;\n}\n');
+  const staleIssues = projectConventionIssues(root, scanProject(root, { probeEnvironment: false }));
+  assert.ok(staleIssues.some((issue) => issue.status === 'stale' && issue.reason.includes('aicg init . --config') && issue.reason.includes('adaptiveGovernance.decisions.skills')));
+});
+
+test('unmanaged legacy Correct implementation shape convention seed is preserved safely without add receipt and refuses overwrite on add', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-conv-legacy-seed-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  write(root, 'package.json', JSON.stringify({ name: 'legacy-seed-app', scripts: { test: 'node --test' } }));
+  for (const relative of [
+    'src/services/orders.ts', 'src/services/billing.ts', 'src/services/catalog.ts',
+    'src/components/OrderCard.tsx', 'src/components/BillingCard.tsx',
+  ]) {
+    write(root, relative, `export function handle${path.basename(relative, path.extname(relative))}() {\n  return true;\n}\n`);
+  }
+  const scan = scanProject(root, { probeEnvironment: false });
+  const memory = scanProjectMemoryFacts(scan);
+  const candidates = discoverProjectConventionCandidates(scan, memory).candidates;
+  const services = candidates.find((c) => c.surface === 'services');
+  assert.ok(services);
+
+  const legacySeed = `---\nname: ${services.id}\ndescription: Legacy seed.\n---\n\n## Correct implementation shape\n\n\`\`\`ts\nexport const legacy = true;\n\`\`\`\n`;
+  write(root, services.skill, legacySeed);
+
+  // Without an add receipt, legacy unowned seed is untouched (no conflict, no remove).
+  const basePlan = planArtifacts(root, buildArtifacts({ ...defaultConfig(scan), clients: ['codex'] }, scan));
+  assert.deepEqual(basePlan.conflicts, []);
+  assert.equal(basePlan.operations.some((op) => op.path === services.skill && op.remove), false);
+  assert.equal(fs.readFileSync(path.join(root, services.skill), 'utf8'), legacySeed);
+
+  // With an add receipt, unowned legacy seed triggers conflict instead of silent overwrite.
+  const addConfig = {
+    ...defaultConfig(scan),
+    clients: ['codex'],
+    adaptiveDecisions: { schemaVersion: 1, roles: [], skills: [{ id: services.id, action: 'add', evidenceHash: adaptiveDecisionEvidenceHash(services) }] },
+  };
+  const addPlan = planArtifacts(root, buildArtifacts(addConfig, scan));
+  assert.ok(addPlan.conflicts.some((c) => c.includes(services.skill) && c.includes('existing unowned file will not be overwritten')));
+});
+
 

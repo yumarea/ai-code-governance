@@ -19,6 +19,45 @@ const IMPLEMENTATION_SECTIONS = [
   'Incorrect implementation shape',
 ];
 
+const OBSERVATION_PRIMARY_SECTIONS = [
+  'Observed current implementation (unreviewed)',
+  '现状实现观察（未审核）',
+];
+
+const OBSERVATION_BOUNDARY_SECTIONS = [
+  'Boundaries not to assume from layout',
+  '不应仅凭目录假定的边界',
+];
+
+const PLACEHOLDER_TEXT = /\bTODO\b|\bFIXME\b|fill this|example only|<placeholder>|placeholder text/i;
+
+function firstNonEmptySection(markdown, headings) {
+  for (const heading of headings) {
+    const body = sectionBody(markdown, heading);
+    if (body) return { heading, body };
+  }
+  return null;
+}
+
+function auditFencedExample(heading, body, issues, { requireCodeToken = false, requireFence = true } = {}) {
+  const blocks = body.match(/```[a-zA-Z0-9_-]*\n[\s\S]*?```/g) ?? [];
+  if (requireFence && (blocks.length !== 1 || blocks[0].split('\n').length < 4)) {
+    issues.push(`${heading} needs one non-trivial fenced example`);
+  }
+  for (const block of blocks) {
+    const language = block.match(/^```([a-zA-Z0-9_-]*)\n/)?.[1] ?? '';
+    if (!language || (['text', 'plain', 'txt'].includes(language) && !CODE_TOKEN.test(block))) {
+      issues.push(`${heading} must fence real code, not ${language ? '`' + language + '`' : 'a bare'} text`);
+    }
+  }
+  if (PLACEHOLDER_TEXT.test(outsideFences(body))) {
+    issues.push(`${heading} contains placeholder text`);
+  }
+  if (requireCodeToken && !CODE_TOKEN.test(body)) {
+    issues.push(`${heading} needs a real code excerpt, not a path list`);
+  }
+}
+
 // A fenced block made of bare paths is not an implementation example. Require the correct
 // shape to carry a real code construct so a generated Skill teaches the shape instead of
 // telling the reader to go read another file.
@@ -103,14 +142,21 @@ export function auditSkillQuality(markdown, { profile = 'implementation', id = '
 
   if (profile === 'implementation') {
     for (const heading of IMPLEMENTATION_SECTIONS) {
-      const body = sectionBody(markdown, heading);
-      const blocks = body.match(/```[a-zA-Z0-9_-]*\n[\s\S]*?```/g) ?? [];
-      if (blocks.length !== 1 || blocks[0].split('\n').length < 4) issues.push(`${heading} needs one non-trivial fenced example`);
-      const language = blocks[0]?.match(/^```([a-zA-Z0-9_-]*)\n/)?.[1] ?? '';
-      if (!language || (['text', 'plain', 'txt'].includes(language) && !CODE_TOKEN.test(blocks[0]))) issues.push(`${heading} must fence real code, not ${language ? '`' + language + '`' : 'a bare'} text`);
-      if (/\bTODO\b|\bFIXME\b|fill this|example only|<placeholder>|placeholder text/i.test(outsideFences(body))) issues.push(`${heading} contains placeholder text`);
+      auditFencedExample(heading, sectionBody(markdown, heading), issues, {
+        requireCodeToken: heading === 'Correct implementation shape',
+        requireFence: true,
+      });
     }
-    if (!CODE_TOKEN.test(sectionBody(markdown, 'Correct implementation shape'))) issues.push('Correct implementation shape needs a real code excerpt, not a path list');
+  }
+
+  if (profile === 'observation') {
+    const primary = firstNonEmptySection(markdown, OBSERVATION_PRIMARY_SECTIONS);
+    if (!primary) issues.push(`missing or empty section: ${OBSERVATION_PRIMARY_SECTIONS[0]}`);
+    else auditFencedExample(primary.heading, primary.body, issues, { requireCodeToken: true, requireFence: true });
+
+    const boundary = firstNonEmptySection(markdown, OBSERVATION_BOUNDARY_SECTIONS);
+    if (!boundary) issues.push(`missing or empty section: ${OBSERVATION_BOUNDARY_SECTIONS[0]}`);
+    else auditFencedExample(boundary.heading, boundary.body, issues, { requireCodeToken: false, requireFence: false });
   }
 
   const prose = proseBody(markdown);
