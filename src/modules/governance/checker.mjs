@@ -182,7 +182,14 @@ export function checkProject(scan, options = {}) {
 
   if (config && manifest) {
     if (repositoryTopologyMigrationRequired(scan, config)) {
-      structureErrors.push(`${CONFIG_PATH}: migration-required; current repository mode or family membership differs from the stored classification (${config.projectMode} -> ${scan.projectMode})`);
+      structureErrors.push(`${CONFIG_PATH}: migration-required; current repository mode or family membership differs from the stored classification (${config.projectMode} -> ${scan.projectMode}); run "aicg init . --config ${CONFIG_PATH} --yes --dry-run" and approve the plan to reconcile`);
+    } else {
+      const expectedTopology = config.projectMode === 'repository-family' ? 'repository-family' : config.projectMode === 'monorepo' ? 'monorepo' : 'single-repo';
+      const storedTopology = config.initialClassification?.codebase?.topology?.value ?? null;
+      const storedBinding = config.architecture?.topologyBinding ?? null;
+      if ((storedTopology && storedTopology !== expectedTopology) || (storedBinding && storedBinding !== expectedTopology)) {
+        warnings.push(`${CONFIG_PATH}: inconsistent stored topology fields (projectMode=${config.projectMode}, initialClassification=${storedTopology ?? 'unset'}, architecture.topologyBinding=${storedBinding ?? 'unset'}); run "aicg init . --config ${CONFIG_PATH} --yes --dry-run" and approve the plan to reconcile`);
+      }
     }
     if (!config.initialization?.lifecycle) {
       warnings.push(`${CONFIG_PATH}: legacy-unconfirmed initialization decision; re-run aicg init to record lifecycle and existing-code strategy before changing architecture or existing behavior.`);

@@ -10,3 +10,4 @@ export * from './development-documentation.mjs';
 export * from './brownfield-progress.mjs';
 export * from './greenfield-layout.mjs';
 export * from './license-gates.mjs';
+export * from './workspace-patterns.mjs';

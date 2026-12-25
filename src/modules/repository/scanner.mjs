@@ -16,6 +16,7 @@ import {
 } from './repository-family.mjs';
 import { evaluateVerificationCommandTrust } from './verification-commands.mjs';
 import { isProductionScopePath, isGovernanceArchivePath } from './production-scope.mjs';
+import { parsePnpmWorkspacePatterns } from './workspace-patterns.mjs';
 import { governanceRoots } from '../../catalogs/index.mjs';
 
 const DEFAULT_SCAN_BUDGET = Object.freeze({
@@ -94,15 +95,22 @@ function isOversizedFileRelevantToCodeScan(file) {
   return !isGeneratedJavaScriptBundle(file);
 }
 
-function detectProjectMode(files, repositoryFamily = null, packageJson = null) {
+function detectProjectMode(root, files, repositoryFamily = null, packageJson = null) {
   if ((repositoryFamily?.members.length ?? 0) > 0) return 'repository-family';
   const names = new Set(files.map((file) => file.relative));
+  const hasPnpmWorkspacePackages = names.has('pnpm-workspace.yaml')
+    && parsePnpmWorkspacePatterns(root).some((pattern) => !pattern.startsWith('!'));
+  const hasPackageJsonWorkspaces = Array.isArray(packageJson?.workspaces)
+    ? packageJson.workspaces.length > 0
+    : Array.isArray(packageJson?.workspaces?.packages)
+      ? packageJson.workspaces.packages.length > 0
+      : false;
   if (
-    names.has('pnpm-workspace.yaml') ||
+    hasPnpmWorkspacePackages ||
     names.has('lerna.json') ||
     names.has('nx.json') ||
     names.has('turbo.json') ||
-    packageJson?.workspaces
+    hasPackageJsonWorkspaces
   ) {
     return 'monorepo';
   }
@@ -699,7 +707,7 @@ export function scanProject(target, options = {}) {
     },
     environmentProbe: probeEnvironment ? 'executed' : 'not-probed',
     projectName: declaredProjectName ?? path.basename(root),
-    projectMode: detectProjectMode(factFiles, repositoryFamily, rootManifest),
+    projectMode: detectProjectMode(root, factFiles, repositoryFamily, rootManifest),
     repositoryFamily,
     currentOs: platformId(),
     architecture: os.arch(),

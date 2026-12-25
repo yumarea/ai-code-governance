@@ -4,6 +4,7 @@ import { PACKAGE_ROOT } from '../../constants.mjs';
 import { readBoundedRepositoryFile, readJson, walkFiles } from '../../adapters/filesystem/index.mjs';
 import { usageError } from '../../kernel/index.mjs';
 import { isSafeRelative, normalizeRelative } from '../../shared/index.mjs';
+import { parsePnpmWorkspacePatterns } from '../repository/index.mjs';
 
 const REGISTRY_PATH = 'assets/registries/team-role-registry.json';
 const PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/i;
@@ -168,32 +169,6 @@ function declaredWorkspacePatterns(manifest) {
       ? manifest.workspaces.packages
       : [];
   return sortedStrings(declared);
-}
-
-function parsePnpmWorkspacePatterns(root) {
-  const absolute = path.join(root, 'pnpm-workspace.yaml');
-  const stat = fs.lstatSync(absolute, { throwIfNoEntry: false });
-  if (!stat?.isFile() || stat.isSymbolicLink() || stat.size > 64 * 1024) return [];
-  let content;
-  try {
-    content = fs.readFileSync(absolute, 'utf8');
-  } catch {
-    return [];
-  }
-  const patterns = [];
-  let readingPackages = false;
-  for (const line of content.split(/\r?\n/)) {
-    if (!readingPackages) {
-      if (/^packages:\s*(?:#.*)?$/.test(line)) readingPackages = true;
-      continue;
-    }
-    if (/^\s*(?:#.*)?$/.test(line)) continue;
-    const item = line.match(/^\s{2,}-\s+(.+?)\s*$/);
-    if (!item) break;
-    const quoted = item[1].match(/^(?:'([^']+)'|"([^"]+)"|([^\s#]+))(?:\s+#.*)?$/);
-    if (quoted) patterns.push(quoted[1] ?? quoted[2] ?? quoted[3]);
-  }
-  return sortedStrings(patterns);
 }
 
 function workspaceSelectors(root, manifest) {
