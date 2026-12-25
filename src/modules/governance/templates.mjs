@@ -241,13 +241,18 @@ profiles:
 `;
 }
 
-export function verificationProfiles(config) {
+export function verificationProfiles(config, scan = null) {
   // `assess` is retired with no surviving equivalent; `doctor` is the supported read-only
   // diagnostics entry point and exposes the same actionGuide.allowedVerificationCommands.
   const guideCommand = governanceCommand(config, `doctor . --locale ${config.interactionLanguage ?? 'en'} --json`);
   const runtimeInstruction = config.artifactLanguage === 'zh-CN'
     ? `# 运行时发现验证命令：检查 ${guideCommand} 返回的 actionGuide.allowedVerificationCommands`
     : `# runtime discovery required: inspect actionGuide.allowedVerificationCommands from ${guideCommand}`;
+  const discovered = (scan?.commands ?? [])
+    .filter((entry) => entry.verification?.purpose?.includes('verification') && entry.verification?.trust?.level === 'structurally-trusted')
+    .map((entry) => entry.command)
+    .filter((value, index, list) => typeof value === 'string' && value.trim() && list.indexOf(value) === index);
+  const projectCommands = discovered.length > 0 ? discovered : [runtimeInstruction];
   return `version: 1
 profiles:
   governance:
@@ -260,8 +265,8 @@ profiles:
   project:
     paths:
       - "**"
-    commands:
-${yamlList([runtimeInstruction], 6)}
+    ${discovered.length > 0 ? `${runtimeInstruction}\n    ` : ''}commands:
+${yamlList(projectCommands, 6)}
 `;
 }
 

@@ -709,7 +709,7 @@ export async function initCommand(target, options) {
     : null;
   let approval = options.approve;
   if (approval && approvalBlocked) throw usageError('Adaptive decisions require a fresh selection before exact approval; existing governance is unchanged.');
-  if (!options.guided) printScan(scan);
+  if (!options.guided && !options.json) printScan(scan);
   if (plan.conflicts.length > 0) {
     const error = new Error(`Cannot safely initialize:\n- ${plan.conflicts.join('\n- ')}`);
     error.exitCode = 2;
@@ -761,9 +761,9 @@ export async function initCommand(target, options) {
     } : undefined,
     verify: () => withRuntimeVector(runtimeVector, () => checkProject(scanProject(scan.root), { externalGovernancePaths: config.externalGovernance?.adopted ?? [] })),
   });
-  if (!options.guided) console.log(`initialized=${scan.root} changed_files=${applied.changed.length}`);
+  if (!options.guided && !options.json) console.log(`initialized=${scan.root} changed_files=${applied.changed.length}`);
   let result = applied.verification;
-  if (!options.guided) printCheck(result, false);
+  if (!options.guided && !options.json) printCheck(result, false);
   if (!result.ok) {
     const error = new Error('Initialization wrote files but post-generation validation failed.');
     error.exitCode = 1;
@@ -808,11 +808,22 @@ export async function initCommand(target, options) {
     });
     console.log(`governance_review=${governanceReview.independentReview.status} score=${governanceReview.score.score} report=${governanceReview.reportPath} check_report=${checkReportPath}`);
   }
-  if (options.guided) printHumanGuidance(initSuccessGuidance(config));
+  if (options.guided && !options.json) printHumanGuidance(initSuccessGuidance(config));
   const handoff = buildGovernanceHandoff({
     root: scan.root, config, scan: scanProject(scan.root, { probeEnvironment: false }),
     phase: 'applied', configPath: '.ai-governance/config.json', locale: options.handoffLocale,
   });
-  if (!options.skipCompletionAssist) console.log(`handoff_status=${handoff.status} framework_status=${handoff.frameworkStatus}\n${handoff.prompt}`);
+  if (options.json) {
+    console.log(JSON.stringify({
+      ok: result.ok,
+      root: scan.root,
+      changedFiles: applied.changed,
+      check: result,
+      ...(governanceReview ? { governanceReview } : {}),
+      ...(!options.skipCompletionAssist ? { handoff } : {}),
+    }, null, 2));
+  } else if (!options.skipCompletionAssist) {
+    console.log(`handoff_status=${handoff.status} framework_status=${handoff.frameworkStatus}\n${handoff.prompt}`);
+  }
   return { applied, check: result, governanceReview, handoff };
 }

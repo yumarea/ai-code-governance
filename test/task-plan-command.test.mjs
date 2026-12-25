@@ -178,3 +178,24 @@ test('uncertainty in any read-only dimension retains the conservative L3 blocked
     assert.equal(result.route.implementationAllowed, false);
   }
 });
+
+test('governance-only route caps at L1 without false role-gap', (context) => {
+  const root = project(context);
+  const text = 'Update governance conventions and development docs';
+  const assessment = semanticAssessment(text, {
+    intent: 'write',
+    mutation: 'governance-only',
+    scope: 'multi-module',
+    risk: 'low',
+    clarity: 'clear',
+    roleCategories: [],
+  });
+  const result = planTask(root, {
+    text,
+    paths: ['AGENTS.md', 'docs/ai/context-map.yaml', 'docs/development/skills/services.md', '.ai-governance/config.json'],
+    assessment,
+  });
+  assert.equal(result.route.level, 'L1');
+  assert.deepEqual(result.roles.missingRoleCapabilities, []);
+  assert.equal(result.status, 'plan-ready-for-owner-confirmation');
+});

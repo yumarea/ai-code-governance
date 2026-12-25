@@ -33,7 +33,7 @@ function fixture(t) {
     git(root, 'init', '-q');
     git(root, 'add', '.');
     git(root, 'commit', '-qm', 'source');
-    return `0.12.3-dev+${git(root, 'rev-parse', 'HEAD').slice(0, 7)}`;
+    return `0.12.2+git.${git(root, 'rev-parse', 'HEAD').slice(0, 7)}`;
   }
   return { caller, root, git, version, checkout };
 }
@@ -50,7 +50,7 @@ test('source version follows HEAD and untracked, staged and modified files', (t)
   git(root, 'add', 'sample.txt');
   assert.equal(version('-V'), `${clean}.dirty`, 'staged');
   git(root, 'commit', '-qm', 'add sample');
-  const updated = `0.12.3-dev+${git(root, 'rev-parse', 'HEAD').slice(0, 7)}`;
+  const updated = `0.12.2+git.${git(root, 'rev-parse', 'HEAD').slice(0, 7)}`;
   assert.notEqual(updated, clean);
   assert.equal(version('--version'), updated);
   fs.writeFileSync(file, 'modified');
@@ -61,7 +61,7 @@ test('source version follows HEAD and untracked, staged and modified files', (t)
   const manifest = path.join(root, 'package.json');
   const pkg = JSON.parse(fs.readFileSync(manifest, 'utf8'));
   fs.writeFileSync(manifest, JSON.stringify({ ...pkg, version: '1.4.9' }));
-  assert.equal(version('--version'), `1.4.10-dev+${git(root, 'rev-parse', 'HEAD').slice(0, 7)}.dirty`);
+  assert.equal(version('--version'), `1.4.9+git.${git(root, 'rev-parse', 'HEAD').slice(0, 7)}.dirty`);
 });
 
 test('version ignores the surrounding project and its Git hook environment', (t) => {
@@ -81,5 +81,5 @@ test('source version falls back to unknown without Git on PATH', (t) => {
   const { root, checkout, version } = fixture(t);
   checkout();
   const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
-  assert.equal(version('--version', { [pathKey]: path.join(root, 'bin') }), '0.12.3-dev+unknown');
+  assert.equal(version('--version', { [pathKey]: path.join(root, 'bin') }), '0.12.2+git.unknown');
 });

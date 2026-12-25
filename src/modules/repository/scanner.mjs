@@ -301,7 +301,19 @@ function mavenModelEvidence(root, pomText) {
   };
 }
 
-function detectCommands(root, unitId = 'root', cwd = '.', rootPackage = null) {
+function detectNodePackageManager(unitRoot, repoRoot, pkg) {
+  const declared = typeof pkg?.packageManager === 'string' ? pkg.packageManager.split('@')[0].trim().toLowerCase() : '';
+  if (['pnpm', 'yarn', 'bun', 'npm'].includes(declared)) return declared;
+  const roots = unitRoot === repoRoot ? [unitRoot] : [unitRoot, repoRoot];
+  for (const dir of roots) {
+    if (exists(path.join(dir, 'pnpm-lock.yaml'))) return 'pnpm';
+    if (exists(path.join(dir, 'yarn.lock'))) return 'yarn';
+    if (exists(path.join(dir, 'bun.lock')) || exists(path.join(dir, 'bun.lockb'))) return 'bun';
+  }
+  return 'npm';
+}
+
+function detectCommands(root, unitId = 'root', cwd = '.', rootPackage = null, repoRoot = root) {
   const commands = [];
   // Discovery never runs MSBuild or treats an unevaluated build closure as trusted.
   // Explicit targets avoid dotnet choosing an ambiguous solution implicitly.
@@ -322,13 +334,14 @@ function detectCommands(root, unitId = 'root', cwd = '.', rootPackage = null) {
     try {
       const pkg = rootPackage.manifest;
       const digest = sha256(rootPackage.text);
+      const pm = detectNodePackageManager(root, repoRoot, pkg);
       for (const [name, command] of Object.entries(pkg.scripts ?? {})) {
         if (!/^[A-Za-z0-9][A-Za-z0-9._:@/-]*$/.test(name)) continue;
         commands.push(trustedCommand({
-          id: commandId(unitId, 'npm', name), unitId, cwd, argv: ['npm', 'run', name],
+          id: commandId(unitId, 'npm', name), unitId, cwd, argv: [pm, 'run', name],
           source: { kind: 'npm-script', path: cwd === '.' ? 'package.json' : `${cwd}/package.json`, sha256: digest, scriptName: name },
           purpose: NPM_VERIFICATION_SCRIPT.test(name) ? ['verification'] : [], scopeGlobs: [], sideEffects: [],
-        }, { npmScripts: pkg.scripts ?? {} }, { name, command: `npm run ${name}`, source: 'package.json', implementation: command }));
+        }, { npmScripts: pkg.scripts ?? {} }, { name, command: `${pm} run ${name}`, source: 'package.json', implementation: command }));
       }
     } catch {
       // Invalid project manifests are reported as repository facts, not fatal scanner errors.

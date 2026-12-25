@@ -91,3 +91,20 @@ test('semantic role categories are language neutral and quoted role words do not
   assert.deepEqual(result.humanReviewRequirements, []);
   assert.throws(() => recommendTaskRoles({ taskText: 'Different request', route: { level: 'L2', semanticAssessment: semanticAssessment('Original request') }, availableRoles: roles }), /exact original task/);
 });
+
+test('governance-only paths with pages or services in names do not infer frontend/backend role gaps', () => {
+  const paths = [
+    'docs/development/skills/pages-boundary.md',
+    'docs/ai/skills/project-conventions/services/SKILL.md',
+    '.agents/skills/convention-pages/SKILL.md',
+  ];
+  const result = recommendTaskRoles({
+    taskText: 'Refresh governance skills',
+    changedPaths: paths,
+    route: { level: 'L1', semanticAssessment: semanticAssessment('Refresh governance skills', { mutation: 'governance-only', intent: 'write', scope: 'single-module', risk: 'low', roleCategories: [] }) },
+    availableRoles: [],
+  });
+  assert.deepEqual(result.missingRoleCapabilities, []);
+  assert.equal(result.status, 'recommendation');
+  assert.equal(result.routeEvidence.effectiveLevel, 'L1');
+});

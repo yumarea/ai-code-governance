@@ -153,6 +153,7 @@ export async function syncCommand(target, options) {
   });
   console.log(JSON.stringify({
     dryRun,
+    ...(!dryRun ? { ok: result.verification.ok, check: result.verification } : {}),
     ...(requiresApproval ? { approvalRequired: true } : {}),
     ...(featureRequest ? { businessMemory: businessMemoryEnabled(effective), onDemand: effective.features.onDemand === true, activate: options.activate ?? null } : {}),
     ...(refreshMemory ? { refreshMemory: true, memoryRefresh } : {}),
@@ -171,7 +172,7 @@ export async function syncCommand(target, options) {
     } : {}),
   }, null, 2));
   if (!dryRun) {
-    printCheck(result.verification, false);
+    if (!options.json) printCheck(result.verification, false);
     if (!result.verification.ok) process.exitCode = 1;
   }
   // Return the preview so programmatic callers can inspect classifications and the exact plan
