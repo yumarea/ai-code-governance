@@ -1,6 +1,6 @@
 import { usageError } from '../../kernel/index.mjs';
 import { isSafeRelative, normalizeRelative } from '../../shared/index.mjs';
-import { minimumTaskLevelFromPaths } from './task-routing.mjs';
+import { isGovernanceControlPath, minimumTaskLevelFromPaths } from './task-routing.mjs';
 import { validateTaskAssessment } from './task-semantics.mjs';
 
 const LEVELS = ['L0', 'L1', 'L1.5', 'L2', 'L3'];
@@ -57,7 +57,7 @@ function signalsFor(assessment, paths) {
     if (assessment?.roleCategories.includes(category)) result.push({ category, source: 'host-semantic-assessment' });
   }
   for (const category of ['frontend', 'backend']) {
-    for (const relative of paths.filter((value) => PATH_SIGNALS[category].test(value))) {
+    for (const relative of paths.filter((value) => !isGovernanceControlPath(value) && PATH_SIGNALS[category].test(value))) {
       result.push({ category, source: 'changed-path', value: relative });
     }
   }

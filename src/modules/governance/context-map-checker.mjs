@@ -415,3 +415,14 @@ export function contextMapReferencedPaths(structure) {
   for (const profile of structure.profiles.values()) collect(profile.lines);
   return paths;
 }
+
+export function contextMapClientAdapterWarnings(structure, skillDirectories = []) {
+  if (!Array.isArray(skillDirectories) || skillDirectories.length === 0) return [];
+  const warnings = [];
+  for (const relative of contextMapReferencedPaths(structure)) {
+    if (skillDirectories.some((directory) => relative.startsWith(`${directory}/`))) {
+      warnings.push(`context-map routes client adapter ${relative}; route canonical docs/ai/ Skills instead and run "aicg sync . --dry-run"`);
+    }
+  }
+  return warnings;
+}

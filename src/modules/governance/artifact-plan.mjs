@@ -9,6 +9,7 @@ import {
   TOOL_NAME,
 } from '../../constants.mjs';
 import { snapshotPath } from '../../preconditions.mjs';
+import { declaredSkillDirectories } from '../../catalogs/index.mjs';
 import { lstatSafe, readText } from '../../adapters/filesystem/index.mjs';
 import { isSafeRelative, normalizeRelative, sha256, stableJson } from '../../shared/index.mjs';
 import { linkAncestor, nonDirectoryAncestor, plannedLinkAncestor } from './link-paths.mjs';
@@ -193,14 +194,48 @@ function migrateGeneratedRoutes(content, desired) {
   });
 }
 
-function mergeConditionalSeedRoutes(current, desired, disableMemory) {
+function mergeConditionalSeedRoutes(current, desired, disableMemory, generatedAdapterPaths = new Set()) {
   const currentProfile = yamlProfileBlock(current, 'behavior_change');
   const desiredProfile = yamlProfileBlock(desired, 'behavior_change');
   const required = conditionalSeedLayout(desiredProfile);
-  if (required.conditions.size === 0 && !disableMemory) return current;
+  if (required.conditions.size === 0 && !disableMemory && generatedAdapterPaths.size === 0) return current;
   const existing = conditionalSeedLayout(currentProfile);
   const additions = [];
   let changed = false;
+  const skillDirs = declaredSkillDirectories();
+  const isDetachableGeneratedAdapter = (entryLine) => {
+    const entryPath = routeEntryPath(entryLine).replace(/^["']|["']$/g, '');
+    return generatedAdapterPaths.has(entryPath)
+      && entryPath.endsWith('/SKILL.md')
+      && skillDirs.some((directory) => entryPath.startsWith(`${directory}/`));
+  };
+  for (const [condition, present] of [...existing.conditions.entries()]) {
+    const desiredEntries = new Set(required.conditions.get(condition)?.entries ?? []);
+    const adapterEntries = present.entries.filter((entry) => !desiredEntries.has(entry) && isDetachableGeneratedAdapter(entry));
+    if (adapterEntries.length === 0) continue;
+    const headerIndex = existing.lines.indexOf(present.header);
+    let removed = 0;
+    for (const entry of adapterEntries) {
+      const slot = existing.lines.indexOf(entry, headerIndex + 1);
+      if (slot !== -1) {
+        existing.lines.splice(slot, 1);
+        existing.end--;
+        removed += 1;
+      }
+    }
+    present.entries = present.entries.filter((entry) => !adapterEntries.includes(entry));
+    if (removed > 0) {
+      if (present.entries.length === 0) {
+        existing.lines.splice(headerIndex, 1);
+        existing.end--;
+        existing.conditions.delete(condition);
+        if (existing.conditions.size === 0 && required.conditions.size === 0) {
+          existing.lines[existing.start] = '    conditional: {}';
+        }
+      }
+      changed = true;
+    }
+  }
   // Only detach the generated leaf. Keep hand-written siblings and the underlying records.
   const memory = existing.conditions.get('memory');
   if (disableMemory && !required.conditions.has('memory') && memory?.header === '      memory:') {
@@ -280,8 +315,9 @@ function mergeConditionalSeedRoutes(current, desired, disableMemory) {
       }
       if (missing.length > 0) {
         const overlapsGeneratedRoute = route.entries.some((entry) => originalPresent.includes(entry));
-        const generatedSkillExpansion = missing.every((entry) => /^        - docs\/ai\/skills\/(?:standards|project-conventions)\/[A-Za-z0-9._/-]+\/SKILL\.md$/.test(entry)
-          || /^        - docs\/ai\/skills\/[a-z0-9]+(?:-[a-z0-9]+)*\/SKILL\.md$/.test(entry));
+        const generatedSkillExpansion = missing.every((entry) => /^        - docs\/ai\/skills\/(?:standards|project-conventions|development)\/[A-Za-z0-9._/-]+\/SKILL\.md$/.test(entry)
+          || /^        - docs\/ai\/skills\/[a-z0-9]+(?:-[a-z0-9]+)*\/SKILL\.md$/.test(entry)
+          || entry === '        - docs/ai/development/skills.json');
         // The approved project roster is generated under the same team_orchestrator condition as
         // the Skill. When the Skill already ships by default, adding the roster later must extend
         // that condition instead of being rejected as an owner-authored conflict.
@@ -401,7 +437,7 @@ function mergeLegacyContextMapSeed(current, desired, options = {}) {
     const expanded = currentRelease.replace(/^    required: \[\]$/m, `    required:\n      - ${desiredReleaseRoute}`);
     current = current.replace(currentRelease.replaceAll('\n', newline), expanded.replaceAll('\n', newline));
   }
-  const merged = mergeConditionalSeedRoutes(current, desired, options.disableMemory);
+  const merged = mergeConditionalSeedRoutes(current, desired, options.disableMemory, options.generatedAdapterPaths);
   // Only an explicit footprint migration rewrites generated routes to their compact form.
   // Ordinary sync preserves the recorded layout, including a legacy base route.
   const mergedWithBudget = ensureContextBudget(merged, desired);
@@ -576,7 +612,12 @@ export function planArtifacts(root, artifacts, options = {}) {
         try {
           const config = artifacts.find((item) => item.path === CONFIG_PATH && item.kind === 'configuration');
           const disableMemory = legacyManagedProject && !adoptForeign && config && JSON.parse(config.content).features?.knowledge === false;
-          const merged = mergeLegacyContextMapSeed(current, artifact.content, { adoptForeign, disableMemory, migration: options.migration === true });
+          const generatedAdapterPaths = new Set(
+            previousFiles
+              .filter((entry) => entry && typeof entry.path === 'string' && entry.ownership === 'full' && typeof entry.kind === 'string' && entry.kind.includes('adapter'))
+              .map((entry) => entry.path),
+          );
+          const merged = mergeLegacyContextMapSeed(current, artifact.content, { adoptForeign, disableMemory, migration: options.migration === true, generatedAdapterPaths });
           if (legacyManagedProject || adoptForeign) desired = merged;
           else if (merged !== current) conflicts.push(`${MANIFEST_PATH}: manifest is not trusted to extend ${CONTEXT_MAP_PATH}`);
         } catch (error) {

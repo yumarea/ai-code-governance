@@ -181,7 +181,7 @@ export function artifactDefinitions(config, scan, options = {}) {
   add('docs/ai/README.md', 'core', (selected) => governanceReadme(config, scan, packs, selected), { ...core, source: 'template:canon-readme' });
   add('docs/ai/context-map.yaml', 'core', (selected) => contextMap(config, selected), { ...core, source: 'template:context-map', gateAssertions: ['context-map'] });
   add('docs/ai/rules/00_always.mdc', 'core', () => checkedRule(alwaysRule(config), '00_always'), { ...core, source: 'template:always-rule' });
-  add('docs/ai/verification-profiles.yaml', 'routing', () => verificationProfiles(config), { source: 'template:runtime-verification' });
+  add('docs/ai/verification-profiles.yaml', 'routing', () => verificationProfiles(config, scan), { source: 'template:runtime-verification' });
   add('docs/ai/task-routing-policy.json', 'routing', () => stableJson(taskRoutingPolicy(config)), { ownership: 'full', kind: 'task-routing-policy', source: 'template:task-routing-policy' });
   const existingDevelopment = config.initialization?.lifecycle === 'existing' && hasDocumentableDevelopmentUnit(scan);
   add('docs/ai/routing/task-semantics.md', 'routing', () => readText(path.join(PACKAGE_ROOT, 'assets/task-semantics/host-prompt.md')).replaceAll('assets/task-semantics/assessment.schema.json', 'docs/ai/routing/task-assessment.schema.json').replaceAll('`assessment.schema.json`', '`docs/ai/routing/task-assessment.schema.json`').replaceAll('(assessment.schema.json)', '(task-assessment.schema.json)').replaceAll('aicg route', governanceCommand(config, 'route')), { ownership: 'full', kind: 'task-semantic-guide', source: 'asset:task-semantics' });
@@ -386,8 +386,14 @@ export function artifactDefinitions(config, scan, options = {}) {
   addSkillAdapters(BUSINESS_CONSTRAINT_SKILL_PATH, () => businessConstraintSkill(config), 'policy', [business, separateBusinessSkill]);
 
   for (const artifact of buildProjectDocumentSkills(config, scan).artifacts) {
-    add(artifact.path, 'core', () => artifact.content, { ownership: artifact.ownership, kind: artifact.kind,
-      source: artifact.source, routeProfiles: ['behavior_change:project_guidance'] });
+    const isCanonicalGuidance = (artifact.kind === 'project-document-skill' && artifact.path.startsWith('docs/ai/'))
+      || artifact.path === 'docs/ai/development/skills.json';
+    add(artifact.path, 'core', () => artifact.content, {
+      ownership: artifact.ownership,
+      kind: artifact.kind,
+      source: artifact.source,
+      routeProfiles: isCanonicalGuidance ? ['behavior_change:project_guidance'] : [],
+    });
   }
   const humanUnits = existingDevelopment ? discoverDevelopmentUnits(scan) : [];
   if (!definitions.some(entry => entry.path === 'docs/development/README.md')) {

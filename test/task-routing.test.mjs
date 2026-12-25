@@ -538,3 +538,17 @@ test('a project-configured security path level moves security floors to L2 witho
   assert.equal(policy.projectSecurityPathLevel, 'L2');
   assert.equal(taskRoutingPolicy({ artifactLanguage: 'en' }).projectSecurityPathLevel, undefined);
 });
+
+test('governance-only control and skill doc paths stay at L1 even when names contain security/service tokens', () => {
+  const governancePaths = [
+    'AGENTS.md',
+    'docs/ai/context-map.yaml',
+    'docs/ai/skills/standards/permission-boundary/SKILL.md',
+    'docs/ai/skills/project-conventions/services/SKILL.md',
+    '.ai-governance/config.json',
+    '.agents/skills/convention-services/SKILL.md',
+  ];
+  assert.equal(minimumTaskLevelFromPaths(governancePaths, { taskRouting: { productionMinimumLevel: 'L2' } }), 'L1');
+  // Architecture-profile and module-graph remain L3 even inside governance paths.
+  assert.equal(minimumTaskLevelFromPaths(['docs/ai/architecture-profile.json']), 'L3');
+});

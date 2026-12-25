@@ -114,6 +114,7 @@ const KNOWN_MANAGED_RELATIONSHIPS = new Set([...[
   'full\0architecture-profile\0architecture-profile-registry-and-initialization-decision',
   'full\0architecture-rule\0architecture-profile-registry-and-initialization-decision',
   'full\0business-constraint-registry\0owner-confirmed-config',
+  'full\0business-rule\0owner-confirmed-config',
   'full\0canonical\0capability-pack-registry',
   'full\0canonical\0project-classification-and-governance-config',
   'full\0capability-evolution-catalog\0project-capability-harvest',
@@ -278,6 +279,7 @@ const FIXED_MANAGED_PATHS = Object.freeze({
   'architecture-profile': ['docs/ai/architecture-profile.json'],
   'architecture-rule': ['docs/ai/rules/15_architecture.mdc'],
   'business-constraint-registry': ['docs/ai/business-constraints.json'],
+  'business-rule': ['docs/ai/rules/30_business.mdc'],
   'capability-evolution-catalog': ['docs/ai/capability-evolution.json'],
   configuration: ['.ai-governance/config.json'],
   'release-policy': ['docs/ai/release-acceptance-policy.json'],
@@ -305,7 +307,27 @@ const FIXED_MANAGED_PATHS = Object.freeze({
   [WORKFLOW_KIND]: [WORKFLOW_DOC],
 });
 
+const PROJECT_CONVENTION_CANONICAL_RE = /^docs\/ai\/skills\/project-conventions\/([a-z0-9][a-z0-9._-]*)\/SKILL\.md$/;
+
+function isTrustedProjectConventionEntry(entry) {
+  if (entry?.ownership !== 'full' || typeof entry?.path !== 'string' || typeof entry?.source !== 'string') return false;
+  if (entry.kind === 'project-convention-skill') {
+    return entry.source === 'project-convention-evidence'
+      && PROJECT_CONVENTION_CANONICAL_RE.test(canonicalPath(entry.path, 'compact'));
+  }
+  if (entry.kind === 'adapter-skill') {
+    const match = canonicalPath(entry.source, 'compact').match(PROJECT_CONVENTION_CANONICAL_RE);
+    if (!match) return false;
+    const slug = match[1];
+    return declaredSkillDirectories().some((directory) =>
+      entry.path === `${directory}/convention-${slug}/SKILL.md`
+      || entry.path === `${directory}/project-conventions/${slug}/SKILL.md`);
+  }
+  return false;
+}
+
 function hasKnownManagedPath(entry, definitions) {
+  if (isTrustedProjectConventionEntry(entry)) return true;
   if (DEVELOPMENT_UNIT_KINDS.has(entry.kind)) {
     // Per-unit artifacts recover both their prefix and id from their own path, which is
     // why they are listed in DEVELOPMENT_UNIT_KINDS rather than the static table above.
@@ -348,6 +370,7 @@ function supportedToolVersion(version) {
 }
 
 function hasKnownManagedRelationship(entry, definitions) {
+  if (isTrustedProjectConventionEntry(entry)) return true;
   const relationship = normalizeRelationship([entry?.ownership, entry?.kind, entry?.source].join('\0'));
   if (KNOWN_MANAGED_RELATIONSHIPS.has(relationship)) return true;
   // development-unit-* kinds have a per-unit documentation source path, so the static

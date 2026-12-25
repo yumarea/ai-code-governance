@@ -230,3 +230,22 @@ test('trusts Gradle wrapper, pytest, and Go only with complete tool-specific evi
   assert.equal(evaluateVerificationCommandTrust(go, { goModuleComplete: true, goModuleSha256: 'c'.repeat(64) }).trust.level, 'structurally-trusted');
   assert.equal(evaluateVerificationCommandTrust({ ...go, argv: ['go', 'run', '.'] }, { goModuleComplete: true, goModuleSha256: 'c'.repeat(64) }).trust.level, 'untrusted');
 });
+
+test('trusts bounded static && chains of allowlisted verification commands while rejecting unsafe shell syntax', () => {
+  for (const script of ['tsc --noEmit && vite build', 'eslint src && vitest run']) {
+    const trusted = evaluateVerificationCommandTrust(npmCommand('build'), { npmScripts: { build: script } });
+    assert.equal(trusted.trust.level, 'structurally-trusted', script);
+  }
+  for (const unsafe of [
+    'tsc --noEmit; rm -rf /',
+    'vitest run | cat',
+    'node -e "process.exit(0)" && vite build',
+    'tsc --noEmit &&',
+    'echo $(id) && vitest run',
+    'tsc --noEmit & vite build',
+  ]) {
+    const rejected = evaluateVerificationCommandTrust(npmCommand('build'), { npmScripts: { build: unsafe } });
+    assert.equal(rejected.trust.level, 'untrusted', unsafe);
+    assert.ok(rejected.trust.reasons.some((entry) => entry.severity === 'blocking'), unsafe);
+  }
+});

@@ -16,7 +16,7 @@ function profileFor(relativePath, id) {
   const parts = relativePath.split('/');
   const group = parts[parts.indexOf('skills') + 1];
   if (group === 'standards') return REGISTRY_PROFILE.get(id) ?? (WORKFLOW_ONLY.has(id) ? 'workflow' : 'implementation');
-  if (group === 'project-conventions') return 'implementation';
+  if (group === 'project-conventions') return 'observation';
   return 'workflow';
 }
 function canonicalSkills(artifacts) {

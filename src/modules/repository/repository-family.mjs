@@ -274,6 +274,9 @@ export function repositoryTopologyMigrationRequired(scan, config) {
   const currentFamily = scan?.projectMode === 'repository-family';
   const storedFamily = config?.projectMode === 'repository-family';
   if (currentFamily !== storedFamily) return true;
+  const currentMonorepo = scan?.projectMode === 'monorepo';
+  const storedMonorepo = config?.projectMode === 'monorepo';
+  if (currentMonorepo !== storedMonorepo) return true;
   if (!currentFamily) return false;
   return stableJson(repositoryFamilyMembersSnapshot(scan.repositoryFamily, scan.governanceUnits))
     !== stableJson(normalizedStoredMembers(config?.initialClassification?.codebase?.evidence?.repositoryMembers));

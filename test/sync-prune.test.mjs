@@ -15,6 +15,9 @@ import { scanProject } from '../src/scanner.mjs';
 import { buildCapabilityArtifacts, prepareCapabilityHarvest } from '../src/modules/capabilities/index.mjs';
 import { syncCommand } from '../src/cli/commands/governance.mjs';
 import { initCommand } from '../src/cli/commands/init.mjs';
+import { scanProjectMemoryFacts } from '../src/modules/memory/index.mjs';
+import { discoverProjectConventionCandidates } from '../src/modules/standards/project-conventions.mjs';
+import { reconcileAdaptiveDecisions } from '../src/modules/skills/index.mjs';
 
 function fixture(name) {
   return fs.mkdtempSync(path.join(os.tmpdir(), `aicg-sync-prune-${name}-`));
@@ -195,6 +198,114 @@ test('project capability removal requires a reproducible generated definition fr
     const plan = planArtifacts(root, [], { allowStaleRemoval: true });
     const removable = ['config', 'catalog'].includes(evidence);
     for (const artifact of skills) assert.equal(plan.operations.some((item) => item.path === artifact.path && item.remove), removable, `${evidence}: ${artifact.path}`);
+  }
+});
+
+test('adopted project conventions flatten client adapters to convention-<slug>/SKILL.md', (context) => {
+  const root = fixture('conv-flat');
+  context.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'sample-portal', scripts: { test: 'node --test' } }));
+  fs.mkdirSync(path.join(root, 'src/services'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'src/components'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'src/services/orders.ts'), 'export function handleOrders() {\n  return true;\n}\n');
+  fs.writeFileSync(path.join(root, 'src/services/billing.ts'), 'export function handleBilling() {\n  return true;\n}\n');
+  fs.writeFileSync(path.join(root, 'src/services/catalog.ts'), 'export function handleCatalog() {\n  return true;\n}\n');
+  fs.writeFileSync(path.join(root, 'src/components/OrderCard.tsx'), 'export function OrderCard() {\n  return null;\n}\n');
+  fs.writeFileSync(path.join(root, 'src/components/BillingCard.tsx'), 'export function BillingCard() {\n  return null;\n}\n');
+
+  const scan = scanProject(root, { probeEnvironment: false });
+  const candidates = discoverProjectConventionCandidates(scan, scanProjectMemoryFacts(scan)).candidates;
+  assert.ok(candidates.some((entry) => entry.surface === 'services'));
+  const config = {
+    ...defaultConfig(scan),
+    clients: ['codex', 'deepseek'],
+    clientSupport: { mode: 'selected', selectedClients: ['codex', 'deepseek'], source: 'user' },
+    adaptiveDecisions: {
+      schemaVersion: 1,
+      skills: reconcileAdaptiveDecisions(candidates, candidates.map((entry) => ({ id: entry.id, action: 'add' }))),
+      roles: [],
+    },
+  };
+  applyArtifactPlan(root, planArtifacts(root, buildArtifacts(config, scan)));
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, '.ai-governance/manifest.json'), 'utf8'));
+  assert.equal(validateManifestRemovalAuthority(root, manifest).trusted, true);
+
+  for (const dir of ['.agents/skills', '.dsh/skills']) {
+    assert.equal(fs.existsSync(path.join(root, dir, 'project-conventions')), false);
+    for (const candidate of candidates) {
+      const slug = path.basename(path.dirname(candidate.skill));
+      assert.equal(fs.existsSync(path.join(root, dir, `convention-${slug}/SKILL.md`)), true);
+    }
+    const entries = fs.readdirSync(path.join(root, dir), { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      for (const child of fs.readdirSync(path.join(root, dir, entry.name), { withFileTypes: true })) {
+        assert.equal(fs.existsSync(path.join(root, dir, entry.name, child.name, 'SKILL.md')), false);
+      }
+    }
+  }
+});
+
+test('prune trusts legacy two-level project-convention adapters, canonical conventions, and business rules when unmodified', (context) => {
+  const { root, manifest } = legacyFixture(context);
+  const paths = [
+    { path: 'docs/ai/skills/project-conventions/services/SKILL.md', ownership: 'full', kind: 'project-convention-skill', source: 'project-convention-evidence', content: `<!-- ${GENERATED_MARKER} -->\ncanonical convention\n` },
+    { path: '.agents/skills/project-conventions/services/SKILL.md', ownership: 'full', kind: 'adapter-skill', source: 'docs/ai/skills/project-conventions/services/SKILL.md', content: `<!-- ${GENERATED_MARKER} -->\ncodex legacy convention adapter\n` },
+    { path: '.dsh/skills/project-conventions/services/SKILL.md', ownership: 'full', kind: 'adapter-skill', source: 'docs/ai/skills/project-conventions/services/SKILL.md', content: `<!-- ${GENERATED_MARKER} -->\ndsh legacy convention adapter\n` },
+    { path: 'docs/ai/rules/30_business.mdc', ownership: 'full', kind: 'business-rule', source: 'owner-confirmed-config', content: `<!-- ${GENERATED_MARKER} -->\nbusiness rule\n` },
+  ];
+  for (const item of paths) addManifestArtifact(root, manifest, item);
+
+  const authority = validateManifestRemovalAuthority(root, manifest);
+  assert.equal(authority.trusted, true, JSON.stringify(authority.errors));
+
+  const plan = planArtifacts(root, [], { allowStaleRemoval: true });
+  assert.equal(plan.conflicts.some((item) => item.includes('not trusted')), false);
+  for (const item of paths) {
+    assert.equal(plan.operations.some((op) => op.path === item.path && op.remove), true, `expected remove op for ${item.path}`);
+  }
+  applyArtifactPlan(root, plan);
+  for (const item of paths) {
+    assert.equal(fs.existsSync(path.join(root, item.path)), false);
+  }
+  assert.equal(fs.existsSync(path.join(root, '.agents/skills/project-conventions')), false);
+  assert.equal(fs.existsSync(path.join(root, '.dsh/skills/project-conventions')), false);
+});
+
+test('drifted legacy two-level convention adapter keeps manifest trust but refuses automatic removal', (context) => {
+  const { root, manifest } = legacyFixture(context);
+  const edited = '.agents/skills/project-conventions/services/SKILL.md';
+  const unmodified = '.dsh/skills/project-conventions/services/SKILL.md';
+  addManifestArtifact(root, manifest, { path: edited, ownership: 'full', kind: 'adapter-skill', source: 'docs/ai/skills/project-conventions/services/SKILL.md', content: `<!-- ${GENERATED_MARKER} -->\ncodex legacy\n` });
+  addManifestArtifact(root, manifest, { path: unmodified, ownership: 'full', kind: 'adapter-skill', source: 'docs/ai/skills/project-conventions/services/SKILL.md', content: `<!-- ${GENERATED_MARKER} -->\ndsh legacy\n` });
+  fs.appendFileSync(path.join(root, edited), '\n# owner custom edit\n');
+
+  const authority = validateManifestRemovalAuthority(root, manifest);
+  assert.equal(authority.trusted, true, JSON.stringify(authority.errors));
+
+  const plan = planArtifacts(root, [], { allowStaleRemoval: true });
+  assert.match(plan.conflicts.join('\n'), /stale managed content changed/);
+  assert.equal(plan.operations.some((op) => op.path === edited && op.remove), false);
+  assert.ok(plan.retained.some((item) => item.path === edited));
+  assert.equal(plan.operations.some((op) => op.path === unmodified && op.remove), true);
+
+  assert.throws(() => applyArtifactPlan(root, plan), /stale managed content changed/);
+  assert.equal(fs.existsSync(path.join(root, edited)), true);
+  assert.equal(fs.existsSync(path.join(root, unmodified)), true);
+});
+
+test('untrusted project-convention paths or mismatched adapter slugs have no removal authority', (context) => {
+  for (const [name, entry] of [
+    ['bad-canon-path', { path: 'docs/ai/skills/custom-notes/SKILL.md', ownership: 'full', kind: 'project-convention-skill', source: 'project-convention-evidence' }],
+    ['bad-adapter-slug', { path: '.agents/skills/convention-other/SKILL.md', ownership: 'full', kind: 'adapter-skill', source: 'docs/ai/skills/project-conventions/services/SKILL.md' }],
+  ]) {
+    const { root, manifest } = legacyFixture(context, name);
+    addManifestArtifact(root, manifest, { ...entry, content: `<!-- ${GENERATED_MARKER} -->\ncustom\n` });
+    const authority = validateManifestRemovalAuthority(root, manifest);
+    assert.equal(authority.trusted, false, name);
+    const plan = planArtifacts(root, [], { allowStaleRemoval: true });
+    assert.equal(plan.operations.some((op) => op.path === entry.path && op.remove), false, name);
+    assert.equal(fs.existsSync(path.join(root, entry.path)), true, name);
   }
 });
 

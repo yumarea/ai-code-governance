@@ -586,3 +586,30 @@ for (const { change, blockedCode = null } of [
     assert.deepEqual(scan.packageDependencies, {});
   });
 }
+
+test('detectCommands respects packageManager field and lockfiles for pnpm, yarn, and bun', (context) => {
+  for (const [name, setup, expectedPm] of [
+    ['pnpm-lock', (root) => fs.writeFileSync(path.join(root, 'pnpm-lock.yaml'), 'lockfileVersion: 9.0\n'), 'pnpm'],
+    ['yarn-lock', (root) => fs.writeFileSync(path.join(root, 'yarn.lock'), '# yarn lockfile v1\n'), 'yarn'],
+    ['bun-lock', (root) => fs.writeFileSync(path.join(root, 'bun.lock'), '{}\n'), 'bun'],
+    ['pkg-manager-field', () => {}, 'pnpm'],
+  ]) {
+    const root = fixture(`pm-${name}`);
+    context.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const pkg = {
+      name: `pm-${name}`,
+      scripts: { test: 'node --test', build: 'tsc --noEmit && vite build' },
+      ...(name === 'pkg-manager-field' ? { packageManager: 'pnpm@9.12.0' } : {}),
+    };
+    fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify(pkg));
+    setup(root);
+    const scan = scanProject(root, { probeEnvironment: false });
+    const testCmd = scan.commands.find((entry) => entry.name === 'test');
+    const buildCmd = scan.commands.find((entry) => entry.name === 'build');
+    assert.equal(testCmd?.command, `${expectedPm} run test`, name);
+    assert.deepEqual(testCmd?.verification?.argv, [expectedPm, 'run', 'test'], name);
+    assert.equal(testCmd?.verification?.trust?.level, 'structurally-trusted', name);
+    assert.equal(buildCmd?.command, `${expectedPm} run build`, name);
+    assert.equal(buildCmd?.verification?.trust?.level, 'structurally-trusted', name);
+  }
+});

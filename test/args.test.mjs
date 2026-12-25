@@ -225,3 +225,16 @@ test('rejects absolute and parent-traversal managed paths', () => {
   assert.equal(isSafeRelative('C:\\outside.txt'), false);
   assert.equal(isSafeRelative('\\\\server\\share\\outside.txt'), false);
 });
+
+test('accepts --json on init and sync commands', () => {
+  assert.deepEqual(parseArgs(['init', 'project', '--yes', '--json']), {
+    command: 'init',
+    target: 'project',
+    options: { yes: true, json: true },
+  });
+  assert.deepEqual(parseArgs(['sync', 'project', '--prune', '--dry-run', '--json']), {
+    command: 'sync',
+    target: 'project',
+    options: { prune: true, 'dry-run': true, json: true },
+  });
+});

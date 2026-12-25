@@ -197,6 +197,77 @@ export function discoverProjectConventionCandidates(scan, memory) {
   return { schemaVersion: 1, candidates, gaps };
 }
 
+const ADAPTIVE_DECISION_HINT = 'record adaptiveGovernance.decisions.skills via aicg init . --config <decisions.json> --yes --dry-run (action: "add" | "defer" | "reject"), then run --approve <planHash>';
+
+function extractMarkdownSection(markdown, heading) {
+  const marker = `## ${heading}`;
+  const start = markdown.indexOf(marker);
+  if (start < 0) return '';
+  const bodyStart = start + marker.length;
+  const next = markdown.indexOf('\n## ', bodyStart);
+  return markdown.slice(bodyStart, next < 0 ? markdown.length : next).trim();
+}
+
+function detectConventionSkillConflicts(root, scan, candidates) {
+  if (!scan?.files?.length) return [];
+  const devSkills = scan.files
+    .filter((file) => file.type === 'file' && file.contentScannable !== false)
+    .map((file) => file.relative)
+    .filter((relative) => /^docs\/development\/skills\/[^/]+\.md$/.test(relative)
+      || /^docs\/ai\/skills\/development\/[^/]+\/SKILL\.md$/.test(relative))
+    .sort();
+  if (devSkills.length === 0) return [];
+
+  const adoptedCandidates = candidates.filter((candidate) => {
+    if (typeof candidate?.skill !== 'string') return false;
+    try {
+      readMemoryFile(root, candidate.skill, 128 * 1024);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  if (adoptedCandidates.length === 0) return [];
+
+  const issues = [];
+  const seen = new Set();
+  for (const relSkillPath of devSkills) {
+    let body = '';
+    try { body = readMemoryFile(root, relSkillPath, 256 * 1024); } catch { continue; }
+    const incorrectSection = extractMarkdownSection(body, 'Incorrect implementation shape');
+    if (!incorrectSection) continue;
+    const candidateLines = incorrectSection
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line.length >= 25 && !line.startsWith('```') && !/^(?:\/\/|#|<!--)\s*WRONG\b/i.test(line));
+
+    for (const candidate of adoptedCandidates) {
+      const evidencePaths = Array.isArray(candidate.evidencePaths) ? candidate.evidencePaths : [];
+      let matched = evidencePaths.some((relative) => incorrectSection.includes(relative));
+      if (!matched && candidateLines.length > 0) {
+        for (const relative of evidencePaths) {
+          try {
+            const sourceText = readMemoryFile(root, relative, 128 * 1024);
+            if (candidateLines.some((line) => sourceText.includes(line))) {
+              matched = true;
+              break;
+            }
+          } catch { /* Missing evidence file is handled by the digest check below. */ }
+        }
+      }
+      if (!matched) continue;
+      const key = `${relSkillPath}\0${candidate.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      issues.push({
+        status: 'warning',
+        reason: `conflict with ${relSkillPath} (Incorrect implementation shape matches ${candidate.id}); prefer reviewed development guidance and ${ADAPTIVE_DECISION_HINT}`,
+      });
+    }
+  }
+  return issues;
+}
+
 export function projectConventionIssues(root, scan = null) {
   let catalog;
   try { catalog = JSON.parse(readMemoryFile(root, readCanonicalPath(root, 'docs/ai/project-conventions.json'))); }
@@ -208,7 +279,7 @@ export function projectConventionIssues(root, scan = null) {
     if (!candidate || !Array.isArray(candidate.evidencePaths) || candidate.evidencePaths.length > 160 || !candidate.sourceDigests || typeof candidate.sourceDigests !== 'object') { issues.push({ status: 'invalid', reason: 'Invalid project convention evidence' }); continue; }
     for (const relative of candidate.evidencePaths) {
       try {
-        if (sha256(readMemoryFile(root, relative, 128 * 1024)) !== candidate.sourceDigests[relative]) issues.push({ status: 'stale', reason: `${candidate.id}: stale source ${relative}; fresh evidence-bound add/defer/reject decision required` });
+        if (sha256(readMemoryFile(root, relative, 128 * 1024)) !== candidate.sourceDigests[relative]) issues.push({ status: 'stale', reason: `${candidate.id}: stale source ${relative}; ${ADAPTIVE_DECISION_HINT}` });
       } catch (error) {
         // A source that is not present in this checkout (removed file or gitignored build
         // output) is environment state, not evidence of corruption: warn instead of failing.
@@ -219,7 +290,7 @@ export function projectConventionIssues(root, scan = null) {
     if (current) {
       const refreshed = current.candidates.find((entry) => entry.id === candidate.id);
       if (!refreshed || adaptiveDecisionEvidenceHash(refreshed) !== adaptiveDecisionEvidenceHash(candidate)) {
-        issues.push({ status: 'stale', reason: `${candidate.id}: observed project convention evidence changed; fresh evidence-bound add/defer/reject decision required` });
+        issues.push({ status: 'stale', reason: `${candidate.id}: observed project convention evidence changed; ${ADAPTIVE_DECISION_HINT}` });
       }
     }
     if (typeof candidate.skill === 'string') try {
@@ -229,6 +300,7 @@ export function projectConventionIssues(root, scan = null) {
       if (error.code !== 'ENOENT') issues.push({ status: 'invalid', reason: error.message });
     }
   }
+  issues.push(...detectConventionSkillConflicts(root, scan, catalog.candidates));
   return issues;
 }
 
@@ -254,14 +326,13 @@ export function buildProjectConventionArtifacts(config, scan, memory) {
     && entry.evidenceHash === adaptiveDecisionEvidenceHash(candidate));
   const kept = discovery.candidates.filter((candidate) => !isRejected(candidate));
   const discoveryKept = { ...discovery, candidates: kept };
-  // Once an evidence-bound adaptive decision exists, only an `add` receipt materializes a
-  // Skill. Deferred and unreceipted candidates stay in docs/ai/project-conventions.json so
-  // the owner can still adopt them later, but they no longer appear as Skills an agent loads.
-  const adaptive = config.adaptiveDecisions !== undefined;
+  // Without an evidence-bound `add` receipt, convention candidates stay in
+  // `docs/ai/project-conventions.json` as unmaterialized observations so unreviewed code
+  // never becomes an instruction Skill loaded by an agent.
   const isAdded = (candidate) => receipts.some((entry) => entry.id === candidate.id
     && entry.action === 'add'
     && entry.evidenceHash === adaptiveDecisionEvidenceHash(candidate));
-  const emitted = adaptive ? kept.filter(isAdded) : kept;
+  const emitted = kept.filter(isAdded);
   const artifacts = emitted.map((candidate) => {
     const zh = config.artifactLanguage === 'zh-CN';
     const receipt = config.adaptiveDecisions?.skills?.find((entry) => entry.id === candidate.id && entry.evidenceHash === adaptiveDecisionEvidenceHash(candidate));
@@ -313,23 +384,23 @@ Status: ${adopted ? 'owner-approved for new code' : 'evidence-backed candidate, 
 2. ${zh ? `把新文件放进同一个目录角色，并沿用同样的命名后缀与依赖方向。` : `Put the new file in the same directory role and keep the same naming suffix and dependency direction.`}
 3. ${zh ? `逐项比对命名、输入输出、依赖方向、错误处理与测试形状，只保留一致的共性。` : `Compare naming, inputs and outputs, dependency direction, error handling, and test shape; keep only the consistent commonalities.`}
 
-## Correct implementation shape
+## Observed current implementation (unreviewed)
 
-${zh ? '来自以下真实实现的节选：' : 'Excerpt from the nearest real implementation:'} \`${primaryEvidence}\`
+${zh ? '> 现状实现观察（未审核）：该节仅展示当前代码树中的现有实现节选，尚未经过架构或业务评审，也不构成“正确示例”；其中可能包含待修复缺陷。若与人工确认的设计规则或反模式冲突，以后者为准。\n\n来自以下当前实现（未审核）的节选：' : '> Observed current implementation (unreviewed): this excerpt was observed in the current repository tree before review, may contain defects, and does not declare a correct pattern; explicit architecture, standard, or anti-pattern guidance takes precedence.\n\nExcerpt from the observed current file (unreviewed):'} \`${primaryEvidence}\`
 
 \`\`\`${correctShape.language}
 ${correctShape.body}
 \`\`\`
 
-## Incorrect implementation shape
+## Boundaries not to assume from layout
 
-${zh ? '不要把其它角色的职责塞进本表面：' : 'Do not fold another role\'s concern into this surface:'}
+${zh ? '目录相邻不等于职责边界合理，不得仅凭现状把其它角色的职责塞进本表面：' : 'Directory proximity never proves responsibility boundaries are sound; do not fold another role\'s concern into this surface:'}
 
 \`\`\`${incorrectShape.language}
 ${incorrectShape.body}
 \`\`\`
 
-${zh ? '目录相邻不等于职责可以合并；越界会让 `aicg check` 报告边界缺口。' : 'Adjacent directories do not license merged responsibilities; crossing this boundary surfaces as a boundary gap in `aicg check`.'}
+${zh ? '出现冲突或边界不清时，先服从人工评审的开发 Skill，并通过 `aicg init . --config <decisions.json> --yes --dry-run` 记录决定；越界会让 `aicg check` 报告冲突或边界缺口。' : 'When observed structure conflicts with reviewed development Skills, follow the reviewed boundary and record decisions via `aicg init . --config <decisions.json> --yes --dry-run`; crossing this boundary surfaces as a boundary gap in `aicg check`.'}
 
 ## Exceptions and escalation
 
@@ -355,9 +426,9 @@ ${candidate.evidencePaths.map((relative) => `- \`${relative}\``).join('\n')}
 
 <!-- evidenceHash: ${adaptiveDecisionEvidenceHash(candidate)} -->
 `;
-      // Conventions describe how code should be written in a surface, so they follow the
-      // implementation profile: concrete correct and incorrect shapes are required, not optional.
-      assertSkillQuality(content, { profile: 'implementation', id: candidate.id, requireScope: true });
+      // Conventions report observed structure in the working tree rather than prescribing
+      // reviewed correctness, so they follow the observation quality profile.
+      assertSkillQuality(content, { profile: 'observation', id: candidate.id, requireScope: true });
       return { path: candidate.skill, ownership: adopted ? 'full' : 'seed', kind: adopted ? 'project-convention-skill' : 'project-convention-candidate', source: 'project-convention-evidence', adopted, routeCondition: projectConventionRouteCondition(candidate), content };
     }
     // Project-layout renders through the shared surface template above so both convention kinds

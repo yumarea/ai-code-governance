@@ -138,6 +138,49 @@ function hasShellComposition(text) {
   return false;
 }
 
+function splitStaticAndChain(text) {
+  const segments = [];
+  let current = '';
+  let quote = null;
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index];
+    if (character === '\\') {
+      if (index + 1 >= text.length) return null;
+      current += character + text[index + 1];
+      index += 1;
+      continue;
+    }
+    if (quote === "'") {
+      if (character === "'") quote = null;
+      current += character;
+      continue;
+    }
+    if (quote === '"') {
+      if (character === '"') quote = null;
+      else if (character === '`' || (character === '$' && text[index + 1] === '(')) return null;
+      current += character;
+      continue;
+    }
+    if (character === "'" || character === '"') {
+      quote = character;
+      current += character;
+      continue;
+    }
+    if (character === '&' && text[index + 1] === '&') {
+      if (!current.trim()) return null;
+      segments.push(current.trim());
+      current = '';
+      index += 1;
+      continue;
+    }
+    if (';&|<>`\n\r'.includes(character) || (character === '$' && text[index + 1] === '(')) return null;
+    current += character;
+  }
+  if (quote || !current.trim()) return null;
+  segments.push(current.trim());
+  return segments;
+}
+
 function shellWords(text) {
   const words = [];
   let current = '';
@@ -181,12 +224,8 @@ function argumentPresent(args, ...names) {
   return args.some((argument) => names.includes(argument) || names.some((name) => argument.startsWith(`${name}=`)));
 }
 
-function assessNpmRunner(body, reasons, sideEffects) {
-  if (hasShellComposition(body)) {
-    addReason(reasons, 'npm-shell-composition', 'blocking', 'The npm script uses shell composition, redirection, or substitution that cannot be structurally bounded.');
-    return;
-  }
-  const words = shellWords(body);
+function assessSingleNpmRunner(segment, reasons, sideEffects) {
+  const words = shellWords(segment);
   if (!words?.length) {
     addReason(reasons, 'npm-script-unparseable', 'warning', 'The npm script is empty or cannot be parsed as one shell-free command.');
     return;
@@ -267,6 +306,30 @@ function assessNpmRunner(body, reasons, sideEffects) {
   addReason(reasons, 'npm-runner-unsupported', 'warning', `npm script runner ${runner} is not on the structural verification allowlist.`);
 }
 
+function assessNpmRunner(body, reasons, sideEffects, forwarded = []) {
+  const segments = splitStaticAndChain(body);
+  if (!segments) {
+    addReason(reasons, 'npm-shell-composition', 'blocking', 'The npm script uses shell composition, redirection, or substitution that cannot be structurally bounded.');
+    return;
+  }
+  if (forwarded.some((arg) => !splitStaticAndChain(arg))) {
+    addReason(reasons, 'npm-shell-composition', 'blocking', 'The forwarded npm arguments use shell composition that cannot be structurally bounded.');
+    return;
+  }
+  const startReasons = reasons.length;
+  for (let index = 0; index < segments.length; index += 1) {
+    const combined = index === segments.length - 1 && forwarded.length > 0
+      ? [segments[index], ...forwarded].join(' ')
+      : segments[index];
+    assessSingleNpmRunner(combined, reasons, sideEffects);
+  }
+  // Multi-command && chains are trusted only when every segment is structurally trusted;
+  // any unallowlisted or unproven segment in a chain fails closed as shell composition.
+  if (segments.length > 1 && reasons.length > startReasons) {
+    addReason(reasons, 'npm-shell-composition', 'blocking', 'An npm && chain is bounded only when every command in the chain is structurally trusted.');
+  }
+}
+
 function npmTrust(command, evidence, reasons, sideEffects) {
   const scriptName = npmScriptName(command);
   const scripts = evidence.npmScripts ?? evidence.packageJson?.scripts;
@@ -312,7 +375,7 @@ function npmTrust(command, evidence, reasons, sideEffects) {
   }
   const separator = command.argv.indexOf('--');
   const forwarded = separator >= 0 ? command.argv.slice(separator + 1) : [];
-  assessNpmRunner([body, ...forwarded].join(' '), reasons, sideEffects);
+  assessNpmRunner(body, reasons, sideEffects, forwarded);
   return true;
 }
 

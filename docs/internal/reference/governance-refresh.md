@@ -39,7 +39,13 @@ The completed outcome is:
 4. Inspect real repository changes since the previous governance baseline. Update code-backed
    development documentation and project Skills only where current source, callers, error behavior,
    and tests support the claim. Keep every Skill reachable from its scoped entrypoint. Do not infer
-   a new architecture or turn repetition into an approved convention without decision evidence.
+   a new architecture or turn repetition into an approved convention without decision evidence. Project
+   convention candidates in `docs/ai/project-conventions.json` are unreviewed observations of current
+   code; resolve any cross-skill conflict against reviewed development Skills and re-confirm or
+   reject/defer convention candidates after code changes only through the official non-interactive path
+   (`aicg init . --config <decisions.json> --yes --dry-run` with `adaptiveGovernance.decisions.skills`,
+   followed by `--approve <planHash>`). Never hand-edit `.ai-governance/config.json` or compute
+   `evidenceHash` via internal AICG modules.
 5. Research every actual technology through the calling Agent's available search tools. Prefer
    current official documentation, official repositories, standards, specifications, and other
    primary sources. Record URLs, applicable versions, and access dates. Cover repository structure,

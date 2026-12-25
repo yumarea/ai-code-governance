@@ -1342,3 +1342,31 @@ test('compact generation has only two docs/ai root entries and generates a Copil
   assert.equal(coverage.checked, true);
   assert.equal(coverage.runtimeVerified, false);
 });
+
+test('verification-profiles.yaml populates discovered structurally-trusted commands and CLI --json emits single JSON objects', (context) => {
+  const root = fixture('verif-profiles-json');
+  context.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+    name: 'verif-json-app',
+    scripts: { typecheck: 'tsc --noEmit', test: 'node --test' },
+  }));
+  fs.writeFileSync(path.join(root, 'pnpm-lock.yaml'), 'lockfileVersion: 9.0\n');
+  const cfgPath = path.join(os.tmpdir(), `aicg-gen-json-cfg-${process.pid}-${Date.now()}.json`);
+  context.after(() => fs.rmSync(cfgPath, { force: true }));
+  fs.writeFileSync(cfgPath, JSON.stringify({ clients: ['codex'], initialization: { lifecycle: 'greenfield', existingCodeStrategy: null } }));
+  const cli = path.join(process.cwd(), 'bin/aicg.js');
+  const initialized = spawnSync(process.execPath, [cli, 'init', root, '--config', cfgPath, '--yes', '--no-assist', '--json'], { encoding: 'utf8' });
+  assert.equal(initialized.status, 0, initialized.stderr || initialized.stdout);
+  const initPayload = JSON.parse(initialized.stdout);
+  assert.equal(initPayload.ok, true);
+  const profiles = fs.readFileSync(path.join(root, '.ai-governance/state/verification-profiles.yaml'), 'utf8');
+  assert.match(profiles, /pnpm run typecheck/);
+  assert.match(profiles, /pnpm run test/);
+  assert.match(profiles, /runtime discovery required|运行时/);
+
+  const synced = spawnSync(process.execPath, [cli, 'sync', root, '--json'], { encoding: 'utf8' });
+  assert.equal(synced.status, 0, synced.stderr || synced.stdout);
+  const syncPayload = JSON.parse(synced.stdout);
+  assert.equal(syncPayload.dryRun, false);
+  assert.ok(syncPayload.check);
+});

@@ -333,6 +333,7 @@ export function classifyTaskRoute(input) {
       reasonCodes.push(...escalations.map((code) => `bugfix-escalation:${code}`));
     }
   }
+  if (input.mutation === 'governance-only' && input.risk === 'low') level = 'L1';
   return {
     level,
     profile: PROFILE[level],
@@ -400,6 +401,14 @@ function changedModules(paths) {
   return new Set(paths.map((relative) => relative.match(MODULE_PATTERN)?.[0]).filter(Boolean));
 }
 
+const GOVERNANCE_CONTROL_PATTERN = /^(?:agents\.md|claude\.md|docs\/workflow\.md|docs\/ai\/|docs\/development\/|docs\/memory\/|\.ai-governance\/|\.agents\/skills\/|\.claude\/skills\/|\.dsh\/skills\/|\.agent\/skills\/|\.cursor\/rules\/|\.github\/copilot-instructions\.md$)/;
+const ARCHITECTURE_CONTROL_PATTERN = /^(?:docs\/ai|\.ai-governance\/state)\/(?:architecture-profile|module-graph)\.json$/;
+
+export function isGovernanceControlPath(relative) {
+  const normalized = normalizeRelative(relative).toLowerCase();
+  return GOVERNANCE_CONTROL_PATTERN.test(normalized) && !ARCHITECTURE_CONTROL_PATTERN.test(normalized);
+}
+
 // The L1.5 fast track is opt-in through the explicit `taskKind: bugfix` option. Without it
 // every production-source path keeps its L2 floor, so the conservative default is preserved.
 // With qualifying evidence the production-source rule alone drops to L1.5; every other
@@ -413,6 +422,10 @@ export function minimumTaskLevelFromPaths(paths, config = {}, { trustedBehaviorC
   const levels = [confirmedRiskLevel(config, normalized)];
   const surfaceCandidates = [];
   for (const relative of normalized) {
+    if (isGovernanceControlPath(relative)) {
+      levels.push('L1');
+      continue;
+    }
     const matchingRules = PATH_RULES.filter((candidate) => matchesRule(relative, candidate));
     // Ordinary docs/tests remain excluded unless an explicit machine artifact matched first.
     if (matchingRules[0]?.id === 'ordinary-documentation-or-test') {

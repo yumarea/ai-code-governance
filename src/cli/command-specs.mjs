@@ -8,7 +8,7 @@ export const BOOLEAN_FLAGS = new Set(['summary', 'yes', 'dry-run', 'force', 'jso
 // print a deprecation line that points at the surviving replacement. New flags belong on
 // the surviving commands, not on the retired ones.
 export const COMMAND_FLAGS = Object.freeze({
-  init: new Set(['memory', 'on-demand', 'edition', 'governance-tracking', 'config', 'assist', 'yes', 'dry-run', 'force', 'guided', 'family', 'no-family', 'no-assist', 'review', 'migrate-links', 'adopt-foreign-governance', 'approve', 'clients', 'locale', 'help']),
+  init: new Set(['memory', 'on-demand', 'edition', 'governance-tracking', 'config', 'assist', 'yes', 'dry-run', 'force', 'json', 'guided', 'family', 'no-family', 'no-assist', 'review', 'migrate-links', 'adopt-foreign-governance', 'approve', 'clients', 'locale', 'help']),
   handoff: new Set(['config', 'text', 'assessment', 'scope', 'paths', 'task-kind', 'bugfix', 'json', 'locale', 'approval-evidence', 'approve', 'help']),
   config: new Set(['edition', 'governance-tracking', 'config', 'output', 'yes', 'json', 'locale', 'no-open', 'auto-exit', 'enforce', 'help']),
   studio: new Set(['no-open', 'json', 'help']),
@@ -17,7 +17,7 @@ export const COMMAND_FLAGS = Object.freeze({
   candidate: new Set(['review', 'observe', 'text', 'id', 'project', 'json', 'help']),
   review: new Set(['evidence', 'session', 'base', 'candidate', 'json', 'help']),
   check: new Set(['summary', 'json', 'enforce', 'help']),
-  sync: new Set(['memory', 'on-demand', 'activate', 'dry-run', 'force', 'migrate-links', 'prune', 'refresh-memory', 'approve', 'config', 'help']),
+  sync: new Set(['memory', 'on-demand', 'activate', 'dry-run', 'force', 'json', 'migrate-links', 'prune', 'refresh-memory', 'approve', 'config', 'help']),
   companions: new Set(['clients', 'id', 'json', 'help']),
   doctor: new Set(['json', 'locale', 'enforce', 'help']),
   assess: new Set(['json', 'locale', 'help']),

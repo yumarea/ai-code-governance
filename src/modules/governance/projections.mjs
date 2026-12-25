@@ -1,5 +1,5 @@
 import { resolveAgents, selectedSkillDirectories, skillDirectoryOwners } from '../../catalogs/index.mjs';
-import { sha256, skillAdapterContent } from '../../shared/index.mjs';
+import { adapterSkillSuffix, sha256, skillAdapterContent } from '../../shared/index.mjs';
 import { canonicalPath } from './layout.mjs';
 
 /**
@@ -281,7 +281,7 @@ export function clientProjectionDefinitions(config, canonicalArtifacts = []) {
   const adapters = [];
   for (const artifact of canonicalArtifacts) {
     if (!adapterEligible(artifact)) continue;
-    const suffix = artifact.path.slice('docs/ai/skills/'.length);
+    const suffix = adapterSkillSuffix(artifact.path);
     for (const directory of skillDirectories) {
       const clientIds = (owners.get(directory) ?? []).filter((id) => selected.has(id));
       if (clientIds.length === 0) continue;
