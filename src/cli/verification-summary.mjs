@@ -8,6 +8,7 @@ export function verificationSummary(result, stage) {
   const projectStatus = project?.status === 'not-requested' ? 'not-run' : project?.status;
   return {
     governance: stopped || !check ? 'not-run' : check.ok ? 'passed' : 'failed',
+    ...(check?.verdict ? { verdict: check.verdict } : {}),
     architecture: check?.health?.stages?.architecture ?? 'unverified',
     project: project?.replayed ? 'recorded-only' : projectStatus ?? 'not-run',
     command: project?.command ?? null,

@@ -609,8 +609,19 @@ export function checkProject(scan, options = {}) {
     orphans: orphans.count,
     context: contextUsage,
   };
+  const counts = {
+    errors: errors.length,
+    warnings: warnings.length,
+    orphans: orphans.count,
+    staleConventions: warnings.filter((warning) => warning.startsWith('project convention ') && /stale/i.test(warning)).length,
+    conventionConflicts: warnings.filter((warning) => warning.startsWith('project convention ') && /conflict with /.test(warning)).length,
+    sharedLiterals: 0,
+  };
+  const verdict = errors.length > 0 ? 'fail' : (warnings.length > 0 || orphans.count > 0) ? 'pass-with-warnings' : 'pass';
   return {
     ok: pass,
+    verdict,
+    counts,
     memoryPolicy: config ? {
       status: businessMemoryEnabled(config) ? 'enabled' : 'disabled',
       historicalEnrichment: historicalEnrichmentEnabled(config) ? (config.features?.brownfieldEnrichment ?? 'ask') : 'off',
@@ -886,7 +897,13 @@ export function printCheck(result, json = false) {
     console.log(JSON.stringify(result, null, 2));
     return;
   }
-  console.log(`governance_check=${result.ok ? 'pass' : 'fail'}`);
+  const checkLabel = result.ok && result.verdict === 'pass-with-warnings'
+    ? 'pass-with-warnings'
+    : (result.ok ? 'pass' : 'fail');
+  console.log(`governance_check=${checkLabel}`);
+  if (result.counts) {
+    console.log(`governance_counts=warnings=${result.counts.warnings} orphans=${result.counts.orphans} stale_conventions=${result.counts.staleConventions}`);
+  }
   if (result.health) {
     console.log(`health=${result.health.overall} bootstrap=${result.health.stages.bootstrap} structure=${result.health.stages.structure} reachability=${result.health.stages.reachability} enforcement=${result.health.stages.enforcement} clients=${result.health.stages.clients} architecture=${result.health.stages.architecture}`);
     for (const action of result.health.nextActions) console.log(`NEXT_ACTION: ${action.id}${action.command ? ` command=${action.command}` : ''} ${action.summary}`);
