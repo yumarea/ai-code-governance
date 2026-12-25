@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { businessMemoryEnabled, historicalEnrichmentEnabled, inspectMemoryIndexIntegrity, memoryIssues } from '../memory/index.mjs';
-import { projectConventionIssues } from '../standards/index.mjs';
+import { projectConventionIssues, sharedLiteralIssues } from '../standards/index.mjs';
 import path from 'node:path';
 import { assessProjectArchitecture } from './delivery-assessment.mjs';
 import { buildWorkflowArtifacts } from './workflow.mjs';
@@ -181,6 +181,8 @@ export function checkProject(scan, options = {}) {
     structureErrors.push(error.message);
   }
 
+  let memoryIndexReport = null;
+  let sharedLiteralsReport = { issues: [], total: 0 };
   if (config && manifest) {
     if (repositoryTopologyMigrationRequired(scan, config)) {
       structureErrors.push(`${CONFIG_PATH}: migration-required; current repository mode or family membership differs from the stored classification (${config.projectMode} -> ${scan.projectMode}); run "aicg init . --config ${CONFIG_PATH} --yes --dry-run" and approve the plan to reconcile`);
@@ -542,6 +544,8 @@ export function checkProject(scan, options = {}) {
       structureErrors.push(...memoryIssues(scan.root, scan, undefined, { manifest }));
     }
     for (const issue of projectConventionIssues(scan.root, scan)) (['stale', 'warning'].includes(issue.status) ? warnings : structureErrors).push(`project convention ${issue.reason}`);
+    sharedLiteralsReport = sharedLiteralIssues(scan);
+    for (const issue of sharedLiteralsReport.issues) warnings.push(`shared constants: ${issue.reason}`);
     for (const issue of capabilityEvidenceIssues(scan, config.projectCapabilities ?? [])) {
       const reviewed = reviewItems.some((item) => item.id === issue.id && item.status === 'required' && item.code === issue.code && item.observedFingerprint === issue.observedFingerprint);
       if (reviewed) warnings.push(`capability ${issue.id}: ${issue.reason}; owner review is required before promotion or reuse enforcement`);
@@ -579,7 +583,6 @@ export function checkProject(scan, options = {}) {
   const orphans = manifest ? collectGovernanceOrphans(scan, manifest, config, precomputedSelected) : { status: 'no-manifest', count: 0, files: [], truncated: false };
   if (orphans.count > 0) warnings.push(`governance orphans: ${orphans.count} unmanaged file(s) under docs/ai or client skill directories; see orphans in the JSON report`);
   const repair = governanceRepairPreview(scan, orphans);
-  let memoryIndexReport = null;
   if (config && manifest && businessMemoryEnabled(config)) {
     memoryIndexReport = inspectMemoryIndexIntegrity(scan.root, scan, null, { manifest });
     if (memoryIndexReport.status === 'partial') {
@@ -615,7 +618,7 @@ export function checkProject(scan, options = {}) {
     orphans: orphans.count,
     staleConventions: warnings.filter((warning) => warning.startsWith('project convention ') && /stale/i.test(warning)).length,
     conventionConflicts: warnings.filter((warning) => warning.startsWith('project convention ') && /conflict with /.test(warning)).length,
-    sharedLiterals: 0,
+    sharedLiterals: sharedLiteralsReport.total,
   };
   const verdict = errors.length > 0 ? 'fail' : (warnings.length > 0 || orphans.count > 0) ? 'pass-with-warnings' : 'pass';
   return {

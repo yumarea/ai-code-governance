@@ -92,6 +92,7 @@
         "Keep presentation, transport and persistence details outside reusable business policy; put composition and orchestration at the existing application boundary.",
         "Expose public entrypoints instead of reaching into another module internals. Reject circular dependencies, including transitive project references.",
         "Organize by current business capability and runtime responsibility; a module need not be a separate package, project, process or service.",
+        "Cross-module shared constants (storage keys, event names, protocol literals, API defaults, status enums) have exactly one owning module that consumers import; that constants module is a leaf and imports no UI, store, service or feature code.",
         "Reuse actual project boundary checks. A checker for another language cannot prove the current stack dependency rules."
       ],
       "decisionFlow": [
@@ -102,6 +103,7 @@
       ],
       "verification": [
         "Reject a deliberate forbidden dependency or cycle using the actual project checker.",
+        "Same literal in several modules is moved to the owning constants module.",
         "Test the public module behavior, failure contract and affected consumers."
       ],
       "boundaries": [
@@ -116,6 +118,7 @@
             "把展示、传输和持久化细节留在可复用业务策略之外，在已有应用边界组装和编排。",
             "通过公共入口访问模块，不穿透内部实现；检查直接和间接项目引用，拒绝循环依赖。",
             "按当前业务能力和运行职责组织；模块不必等于独立包、项目、进程或服务。",
+            "跨模块共享常量（存储 Key、事件名、协议字面量、API 默认值、状态枚举）只能有一个归属模块供各处导入；该常量模块是叶子层，不得导入 UI、store、service 或业务功能代码。",
             "复用项目实际边界检查；其他语言的检查器不能证明当前技术栈的依赖正确。"
           ],
           "decisionFlow": [
@@ -126,6 +129,7 @@
           ],
           "verification": [
             "让实际项目检查器拒绝一个明确的非法依赖或循环。",
+            "同一字面量在多个模块重复时，收口到唯一的常量归属模块。",
             "测试模块公共行为、失败契约及受影响消费者。"
           ],
           "boundaries": [
