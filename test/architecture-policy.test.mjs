@@ -630,7 +630,15 @@ test('topology drift disables an old root scope until reinitialization records t
   assert.equal(stale.status, 1);
   assert.match(stale.stdout, /repository topology changed from single-repo to monorepo/);
   assert.doesNotMatch(stale.stdout, /packages\/web\/src\/modules\/orders\/index\.ts: new implementation source/);
-  const reinitialized = run(['init', root, '--yes', '--no-assist']);
+  const blocked = run(['init', root, '--yes', '--no-assist']);
+  assert.equal(blocked.status, 2);
+  assert.match(blocked.stderr, /Topology migration required/);
+  const cfgPath = path.join(root, '.ai-governance/config.json');
+  const preview = run(['init', root, '--config', cfgPath, '--yes', '--no-assist', '--dry-run']);
+  assert.equal(preview.status, 0, preview.stderr);
+  const hash = preview.stdout.match(/"planHash":\s*"([a-f0-9]{64})"/)?.[1];
+  assert.ok(hash, preview.stdout);
+  const reinitialized = run(['init', root, '--config', cfgPath, '--yes', '--no-assist', '--approve', hash]);
   assert.equal(reinitialized.status, 0, reinitialized.stderr);
   const config = JSON.parse(fs.readFileSync(path.join(root, '.ai-governance/config.json'), 'utf8'));
   assert.equal(config.architecture.status, 'advisory');
