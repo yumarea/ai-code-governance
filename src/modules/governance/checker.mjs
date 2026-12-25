@@ -263,7 +263,14 @@ export function checkProject(scan, options = {}) {
     // An unresolved artifact graph cannot establish that a registered Skill is unmanaged.
     if (expectedResolved) structureErrors.push(...unmanagedExecutableGovernanceIssues(scan, expected, trustedHistoricalFiles, legalSeedDefinitions, approvedProjectSkills, config, [...(options.externalGovernancePaths ?? []), ...firstPartySkills]));
     const lingeringRetired = firstPartySkills.filter((relative) => !expectedSkillPaths.has(relative));
-    if (lingeringRetired.length > 0) warnings.push(lingeringRetired.length + ' first-party governance Skill(s) from an earlier template are no longer selected (for example ' + lingeringRetired[0] + '); run "aicg sync . --prune" to remove them.');
+    const managedRetired = lingeringRetired.filter((relative) => manifestPaths.has(relative));
+    const unmanagedRetired = lingeringRetired.filter((relative) => !manifestPaths.has(relative));
+    if (managedRetired.length > 0) {
+      warnings.push(`${managedRetired.length} first-party governance Skill(s) from an earlier template are no longer selected (for example ${managedRetired[0]}); run "aicg sync . --prune" to remove them.`);
+    }
+    if (unmanagedRetired.length > 0) {
+      warnings.push(`${unmanagedRetired.length} first-party governance Skill file(s) from an earlier template are no longer selected and are not recorded in the manifest (for example ${unmanagedRetired[0]}); sync --prune cannot prove ownership, so review and delete them manually (aicg sync . --prune --dry-run lists them under manualCleanupCandidates).`);
+    }
     for (const relative of expectedPaths) {
       if (!manifestPaths.has(relative)) structureErrors.push(`${MANIFEST_PATH}: missing managed entry for ${relative}`);
     }
