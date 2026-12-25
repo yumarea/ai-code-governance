@@ -104,3 +104,23 @@ test('the command records, deduplicates a rerun, and reports a recommendation', 
   assert.equal(second.records, 1);
   assert.throws(() => telemetryCommand(root, 'apply', {}), /telemetry requires an action/);
 });
+
+test('single-condition context saturation triggers budget pressure warning ratio', (context) => {
+  const root = fixture(context, 'single-condition-pressure');
+  for (let index = 0; index < EQUILIBRIUM.promoteAfter; index += 1) {
+    recordTelemetry(root, {
+      findings: { structure: 0, reachability: 0, evidence: 0 },
+      warnings: 0,
+      orphans: 0,
+      context: {
+        startup: 1200,
+        profiles: { behavior_change: 2200 },
+        conditional: { effectiveSingleConditionTokens: 6000 + index },
+        declared: { startup: 3500, profile: 7000, maxRequiredFiles: 8 },
+      },
+    });
+  }
+  const result = evaluateEquilibrium(loadTelemetryStore(root));
+  assert.equal(result.recommendation.actuator, 'widen-budget');
+  assert.ok(result.budgetPressure >= EQUILIBRIUM.budgetWarnRatio);
+});

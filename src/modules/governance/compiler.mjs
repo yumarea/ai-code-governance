@@ -386,8 +386,14 @@ export function artifactDefinitions(config, scan, options = {}) {
   addSkillAdapters(BUSINESS_CONSTRAINT_SKILL_PATH, () => businessConstraintSkill(config), 'policy', [business, separateBusinessSkill]);
 
   for (const artifact of buildProjectDocumentSkills(config, scan).artifacts) {
-    add(artifact.path, 'core', () => artifact.content, { ownership: artifact.ownership, kind: artifact.kind,
-      source: artifact.source, routeProfiles: ['behavior_change:project_guidance'] });
+    const isCanonicalGuidance = (artifact.kind === 'project-document-skill' && artifact.path.startsWith('docs/ai/'))
+      || artifact.path === 'docs/ai/development/skills.json';
+    add(artifact.path, 'core', () => artifact.content, {
+      ownership: artifact.ownership,
+      kind: artifact.kind,
+      source: artifact.source,
+      routeProfiles: isCanonicalGuidance ? ['behavior_change:project_guidance'] : [],
+    });
   }
   const humanUnits = existingDevelopment ? discoverDevelopmentUnits(scan) : [];
   if (!definitions.some(entry => entry.path === 'docs/development/README.md')) {

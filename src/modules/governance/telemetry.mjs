@@ -34,7 +34,14 @@ function observation(telemetry) {
     warnings: telemetry?.warnings ?? 0,
     orphans: telemetry?.orphans ?? 0,
     context: context && context.declared
-      ? { startup: context.startup ?? null, profiles: context.profiles ?? {}, declared: context.declared }
+      ? {
+          startup: context.startup ?? null,
+          profiles: context.profiles ?? {},
+          ...(Number.isFinite(context.conditional?.effectiveSingleConditionTokens) || Number.isFinite(context.effectiveSingleConditionTokens)
+            ? { effectiveSingleConditionTokens: context.conditional?.effectiveSingleConditionTokens ?? context.effectiveSingleConditionTokens }
+            : {}),
+          declared: context.declared,
+        }
       : null,
   };
 }
@@ -89,6 +96,9 @@ function recordPressure(record) {
   if (Number.isFinite(context.startup) && Number.isFinite(declared.startup) && declared.startup > 0) ratios.push(context.startup / declared.startup);
   for (const value of Object.values(context.profiles ?? {})) {
     if (Number.isFinite(value) && Number.isFinite(declared.profile) && declared.profile > 0) ratios.push(value / declared.profile);
+  }
+  if (Number.isFinite(context.effectiveSingleConditionTokens) && Number.isFinite(declared.profile) && declared.profile > 0) {
+    ratios.push(context.effectiveSingleConditionTokens / declared.profile);
   }
   return ratios.length ? Math.max(...ratios) : null;
 }

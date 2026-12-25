@@ -358,3 +358,89 @@ test('doctor enforces activeManagedBytes boundaries, enrichment off toggle, and 
   assert.equal(enrichmentOff.contextHealth.status, 'healthy');
   assert.equal(enrichmentOff.contextHealth.startup.activeManagedBytes, enrichmentOff.contextHealth.startup.bytes);
 });
+
+test('project_guidance routes canonical development skills only, strips legacy adapter entries on sync, and warns when client adapters appear in context-map', (context) => {
+  const root = fixture('project-guidance-no-adapters');
+  context.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'sample-web-stack', dependencies: { react: '19.0.0' } }));
+  fs.mkdirSync(path.join(root, 'docs/development/skills'), { recursive: true });
+  for (let index = 1; index <= 6; index += 1) {
+    fs.writeFileSync(
+      path.join(root, `docs/development/skills/guide-${index}.md`),
+      [
+        `---`,
+        `name: guide-${index}`,
+        `description: Guide ${index} conventions`,
+        `---`,
+        ``,
+        `# Guide ${index}`,
+        ``,
+        `## When to use`,
+        `- When editing module ${index}.`,
+        ``,
+        `## When not to use`,
+        `- Unrelated tasks.`,
+        ``,
+        `## Required invariants`,
+        `- ${'Keep domain modules decoupled and verify state boundaries. '.repeat(20)}`,
+        ``,
+        `## Decision flow`,
+        `1. Check boundaries before editing.`,
+        ``,
+        `## Correct implementation shape`,
+        `\`\`\`ts\nexport const guide${index} = () => true;\n\`\`\``,
+        ``,
+        `## Incorrect implementation shape`,
+        `\`\`\`ts\nexport const bad${index} = () => false;\n\`\`\``,
+        ``,
+        `## Exceptions and escalation`,
+        `- Escalate conflicts.`,
+        ``,
+        `## Verification matrix`,
+        `- Run \`npm test\`.`,
+        ``,
+        `## Sources`,
+        `- \`src/index.ts\``,
+        ``,
+      ].join('\n'),
+    );
+  }
+  const scan = scanProject(root);
+  const config = {
+    ...defaultConfig(scan),
+    clients: ['codex', 'deepseek'],
+    clientSupport: { mode: 'selected', selectedClients: ['codex', 'deepseek'], source: 'cli' },
+  };
+  applyArtifactPlan(root, planArtifacts(root, buildArtifacts(config, scan)));
+
+  const mapPath = path.join(root, 'docs/ai/context-map.yaml');
+  const generatedMap = fs.readFileSync(mapPath, 'utf8');
+  assert.doesNotMatch(generatedMap, /\.agents\/|\.dsh\//, 'generated context-map must not route client adapters');
+  assert.match(generatedMap, /project_guidance:\n(?: {8}- .*\n)* {8}- docs\/ai\/skills\/development\/guide-1\/SKILL\.md/);
+
+  const checkedClean = checkProject(scanProject(root));
+  assert.equal(checkedClean.ok, true, checkedClean.errors.join('\n'));
+  assert.ok(checkedClean.telemetry.context.conditional.effectiveSingleConditionTokens < 7000);
+
+  // Simulate a legacy context-map where project_guidance contained generated .agents/.dsh adapter routes
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, '.ai-governance/manifest.json'), 'utf8'));
+  assert.ok(manifest.files.some((entry) => entry.path === '.agents/skills/development-guide-1/SKILL.md'));
+  const legacyInjected = generatedMap.replace(
+    '        - docs/ai/skills/development/guide-1/SKILL.md',
+    '        - docs/ai/skills/development/guide-1/SKILL.md\n        - .agents/skills/development-guide-1/SKILL.md\n        - .dsh/skills/development-guide-1/SKILL.md',
+  );
+  fs.writeFileSync(mapPath, legacyInjected);
+  const checkedWithAdapters = checkProject(scanProject(root));
+  assert.ok(
+    checkedWithAdapters.warnings.some((entry) => entry.includes('.agents/skills/development-guide-1/SKILL.md')),
+    `expected warning for routed client adapter, got: ${checkedWithAdapters.warnings.join('; ')}`,
+  );
+
+  // Syncing must remove the manifest-proven generated adapter routes cleanly without throwing a conflict
+  const syncPlan = planArtifacts(root, buildArtifacts(config, scanProject(root)));
+  assert.deepEqual(syncPlan.conflicts, []);
+  applyArtifactPlan(root, syncPlan);
+  const syncedMap = fs.readFileSync(mapPath, 'utf8');
+  assert.doesNotMatch(syncedMap, /\.agents\/|\.dsh\//, 'sync must remove legacy generated adapter entries from project_guidance');
+});
+

@@ -21,6 +21,7 @@ import { brownfieldProgress, isRepositoryFamilyBoundary, repositoryTopologyMigra
 import {
   contextBudgetTokenIssues,
   contextBudgetUsage,
+  contextMapClientAdapterWarnings,
   contextMapReferencedPaths,
   contextMapStructure,
   contextMapStructureIssues,
@@ -418,6 +419,7 @@ export function checkProject(scan, options = {}) {
     if (Number.isSafeInteger(contextUsage.declared.profile) && contextUsage.conditional.effectiveSingleConditionTokens > contextUsage.declared.profile) {
       warnings.push(`context budget: behavior_change closure is about ${contextUsage.profiles.behavior_change} tokens, and conditional group ${contextUsage.conditional.maxConditionGroup} adds ~${contextUsage.conditional.maxConditionTokens} tokens for about ${contextUsage.conditional.effectiveSingleConditionTokens} tokens, above context_budget.profile_max_tokens ${contextUsage.declared.profile}; keep each conditional route group bounded`);
     }
+    warnings.push(...contextMapClientAdapterWarnings(contextMapRouting, declaredSkillDirectories()));
     for (const issue of contextMapStructureIssues(contextMapRouting, gateAssertions, config.governanceFootprint ?? 'compact')) {
       structureErrors.push(`docs/ai/context-map.yaml: ${issue}`);
     }
