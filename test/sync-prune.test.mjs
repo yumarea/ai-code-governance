@@ -309,6 +309,36 @@ test('untrusted project-convention paths or mismatched adapter slugs have no rem
   }
 });
 
+test('unmanaged legacy first-party adapter orphans are listed in manualCleanupCandidates with manual-delete guidance and never auto-deleted', (context) => {
+  const root = fixture('unmanaged-orphan-guidance');
+  context.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const initialized = run(['init', root, '--yes', '--no-assist', '--clients', 'codex']);
+  assert.equal(initialized.status, 0, initialized.stderr || initialized.stdout);
+
+  const orphanPath = '.agents/skills/convention-old-surface/SKILL.md';
+  fs.mkdirSync(path.dirname(path.join(root, orphanPath)), { recursive: true });
+  fs.writeFileSync(path.join(root, orphanPath), `<!-- ${GENERATED_MARKER} -->\n---\nname: convention-old-surface\ndescription: Old convention.\n---\n`);
+
+  const checked = run(['check', root, '--json']);
+  assert.equal(checked.status, 0, checked.stderr || checked.stdout);
+  const checkJson = JSON.parse(checked.stdout);
+  assert.ok(checkJson.warnings.some((warning) => warning.includes('not recorded in the manifest') && warning.includes('review and delete them manually')), JSON.stringify(checkJson.warnings));
+  assert.equal(checkJson.warnings.some((warning) => warning.includes('first-party governance Skill(s) from an earlier template are no longer selected (for example') && warning.includes('run "aicg sync . --prune" to remove them')), false, JSON.stringify(checkJson.warnings));
+
+  const preview = run(['sync', root, '--prune', '--dry-run']);
+  assert.equal(preview.status, 0, preview.stderr || preview.stdout);
+  const previewJson = JSON.parse(preview.stdout);
+  const candidate = previewJson.manualCleanupCandidates.find((entry) => entry.path === orphanPath);
+  assert.ok(candidate, JSON.stringify(previewJson.manualCleanupCandidates));
+  assert.equal(candidate.classification, 'unmanaged-orphan');
+  assert.ok(previewJson.warnings.some((warning) => warning.includes('manualCleanupCandidates') && warning.includes('delete them manually')), JSON.stringify(previewJson.warnings));
+  assert.equal(previewJson.operations.some((op) => op.path === orphanPath && op.remove), false);
+
+  const approved = run(['sync', root, '--prune', '--approve', previewJson.planHash, '--json']);
+  assert.equal(approved.status, 0, approved.stderr || approved.stdout);
+  assert.equal(fs.existsSync(path.join(root, orphanPath)), true);
+});
+
 }
 
 if (part === 'prune-approval') {

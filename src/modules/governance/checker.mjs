@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { businessMemoryEnabled, historicalEnrichmentEnabled, inspectMemoryIndexIntegrity, memoryIssues } from '../memory/index.mjs';
-import { projectConventionIssues } from '../standards/index.mjs';
+import { projectConventionIssues, sharedLiteralIssues } from '../standards/index.mjs';
 import path from 'node:path';
 import { assessProjectArchitecture } from './delivery-assessment.mjs';
 import { buildWorkflowArtifacts } from './workflow.mjs';
@@ -181,6 +181,8 @@ export function checkProject(scan, options = {}) {
     structureErrors.push(error.message);
   }
 
+  let memoryIndexReport = null;
+  let sharedLiteralsReport = { issues: [], total: 0 };
   if (config && manifest) {
     if (repositoryTopologyMigrationRequired(scan, config)) {
       structureErrors.push(`${CONFIG_PATH}: migration-required; current repository mode or family membership differs from the stored classification (${config.projectMode} -> ${scan.projectMode}); run "aicg init . --config ${CONFIG_PATH} --yes --dry-run" and approve the plan to reconcile`);
@@ -263,7 +265,14 @@ export function checkProject(scan, options = {}) {
     // An unresolved artifact graph cannot establish that a registered Skill is unmanaged.
     if (expectedResolved) structureErrors.push(...unmanagedExecutableGovernanceIssues(scan, expected, trustedHistoricalFiles, legalSeedDefinitions, approvedProjectSkills, config, [...(options.externalGovernancePaths ?? []), ...firstPartySkills]));
     const lingeringRetired = firstPartySkills.filter((relative) => !expectedSkillPaths.has(relative));
-    if (lingeringRetired.length > 0) warnings.push(lingeringRetired.length + ' first-party governance Skill(s) from an earlier template are no longer selected (for example ' + lingeringRetired[0] + '); run "aicg sync . --prune" to remove them.');
+    const managedRetired = lingeringRetired.filter((relative) => manifestPaths.has(relative));
+    const unmanagedRetired = lingeringRetired.filter((relative) => !manifestPaths.has(relative));
+    if (managedRetired.length > 0) {
+      warnings.push(`${managedRetired.length} first-party governance Skill(s) from an earlier template are no longer selected (for example ${managedRetired[0]}); run "aicg sync . --prune" to remove them.`);
+    }
+    if (unmanagedRetired.length > 0) {
+      warnings.push(`${unmanagedRetired.length} first-party governance Skill file(s) from an earlier template are no longer selected and are not recorded in the manifest (for example ${unmanagedRetired[0]}); sync --prune cannot prove ownership, so review and delete them manually (aicg sync . --prune --dry-run lists them under manualCleanupCandidates).`);
+    }
     for (const relative of expectedPaths) {
       if (!manifestPaths.has(relative)) structureErrors.push(`${MANIFEST_PATH}: missing managed entry for ${relative}`);
     }
@@ -535,6 +544,8 @@ export function checkProject(scan, options = {}) {
       structureErrors.push(...memoryIssues(scan.root, scan, undefined, { manifest }));
     }
     for (const issue of projectConventionIssues(scan.root, scan)) (['stale', 'warning'].includes(issue.status) ? warnings : structureErrors).push(`project convention ${issue.reason}`);
+    sharedLiteralsReport = sharedLiteralIssues(scan);
+    for (const issue of sharedLiteralsReport.issues) warnings.push(`shared constants: ${issue.reason}`);
     for (const issue of capabilityEvidenceIssues(scan, config.projectCapabilities ?? [])) {
       const reviewed = reviewItems.some((item) => item.id === issue.id && item.status === 'required' && item.code === issue.code && item.observedFingerprint === issue.observedFingerprint);
       if (reviewed) warnings.push(`capability ${issue.id}: ${issue.reason}; owner review is required before promotion or reuse enforcement`);
@@ -572,7 +583,6 @@ export function checkProject(scan, options = {}) {
   const orphans = manifest ? collectGovernanceOrphans(scan, manifest, config, precomputedSelected) : { status: 'no-manifest', count: 0, files: [], truncated: false };
   if (orphans.count > 0) warnings.push(`governance orphans: ${orphans.count} unmanaged file(s) under docs/ai or client skill directories; see orphans in the JSON report`);
   const repair = governanceRepairPreview(scan, orphans);
-  let memoryIndexReport = null;
   if (config && manifest && businessMemoryEnabled(config)) {
     memoryIndexReport = inspectMemoryIndexIntegrity(scan.root, scan, null, { manifest });
     if (memoryIndexReport.status === 'partial') {
@@ -602,8 +612,19 @@ export function checkProject(scan, options = {}) {
     orphans: orphans.count,
     context: contextUsage,
   };
+  const counts = {
+    errors: errors.length,
+    warnings: warnings.length,
+    orphans: orphans.count,
+    staleConventions: warnings.filter((warning) => warning.startsWith('project convention ') && /stale/i.test(warning)).length,
+    conventionConflicts: warnings.filter((warning) => warning.startsWith('project convention ') && /conflict with /.test(warning)).length,
+    sharedLiterals: sharedLiteralsReport.total,
+  };
+  const verdict = errors.length > 0 ? 'fail' : (warnings.length > 0 || orphans.count > 0) ? 'pass-with-warnings' : 'pass';
   return {
     ok: pass,
+    verdict,
+    counts,
     memoryPolicy: config ? {
       status: businessMemoryEnabled(config) ? 'enabled' : 'disabled',
       historicalEnrichment: historicalEnrichmentEnabled(config) ? (config.features?.brownfieldEnrichment ?? 'ask') : 'off',
@@ -879,7 +900,13 @@ export function printCheck(result, json = false) {
     console.log(JSON.stringify(result, null, 2));
     return;
   }
-  console.log(`governance_check=${result.ok ? 'pass' : 'fail'}`);
+  const checkLabel = result.ok && result.verdict === 'pass-with-warnings'
+    ? 'pass-with-warnings'
+    : (result.ok ? 'pass' : 'fail');
+  console.log(`governance_check=${checkLabel}`);
+  if (result.counts) {
+    console.log(`governance_counts=warnings=${result.counts.warnings} orphans=${result.counts.orphans} stale_conventions=${result.counts.staleConventions}`);
+  }
   if (result.health) {
     console.log(`health=${result.health.overall} bootstrap=${result.health.stages.bootstrap} structure=${result.health.stages.structure} reachability=${result.health.stages.reachability} enforcement=${result.health.stages.enforcement} clients=${result.health.stages.clients} architecture=${result.health.stages.architecture}`);
     for (const action of result.health.nextActions) console.log(`NEXT_ACTION: ${action.id}${action.command ? ` command=${action.command}` : ''} ${action.summary}`);

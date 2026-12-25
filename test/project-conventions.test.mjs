@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { scanProject } from '../src/scanner.mjs';
 import { scanProjectMemoryFacts } from '../src/modules/memory/index.mjs';
-import { buildProjectConventionArtifacts, discoverProjectConventionCandidates, projectConventionIssues, surfaceCorrectShape } from '../src/modules/standards/project-conventions.mjs';
+import { buildProjectConventionArtifacts, discoverProjectConventionCandidates, projectConventionIssues, sharedLiteralIssues, surfaceCorrectShape } from '../src/modules/standards/project-conventions.mjs';
 import { adaptiveDecisionEvidenceHash, reconcileAdaptiveDecisions } from '../src/modules/skills/index.mjs';
 import { auditSkillQuality } from '../src/modules/standards/skill-quality.mjs';
 import { memoryFixture, write } from './helpers/memory-fixture.mjs';
@@ -515,6 +515,65 @@ test('unmanaged legacy Correct implementation shape convention seed is preserved
   };
   const addPlan = planArtifacts(root, buildArtifacts(addConfig, scan));
   assert.ok(addPlan.conflicts.some((c) => c.includes(services.skill) && c.includes('existing unowned file will not be overwritten')));
+});
+
+test('sharedLiteralIssues flags repeated cross-module literals across >=3 source files while ignoring 2 files, tests, and imports', (t) => {
+  const rootThree = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-lit-3-'));
+  const rootTwo = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-lit-2-'));
+  const rootIgnored = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-lit-ign-'));
+  t.after(() => {
+    for (const r of [rootThree, rootTwo, rootIgnored]) fs.rmSync(r, { recursive: true, force: true });
+  });
+
+  // 3 source files -> 1 issue + surfaced by checkProject
+  write(rootThree, 'package.json', JSON.stringify({ name: 'lit-three', scripts: { test: 'node --test' } }));
+  write(rootThree, 'src/a.ts', "export const k = 'app.session.v1';\n");
+  write(rootThree, 'src/b.ts', "export function getKey() { return 'app.session.v1'; }\n");
+  write(rootThree, 'src/c.ts', 'localStorage.getItem("app.session.v1");\n');
+  const scanThree = scanProject(rootThree, { probeEnvironment: false });
+  const cfgThree = { ...defaultConfig(scanThree), clients: ['codex'] };
+  applyArtifactPlan(rootThree, planArtifacts(rootThree, buildArtifacts(cfgThree, scanThree)));
+
+  const threeReport = sharedLiteralIssues(scanProject(rootThree, { probeEnvironment: false }));
+  assert.equal(threeReport.total, 1);
+  assert.equal(threeReport.issues.length, 1);
+  assert.equal(threeReport.issues[0].status, 'warning');
+  assert.match(threeReport.issues[0].reason, /app\.session\.v1/);
+  assert.match(threeReport.issues[0].reason, /3 source files/);
+
+  const checked = checkProject(scanProject(rootThree, { probeEnvironment: false }));
+  assert.ok(checked.warnings.some((w) => w.includes('shared constants:') && w.includes('app.session.v1')));
+  assert.equal(checked.counts.sharedLiterals, 1);
+
+  // 2 source files -> none
+  write(rootTwo, 'src/a.ts', "export const k = 'app.session.v1';\n");
+  write(rootTwo, 'src/b.ts', "export const k2 = 'app.session.v1';\n");
+  assert.equal(sharedLiteralIssues(scanProject(rootTwo, { probeEnvironment: false })).total, 0);
+
+  // tests/ and import lines -> none
+  write(rootIgnored, 'tests/a.test.ts', "const k = 'app.session.v1';\n");
+  write(rootIgnored, 'tests/b.test.ts', "const k = 'app.session.v1';\n");
+  write(rootIgnored, 'tests/c.test.ts', "const k = 'app.session.v1';\n");
+  write(rootIgnored, 'src/i1.ts', "import 'app.session.v1';\n");
+  write(rootIgnored, 'src/i2.ts', "export * from 'app.session.v1';\n");
+  write(rootIgnored, 'src/i3.ts', "const x = require('app.session.v1');\n");
+  assert.equal(sharedLiteralIssues(scanProject(rootIgnored, { probeEnvironment: false })).total, 0);
+});
+
+test('module-boundaries standard includes shared-constants leaf-layer invariant in en and zh-CN', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aicg-mb-constants-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  write(root, 'package.json', JSON.stringify({ name: 'mb-app', scripts: { test: 'node --test' } }));
+  const scan = scanProject(root, { probeEnvironment: false });
+  for (const [language, needle] of [
+    ['en', /Cross-module shared constants/],
+    ['zh-CN', /跨模块共享常量/],
+  ]) {
+    const artifacts = buildArtifacts({ ...defaultConfig(scan), clients: ['codex'], artifactLanguage: language }, scan);
+    const skill = artifacts.find((a) => a.path === 'docs/ai/skills/standards/module-boundaries/SKILL.md');
+    assert.ok(skill, language);
+    assert.match(skill.content, needle, language);
+  }
 });
 
 

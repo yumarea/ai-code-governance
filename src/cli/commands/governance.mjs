@@ -127,6 +127,28 @@ export async function syncCommand(target, options) {
     if (options.prune === true && planned.operations.some((operation) => operation.migration && operation.remove)) {
       planned = planArtifacts(scan.root, built.artifacts, { ...planOptions, migration: true });
     }
+    if (options.prune === true) {
+      let orphans = null;
+      try { orphans = withRuntimeVector(runtimeVector, () => checkProject(scanProject(scan.root))).orphans ?? null; } catch { orphans = null; }
+      const existingCandidates = new Set(planned.manualCleanupCandidates.map((item) => item.path));
+      const plannedPaths = new Set(planned.operations.map((item) => item.path));
+      let addedOrphans = 0;
+      for (const relative of orphans?.files ?? []) {
+        if (existingCandidates.has(relative) || plannedPaths.has(relative)) continue;
+        addedOrphans += 1;
+        planned.manualCleanupCandidates.push({
+          path: relative,
+          ownership: 'unmanaged',
+          classification: 'unmanaged-orphan',
+          reason: 'Not recorded in the manifest; AICG cannot prove ownership. Review and delete manually.',
+        });
+      }
+      if (addedOrphans > 0) {
+        planned.manualCleanupCandidates.sort((left, right) => left.path.localeCompare(right.path));
+        planned.unmanagedOrphanCount = addedOrphans;
+        planned.unmanagedOrphansTruncated = Boolean(orphans?.truncated);
+      }
+    }
     return { definitions: built.definitions, plan: planned, memoryRefresh: built.memoryRefresh ?? null };
   });
   if (receipt) plan.skillGovernanceRefresh = receipt.refresh;
@@ -162,6 +184,8 @@ export async function syncCommand(target, options) {
     ...(plan.unignoredModifiedSeeds?.length ? { unignoredModifiedSeeds: plan.unignoredModifiedSeeds } : {}),
     warnings: [
       ...(plan.retained.length > 0 ? ['Historical artifacts retained; preview sync --prune --dry-run before approving cleanup.'] : []),
+      ...(plan.unmanagedOrphanCount > 0 ? [`${plan.unmanagedOrphanCount} unmanaged governance file(s) are listed under manualCleanupCandidates; review and delete them manually.`] : []),
+      ...(plan.unmanagedOrphansTruncated ? ['more unmanaged files exist; see aicg check . --json'] : []),
       ...(plan.unignoredModifiedSeeds ?? []).map((rel) => `${rel}: user-modified seed removed from automatic .gitignore local-governance rules; file content preserved.`),
     ],
     ...(executionPlan ? {

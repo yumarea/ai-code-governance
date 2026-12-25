@@ -97,11 +97,16 @@ function concreteScope(paths, limit = 3) {
   return dirs.length > limit ? `${shown}, …` : shown;
 }
 
+const SOURCE_EXTENSION_RE = /\.(?:java|kt|js|jsx|mjs|cjs|ts|tsx|vue|svelte|py|go|rs|cs|php|rb|swift|dart)$/;
+const SHARED_LITERAL_TEST_RE = /(?:^|\/)(?:test|tests|__tests__)(?:\/|$)|\.(?:test|spec)\.[^/]+$/i;
+const SHARED_LITERAL_RE = /(['"`])([A-Za-z][\w.:-]{7,63})\1/g;
+const SHARED_LITERAL_EXT_RE = /\.(?:ts|tsx|js|jsx|mjs|css|json|svg|png|md)$/i;
+
 function projectLayoutCandidate(scan) {
   const sourceFiles = scan.files
     .filter((file) => file.type === 'file' && file.contentScannable !== false)
     .map((file) => file.relative)
-    .filter((relative) => /\.(?:java|kt|js|jsx|mjs|cjs|ts|tsx|vue|svelte|py|go|rs|cs|php|rb|swift|dart)$/.test(relative))
+    .filter((relative) => SOURCE_EXTENSION_RE.test(relative))
     .sort();
   const observations = LAYOUT_GROUPS.map((group) => {
     const paths = sourceFiles.filter((relative) => group.match.test(relative));
@@ -266,6 +271,56 @@ function detectConventionSkillConflicts(root, scan, candidates) {
     }
   }
   return issues;
+}
+
+export function sharedLiteralIssues(scan, { minFiles = 3, limit = 5 } = {}) {
+  const sourceFiles = (scan?.files ?? [])
+    .filter((file) => file.type === 'file' && file.contentScannable !== false)
+    .map((file) => file.relative)
+    .filter((relative) => SOURCE_EXTENSION_RE.test(relative)
+      && !SHARED_LITERAL_TEST_RE.test(relative)
+      && !/\.d\.ts$/i.test(relative)
+      && !relative.startsWith('docs/'))
+    .sort()
+    .slice(0, 400);
+
+  const filesByLiteral = new Map();
+  for (const relative of sourceFiles) {
+    let body;
+    try { body = readMemoryFile(scan.root, relative, 128 * 1024); } catch { continue; }
+    const seenInFile = new Set();
+    for (const rawLine of body.split('\n')) {
+      const trimmed = rawLine.trim();
+      if (!trimmed || /^import\b|^import\s*['"]/.test(trimmed) || (/^export\b/.test(trimmed) && /\bfrom\b/.test(trimmed)) || /\brequire\s*\(/.test(trimmed)) continue;
+      SHARED_LITERAL_RE.lastIndex = 0;
+      let match;
+      while ((match = SHARED_LITERAL_RE.exec(rawLine)) !== null) {
+        const literal = match[2];
+        if (!literal.includes('.') && !literal.includes(':')) continue;
+        if (literal.includes('/') || SHARED_LITERAL_EXT_RE.test(literal) || /^http/i.test(literal)) continue;
+        seenInFile.add(literal);
+      }
+    }
+    for (const literal of seenInFile) {
+      let set = filesByLiteral.get(literal);
+      if (!set) {
+        set = new Set();
+        filesByLiteral.set(literal, set);
+      }
+      set.add(relative);
+    }
+  }
+
+  const matches = [...filesByLiteral.entries()]
+    .filter(([, files]) => files.size >= minFiles)
+    .map(([literal, files]) => [literal, [...files].sort()])
+    .sort((left, right) => right[1].length - left[1].length || left[0].localeCompare(right[0]));
+
+  const issues = matches.slice(0, limit).map(([literal, files]) => ({
+    status: 'warning',
+    reason: `shared literal "${literal}" is repeated in ${files.length} source files (${files.slice(0, 3).join(', ')}); keep cross-module constants in one leaf module and import it`,
+  }));
+  return { issues, total: matches.length };
 }
 
 export function projectConventionIssues(root, scan = null) {
