@@ -134,3 +134,18 @@ test('cancellation terminates only the owned turn', async () => {
   const cancelled = await adapter.cancel('turn.owned');
   assert.deepEqual(cancelled, { cancelled: true, turnId: 'turn.owned' });
 });
+
+test('cancellation capability and verification level match processRunner support', () => {
+  const withCancel = adapterFor(fakeRunner());
+  assert.equal(withCancel.capabilities.cancellation, true);
+  assert.equal(withCancel.capabilityVerification, 'version-probe-only');
+
+  const runnerWithoutCancel = fakeRunner();
+  delete runnerWithoutCancel.cancel;
+  const withoutCancel = adapterFor(runnerWithoutCancel);
+  assert.equal(withoutCancel.capabilities.cancellation, false);
+  assert.equal(withoutCancel.capabilityVerification, 'version-probe-only');
+
+  const unhandshaken = createCodexCliAdapter({ processRunner: fakeRunner(), artifactStore: fakeArtifactStore() });
+  assert.equal(unhandshaken.capabilityVerification, 'unprobed');
+});

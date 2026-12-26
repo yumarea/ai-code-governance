@@ -35,10 +35,10 @@ export async function doctorCommand(target, options) {
     const advancedEdition = await probeAdvancedProviderStatus({ target: scan.root, config });
     result = addReadOnlyGuidance('doctor', doctor(scan, { locale, extraSkillRoots: config?.skillPaths ?? [], config, advancedEdition }), scan, { locale, config });
   } catch (error) { result = { ok: false, status: 'error', errors: [error.message] }; }
-  const reportPath = writeGateReport(path.resolve(target), 'doctor', result);
+  const reportPath = options['no-write-report'] ? null : writeGateReport(path.resolve(target), 'doctor', result);
   if (result.status === 'error') console.log(JSON.stringify({ ...result, reportPath, gateMode: options.enforce ? 'enforce' : 'report' }, null, 2));
   else if (options.json) printDoctor({ ...result, reportPath, gateMode: options.enforce ? 'enforce' : 'report' }, true);
-  else { printHumanGuidance(result); console.log(`REPORT: ${reportPath}`); }
+  else { printHumanGuidance(result); if (reportPath) console.log(`REPORT: ${reportPath}`); }
   if (options.enforce && !result.ok) process.exitCode = 1;
 }
 
@@ -120,12 +120,12 @@ export async function checkCommand(target, options) {
     result = withRuntimeVector(runtimeVector, () => checkProject(scanProject(target)));
   } catch (error) { result = { ok: false, status: 'error', errors: [error.message], warnings: [] }; }
   result.summary = verificationSummary(result, 'check');
-  const reportPath = writeGateReport(path.resolve(target), 'check', result);
+  const reportPath = options['no-write-report'] ? null : writeGateReport(path.resolve(target), 'check', result);
   const output = { ...result, reportPath, gateMode: options.enforce ? 'enforce' : 'report' };
   if (!printVerification(output, options)) {
     if (result.status === 'error') console.log(JSON.stringify(output, null, 2));
     else printCheck(output, Boolean(options.json));
   }
-  if (!options.json) console.log(`REPORT: ${reportPath}`);
+  if (!options.json && reportPath) console.log(`REPORT: ${reportPath}`);
   if (options.enforce && !result.ok) process.exitCode = 1;
 }

@@ -538,7 +538,11 @@ function pythonTrust(command, evidence, reasons) {
   const binary = executable(command.argv);
   const args = command.argv.slice(1);
   const pytest = binary === 'pytest' || (['python', 'python3'].includes(binary) && args[0] === '-m' && args[1] === 'pytest');
-  if (!pytest) addReason(reasons, 'python-pytest-runner-required', 'blocking', 'Python verification must invoke pytest directly or through python -m pytest.');
+  const unittest = ['python', 'python3'].includes(binary)
+    && args[0] === '-m'
+    && args[1] === 'unittest'
+    && !args.includes('-c');
+  if (!pytest && !unittest) addReason(reasons, 'python-pytest-runner-required', 'blocking', 'Python verification must invoke pytest or python -m unittest directly.');
   if (evidence.pythonConfigComplete !== true || evidence.pythonConfigSha256 !== command.source.sha256) addReason(reasons, 'python-evidence-incomplete', 'warning', 'Python test configuration is not fully bound to the command source.');
   return true;
 }

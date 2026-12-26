@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { readText } from '../../adapters/filesystem/index.mjs';
+import { estimateTokens } from '../../shared/index.mjs';
 import { canonicalPath } from './layout.mjs';
 
 function yamlName(line, indent) {
@@ -207,12 +208,7 @@ function profileRequiredClosure(structure, name) {
   return paths;
 }
 
-// A rough, deterministic token estimate at four characters per token. It is deliberately
-// conservative for prose and stable across platforms; a real tokenizer would add a
-// dependency the offline generator does not carry.
-function estimateTokens(text) {
-  return Math.ceil((text ?? '').length / 4);
-}
+// Token estimation uses the shared deterministic heuristic in src/shared/text.mjs.
 
 // Measure the actual closure cost so the declared budget is both a gate and an observable
 // sensor. The dynamic-equilibrium loop needs this number per run; nothing is written here,

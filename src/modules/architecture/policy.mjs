@@ -383,7 +383,7 @@ function developmentUnitPathAllowed(relative, manifestBackedRoots) {
   return manifestBackedRoots.some((root) => relative.startsWith(`${root}/`));
 }
 
-function isTestPath(relative) {
+export function isTestPath(relative) {
   return /(^|\/)(?:test|tests|__tests__)\/|\.(?:test|spec)\.[^/]+$/i.test(relative);
 }
 

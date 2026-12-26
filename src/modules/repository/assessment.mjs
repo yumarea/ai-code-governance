@@ -29,7 +29,14 @@ const PROJECT_MANIFESTS = new Set([
   'go.mod',
   'composer.json',
   'Cargo.toml',
+  'CMakeLists.txt',
+  'global.json',
 ]);
+
+export function isProjectManifestPath(relative) {
+  const base = String(relative ?? '').replaceAll('\\', '/').split('/').at(-1);
+  return PROJECT_MANIFESTS.has(base) || /\.(?:csproj|fsproj|vbproj|slnx?)$/i.test(base);
+}
 
 export const EXISTING_CODE_STRATEGIES = ['keep-existing', 'new-code-standard', 'staged-migration'];
 export const INITIALIZATION_LIFECYCLES = ['greenfield', 'existing'];
@@ -76,8 +83,7 @@ function isBuildConfiguration(relative) {
 
 export function isImplementationSourcePath(relative) {
   const normalized = relative.replaceAll('\\', '/');
-  const basename = normalized.split('/').at(-1);
-  if (PROJECT_MANIFESTS.has(basename) || isGovernancePath(normalized) || isBuildConfiguration(normalized)) return false;
+  if (isProjectManifestPath(normalized) || isGovernancePath(normalized) || isBuildConfiguration(normalized)) return false;
   if (NON_IMPLEMENTATION_PREFIXES.some((prefix) => normalized.toLowerCase().startsWith(prefix))) return false;
   if (normalized.toLowerCase().split('/').some((segment) => segment === 'migration' || segment === 'migrations')) return false;
   return IMPLEMENTATION_EXTENSIONS.has(normalizedExtension(normalized));
@@ -100,9 +106,8 @@ export function projectSourceLinks(scan) {
 function sourceEvidence(files) {
   return files
     .filter((file) => {
-      const basename = file.relative.split('/').at(-1);
       const extension = normalizedExtension(file.relative);
-      if (PROJECT_MANIFESTS.has(basename)) return false;
+      if (isProjectManifestPath(file.relative)) return false;
       if (isBuildConfiguration(file.relative)) return false;
       return SOURCE_EXTENSIONS.has(extension);
     })
@@ -126,7 +131,7 @@ export function classifyProject(scan) {
   const productFiles = scan.files.filter((file) => file.type === 'file'
     && !isGovernancePath(file.relative)
     && !(scan.projectMode === 'repository-family' && file.relative === '.gitmodules'));
-  const manifests = productFiles.filter((file) => PROJECT_MANIFESTS.has(file.relative.split('/').at(-1))).map((file) => file.relative).slice(0, 8);
+  const manifests = productFiles.filter((file) => isProjectManifestPath(file.relative)).map((file) => file.relative).slice(0, 8);
   const sources = sourceEvidence(productFiles);
   const tests = evidencePaths(productFiles, (relative) => /(^|\/)(?:test|tests|__tests__)\/|\.(?:test|spec)\.[^/]+$/.test(relative));
   const migrations = evidencePaths(productFiles, (relative) => /(^|\/)(?:migrations?|db\/migrate)(\/|$)/.test(relative));

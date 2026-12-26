@@ -1,5 +1,18 @@
 const NON_SOURCE_ROOTS = new Set(['.runtime']);
-const OUTPUT_DIRECTORIES = ['node_modules', 'dist', 'target', 'build', 'coverage'];
+const OUTPUT_DIRECTORIES = [
+  'node_modules',
+  'dist',
+  'target',
+  'build',
+  'coverage',
+  '__pycache__',
+  '.venv',
+  'venv',
+  'bin',
+  'obj',
+  'CMakeFiles',
+  'out',
+];
 
 export function isArchitectureNonSourcePath(relative, sourceRoots = []) {
   const normalized = relative.replaceAll('\\', '/');

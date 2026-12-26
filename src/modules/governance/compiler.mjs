@@ -315,15 +315,31 @@ export function artifactDefinitions(config, scan, options = {}) {
       ? buildProjectConventionArtifacts(config, scan, (options.memoryOverride ?? buildMemoryArtifacts(config, scan)).discoveryFacts)
       : { candidates: [], artifacts: [] };
     const adoptedPaths = new Set(adoptedConventions.artifacts.filter((item) => item.adopted === true).map((item) => item.path));
+    const unitPackageNames = (unit) => {
+      const manifests = new Set(unit.manifests ?? []);
+      return new Set((scan.dependencyFacts ?? [])
+        .filter((fact) => manifests.has(fact.sourcePath))
+        .map((fact) => fact.name));
+    };
+    const standardMatchesUnit = (entry, unit, ownedStackIds, unitPackages) => {
+      if (entry.standard.appliesTo.always) return true;
+      const matchesPack = ownedStackIds.some((id) => standardsForPack({ id }, [entry]).length > 0);
+      if (!matchesPack) return false;
+      if ((unit.manifests?.length ?? 0) === 0 || unitPackages.size === 0) return true;
+      const pkgs = entry.standard.appliesTo.packagesAny ?? [];
+      const deps = (entry.standard.appliesTo.dependenciesAny ?? []).map((dep) => dep.name);
+      if (pkgs.length === 0 && deps.length === 0) return true;
+      return pkgs.some((name) => unitPackages.has(name)) || deps.some((name) => unitPackages.has(name));
+    };
     const development = buildDevelopmentDocumentationArtifacts(config, scan, {
       guidanceForUnit: (unit) => {
-        const ownedStackIds = scan.stacks.filter((stack) => (stack.paths ?? []).some((relative) => unit.path === '.'
-          ? !relative.includes('/')
-          : relative.startsWith(`${unit.path}/`))).map((stack) => stack.id);
-        // Stack evidence is a bounded display sample, not an exhaustive ownership map.
-        if (unit.manifests.some(relative => /\.(?:csproj|fsproj|vbproj)$/i.test(relative))) ownedStackIds.push('platform-dotnet');
+        const ownedStackIds = [...new Set(unit.stacks ?? [])];
+        if (unit.manifests.some((relative) => /\.(?:csproj|fsproj|vbproj)$/i.test(relative)) && !ownedStackIds.includes('platform-dotnet')) {
+          ownedStackIds.push('platform-dotnet');
+        }
+        const unitPackages = unitPackageNames(unit);
         const standards = unitTechnicalSelection
-          .filter((entry) => entry.standard.appliesTo.always || ownedStackIds.some((id) => standardsForPack({ id }, [entry]).length > 0))
+          .filter((entry) => standardMatchesUnit(entry, unit, ownedStackIds, unitPackages))
           .map((entry) => `docs/ai/skills/standards/${entry.standard.id}/SKILL.md`);
         const projectSkills = adoptedConventions.candidates
           .filter((candidate) => adoptedPaths.has(candidate.skill)

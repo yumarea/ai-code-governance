@@ -37,7 +37,11 @@ function totals(rows) {
 }
 
 // Compare the same observations, never infer a cost from file size or an unrun task.
-export function compareRuns(base, candidate) {
+export function compareRuns(base, candidate, options = {}) {
+  const mode = options.mode ?? 'regression';
+  if (!['regression', 'causal-ab'].includes(mode)) {
+    throw usageError(`Unsupported comparison mode: ${mode}`);
+  }
   const before = samples(base);
   const after = samples(candidate);
   if (before.size !== after.size || base.suite !== candidate.suite || base.tokenSource !== candidate.tokenSource) {
@@ -60,11 +64,34 @@ export function compareRuns(base, candidate) {
   const comparable = baseline.notRun === 0 && current.notRun === 0;
   const maintained = comparable && !pairs.some((p) => p.regression || p.newFallback);
   const lowerCost = current.elapsedMs < baseline.elapsedMs && current.tokens < baseline.tokens;
+  const review = pairs.filter((p) => p.increased.length || p.fallback || p.candidate !== p.expected).map((p) => p.id);
+  const summaryBase = {
+    schemaVersion: 1,
+    comparable,
+    maintained,
+    lowerCost,
+    suite: base.suite,
+    tokenSource: base.tokenSource,
+    baseline: { build: base.build, ...baseline },
+    candidate: { build: candidate.build, ...current },
+    review,
+    pairs,
+    boundary: 'Operator-supplied paired measurements only. Relative improvement does not approve delivery.',
+  };
+  if (mode === 'causal-ab') {
+    const qualityImprovedOrPerfect = current.misses < baseline.misses || (baseline.misses === 0 && current.misses === 0 && current.correct >= baseline.correct);
+    const boundedOverhead = (baseline.tokens === 0 || current.tokens <= baseline.tokens * 3) && (baseline.elapsedMs === 0 || current.elapsedMs <= baseline.elapsedMs * 3);
+    const ok = maintained && current.falseBlocks <= baseline.falseBlocks && qualityImprovedOrPerfect && boundedOverhead;
+    return {
+      ...summaryBase,
+      mode: 'causal-ab',
+      ok,
+      netMissReduction: baseline.misses - current.misses,
+    };
+  }
   const ok = maintained && current.correct === after.size && lowerCost && current.manualLines <= baseline.manualLines && current.manualMs <= baseline.manualMs;
   return {
-    schemaVersion: 1, ok, comparable, maintained, lowerCost, suite: base.suite, tokenSource: base.tokenSource,
-    baseline: { build: base.build, ...baseline }, candidate: { build: candidate.build, ...current },
-    review: pairs.filter((p) => p.increased.length || p.fallback || p.candidate !== p.expected).map((p) => p.id),
-    pairs, boundary: 'Operator-supplied paired measurements only. Relative improvement does not approve delivery.',
+    ...summaryBase,
+    ok,
   };
 }

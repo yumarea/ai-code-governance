@@ -108,7 +108,9 @@ export function discoverDevelopmentUnits(scan) {
   return orderedRoots.map((root) => {
     const ownedCode = codeFiles.filter((relative) => deepestOwner(relative, orderedRoots) === root);
     const ownedManifests = manifests.filter((relative) => path.posix.dirname(relative) === root);
-    const stackIds = scan.stacks.filter((stack) => (stack.paths ?? []).some((relative) => within(relative, root))).map((stack) => stack.id);
+    const stackIds = scan.stacks
+      .filter((stack) => (stack.manifestPaths ?? stack.paths ?? []).some((relative) => deepestOwner(relative, orderedRoots) === root))
+      .map((stack) => stack.id);
     const commands = scan.commands.filter((command) => (command.verification?.cwd ?? command.cwd ?? '.') === root).map((command) => ({
       id: command.verification?.id ?? command.id ?? command.name,
       command: command.command ?? command.verification?.argv?.join(' ') ?? null,
@@ -121,7 +123,9 @@ export function discoverDevelopmentUnits(scan) {
       documentation: docPath(root, unitId(root)),
       readme: readmePath(root),
       manifests: ownedManifests,
-      stacks: stackIds.length ? stackIds : scan.stacks.map((stack) => stack.id),
+      stacks: stackIds.length || scan.projectMode === 'monorepo' || orderedRoots.length > 1
+        ? stackIds
+        : scan.stacks.map((stack) => stack.id),
       sourceFileCount: ownedCode.length,
       // Test files are listed once, under test evidence. Repeating them in source evidence
       // made every unit document look twice as large as the code it describes.

@@ -6,7 +6,7 @@ import { defaultConfig, validateConfig } from '../../generator.mjs';
 import { usageError } from '../../kernel/index.mjs';
 import { buildGovernanceHandoff } from '../../modules/governance/handoff-prompt.mjs';
 import { scanProject } from '../../scanner.mjs';
-import { loadExistingConfig, mergeConfig, normalizeClientSupport } from '../shared.mjs';
+import { loadExistingConfig, mergeConfig, normalizeClientSupport, normalizeConfiguredDraft } from '../shared.mjs';
 import { planTask } from './task-plan.mjs';
 import { classifyTaskRoute } from '../../modules/governance/task-routing.mjs';
 import { buildDeliveryCapabilityPlan } from '../../modules/governance/delivery-capabilities.mjs';
@@ -35,7 +35,9 @@ export function handoffCommand(target, options = {}) {
     if (!/^[A-Z0-9][A-Z0-9_-]{0,63}$/.test(options.scope ?? '')) throw usageError('Task handoff requires --scope with 1-64 uppercase letters, digits, underscores or dashes.');
     const paths = options.paths?.split(',').map((value) => value.trim()).filter(Boolean) ?? [];
     const input = configuredInput(scan.root, options, true);
-    const config = input ? validateConfig(mergeConfig(defaultConfig(scan), normalizeClientSupport(input.raw))) : null;
+    const config = input
+      ? validateConfig(mergeConfig(defaultConfig(scan), input.phase === 'configured' ? normalizeConfiguredDraft(input.raw) : normalizeClientSupport(input.raw)))
+      : null;
     let bugfix = null;
     if (options.bugfix !== undefined) {
       try { bugfix = JSON.parse(options.bugfix); } catch { throw usageError('handoff --bugfix must be a JSON object of booleans.'); }
@@ -59,7 +61,7 @@ export function handoffCommand(target, options = {}) {
     return result;
   }
   const input = configuredInput(scan.root, options);
-  const config = validateConfig(mergeConfig(defaultConfig(scan), normalizeClientSupport(input.raw)));
+  const config = validateConfig(mergeConfig(defaultConfig(scan), input.phase === 'configured' ? normalizeConfiguredDraft(input.raw) : normalizeClientSupport(input.raw)));
   const handoff = buildGovernanceHandoff({ root: scan.root, config, scan, phase: input.phase, configPath: input.configPath, locale: options.locale });
   if (options.json) console.log(JSON.stringify(handoff, null, 2));
   else console.log(`handoff_status=${handoff.status} framework_status=${handoff.frameworkStatus}\n${handoff.prompt}`);

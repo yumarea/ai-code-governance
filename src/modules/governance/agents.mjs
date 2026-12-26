@@ -1,3 +1,5 @@
+import { GENERATED_MARKER, MANAGED_END, MANAGED_START } from '../../constants.mjs';
+import { readText } from '../../adapters/filesystem/index.mjs';
 import { clientGovernanceHomeDirectories } from '../../catalogs/index.mjs';
 import { businessMemoryEnabled } from '../memory/index.mjs';
 /**
@@ -283,7 +285,13 @@ export function proposedProjectRoles(config, scan, context) {
   const skillRoots = clientGovernanceHomeDirectories().map((home) => home + '/skills/');
   const paths = files.map((file) => file.relative).filter((relative) =>
     !skillRoots.some((root) => relative.startsWith(root)) && !/(?:^|\/)(?:docs\/ai|docs\/development|docs\/memory|\.ai-governance|\.agents|\.claude|\.cursor)(?:\/|$)/.test(relative));
-  const lowered = paths.map((relative) => relative.toLowerCase());
+  const loweredMap = new Map();
+  const lowered = [];
+  for (const relative of paths) {
+    const low = relative.toLowerCase();
+    lowered.push(low);
+    if (!loweredMap.has(low)) loweredMap.set(low, relative);
+  }
   const project = (context?.projectName ?? '').toLowerCase();
   const units = new Map();
   for (const relative of paths) {
@@ -293,6 +301,21 @@ export function proposedProjectRoles(config, scan, context) {
     if (!units.has(unit)) units.set(unit, []);
     units.get(unit).push(relative);
   }
+  const isGeneratedOnlyGovernanceDoc = (loweredPath) => {
+    if (!/(?:^|\/)(?:readme|agents|claude)\.mdx?$/i.test(loweredPath) || !scan?.root) return false;
+    const actual = loweredMap.get(loweredPath);
+    if (!actual) return false;
+    try {
+      const content = readText(`${scan.root}/${actual}`, '');
+      const stripped = content
+        .replace(new RegExp(`${MANAGED_START}[\\s\\S]*?${MANAGED_END}`, 'g'), '')
+        .replace(new RegExp(`<!--\\s*${GENERATED_MARKER}[\\s\\S]*?-->`, 'g'), '')
+        .trim();
+      return stripped.length === 0;
+    } catch {
+      return false;
+    }
+  };
   const proposals = [];
   for (const [unit, members] of [...units.entries()].sort((left, right) => right[1].length - left[1].length || left[0].localeCompare(right[0]))) {
     const name = unit.split('/').pop().toLowerCase();
@@ -300,11 +323,15 @@ export function proposedProjectRoles(config, scan, context) {
     // A test or a document must corroborate the unit. The project name alone is too weak: a
     // fixture called "...-new-code-..." would otherwise turn a one-file unit into a "domain".
     const testMatches = lowered.filter((relative) => (TEST_FILE.test(relative) || /\.(?:test|spec)\./.test(relative)) && relative.includes(name));
-    // Generated governance inventories and role prompts cannot corroborate their own
-    // business-domain proposals on the scan immediately following an application.
+    // Generated governance inventories, unit READMEs/AGENTS.md, and role prompts cannot
+    // corroborate their own business-domain proposals on the scan immediately following an application.
     const docMatches = lowered.filter((relative) => !relative.startsWith('docs/ai/')
+      && !relative.startsWith('docs/development/')
       && !relative.startsWith('docs/memory/')
-      && !relative.startsWith('.ai-governance/') && /\.(?:md|mdx)$/.test(relative) && relative.includes(name));
+      && !relative.startsWith('.ai-governance/')
+      && /\.(?:md|mdx)$/.test(relative)
+      && relative.includes(name)
+      && !isGeneratedOnlyGovernanceDoc(relative));
     if (testMatches.length === 0 && docMatches.length === 0) continue;
     const evidence = [];
     if (testMatches.length) evidence.push('test coverage names ' + name + ': ' + testMatches.join(', '));

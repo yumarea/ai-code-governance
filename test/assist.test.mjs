@@ -27,6 +27,8 @@ test('runs the normal agent command without bypass flags', () => {
     },
   });
   assert.equal(result.ok, true);
+  assert.equal(result.status, 'session-exited');
+  assert.equal(result.governanceVerified, false);
   assert.equal(invocation.command, 'codex');
   assert.ok(invocation.args.includes('/tmp/project'));
   assert.equal(invocation.args.some((arg) => /bypass|dangerously|force/.test(arg)), false);

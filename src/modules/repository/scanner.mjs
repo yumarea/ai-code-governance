@@ -6,6 +6,7 @@ import { LOCAL_OUTPUT_PREFIXES } from '../../constants.mjs';
 import { commandExists, commandVersion, resolveGitRoot } from '../../adapters/process/index.mjs';
 import { assertNoLinkAncestor, exists, homeDirectory, readBoundedRepositoryFile, readText, walkFilesDetailed } from '../../adapters/filesystem/index.mjs';
 import { isSafeRelative, matchSimpleGlob, normalizeRelative, sha256, stableJson } from '../../shared/index.mjs';
+import { isProjectManifestPath } from './assessment.mjs';
 import { dependencyFacts } from './dependencies.mjs';
 import { loadAicgIgnore, scanExclusionEvidenceHash } from './aicg-ignore.mjs';
 import {
@@ -114,8 +115,7 @@ function detectProjectMode(root, files, repositoryFamily = null, packageJson = n
   ) {
     return 'monorepo';
   }
-  const manifestNames = ['package.json', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'pyproject.toml', 'go.mod', 'Cargo.toml', 'composer.json'];
-  return files.some((file) => manifestNames.some((name) => file.relative.endsWith(name))) ? 'brownfield' : 'greenfield';
+  return files.some((file) => isProjectManifestPath(file.relative)) ? 'brownfield' : 'greenfield';
 }
 
 function manifestText(files, patterns, packageManifests) {
@@ -194,6 +194,13 @@ function isValidJavaFallbackManifest(file, allFiles) {
   return false;
 }
 
+function matchesStackDependency(fact, dependency) {
+  return fact.name === dependency
+    || (fact.ecosystem === 'dotnet' && dependency === 'Microsoft.NET.Sdk' && /^Microsoft\.NET\.Sdk\.(?:Web|Razor|Worker|BlazorWebAssembly|WindowsDesktop)$/.test(fact.name))
+    || (fact.ecosystem === 'cmake' && dependency === 'Qt' && /^Qt[56]$/.test(fact.name))
+    || (['maven', 'gradle', 'go'].includes(fact.ecosystem) && fact.name.includes(dependency));
+}
+
 function detectStacks(files, registry, facts, packageManifests) {
   const detected = [];
   for (const pack of registry.packs) {
@@ -203,16 +210,17 @@ function detectStacks(files, registry, facts, packageManifests) {
     const { matched } = manifestText(files, patterns, packageManifests);
     if (matched.length === 0) continue;
     const dependencies = pack.detect?.dependency_any ?? [];
-    if (dependencies.length > 0 && !dependencies.some((dependency) => facts.some((fact) => matched.some((file) => file.relative === fact.sourcePath)
-      && (fact.name === dependency
-        || (fact.ecosystem === 'dotnet' && dependency === 'Microsoft.NET.Sdk' && /^Microsoft\.NET\.Sdk\.(?:Web|Razor|Worker|BlazorWebAssembly|WindowsDesktop)$/.test(fact.name))
-        || (fact.ecosystem === 'cmake' && dependency === 'Qt' && /^Qt[56]$/.test(fact.name))
-        || (['maven', 'gradle', 'go'].includes(fact.ecosystem) && fact.name.includes(dependency)))))) continue;
+    const owningManifests = dependencies.length > 0
+      ? matched.filter((file) => dependencies.some((dependency) => facts.some((fact) => file.relative === fact.sourcePath && matchesStackDependency(fact, dependency))))
+      : matched;
+    if (owningManifests.length === 0) continue;
+    const manifestPaths = owningManifests.map((file) => file.relative);
     detected.push({
       id: pack.id,
       evidence: pack.evidence,
       lifecycle: pack.lifecycle,
-      paths: matched.map((file) => file.relative).slice(0, 8),
+      paths: manifestPaths.slice(0, 8),
+      manifestPaths,
     });
   }
   for (const pack of registry.packs) {
@@ -389,12 +397,37 @@ function detectCommands(root, unitId = 'root', cwd = '.', rootPackage = null, re
       assertNoLinkAncestor(root, 'pyproject.toml');
       const pyText = readText(path.join(root, 'pyproject.toml'));
       const pySha = sha256(pyText);
+      const testsDir = path.join(root, 'tests');
+      let usesUnittest = false;
+      if (!/\bpytest\b/i.test(pyText) && exists(testsDir)) {
+        try {
+          const testEntries = fs.readdirSync(testsDir, { withFileTypes: true });
+          usesUnittest = testEntries.some((entry) => entry.isFile() && entry.name.endsWith('.py') && /\bunittest\b/.test(readText(path.join(testsDir, entry.name), '')));
+        } catch {
+          usesUnittest = false;
+        }
+      }
+      const argv = usesUnittest ? ['python3', '-m', 'unittest', 'discover', '-s', 'tests'] : ['pytest'];
+      const commandText = argv.join(' ');
       commands.push(trustedCommand({
-        id: commandId(unitId, 'python', 'test'), unitId, cwd, argv: ['pytest'],
+        id: commandId(unitId, 'python', 'test'), unitId, cwd, argv,
         source: { kind: 'python-config', path: cwd === '.' ? 'pyproject.toml' : `${cwd}/pyproject.toml`, sha256: pySha }, purpose: ['verification'], scopeGlobs: [], sideEffects: ['test-cache'],
-      }, { pythonConfigComplete: true, pythonConfigSha256: pySha }, { name: 'python-test', command: 'pytest', source: 'pyproject.toml' }));
+      }, { pythonConfigComplete: true, pythonConfigSha256: pySha }, { name: 'python-test', command: commandText, source: 'pyproject.toml' }));
     } catch {
       // A linked or unreadable pyproject.toml is visible in repository facts but never executable evidence.
+    }
+  }
+  if (exists(path.join(root, 'CMakeLists.txt'))) {
+    try {
+      assertNoLinkAncestor(root, 'CMakeLists.txt');
+      const cmakeText = readText(path.join(root, 'CMakeLists.txt'));
+      commands.push(trustedCommand({
+        id: commandId(unitId, 'cmake', 'test'), unitId, cwd, argv: ['ctest', '--output-on-failure'],
+        source: { kind: 'declared', path: cwd === '.' ? 'CMakeLists.txt' : `${cwd}/CMakeLists.txt`, sha256: sha256(cmakeText) },
+        purpose: ['verification'], scopeGlobs: [], sideEffects: ['build-output'],
+      }, {}, { name: 'cmake-test', command: 'ctest --output-on-failure', source: 'CMakeLists.txt' }));
+    } catch {
+      // A linked or unreadable CMakeLists.txt stays unverified.
     }
   }
   if (exists(path.join(root, 'Cargo.toml'))) {
@@ -434,7 +467,7 @@ function exclusionCategory(entry) {
   const base = path.posix.basename(relative);
   const extension = path.posix.extname(relative);
   if (relative === '.gitmodules' || GOVERNANCE_EXCLUSION_PATTERN.test(relative) || ['agents.md', 'claude.md'].includes(relative)) return 'governance-or-repository-boundary';
-  if (['package.json', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts', 'pyproject.toml', 'go.mod', 'go.work', 'cargo.toml', 'cargo.lock', 'composer.json', 'pnpm-workspace.yaml', 'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock'].includes(base)) return 'manifest-or-lockfile';
+  if (isProjectManifestPath(relative) || ['package.json', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts', 'pyproject.toml', 'go.mod', 'go.work', 'cargo.toml', 'cargo.lock', 'composer.json', 'pnpm-workspace.yaml', 'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'cmakelists.txt', 'global.json', 'nuget.config'].includes(base)) return 'manifest-or-lockfile';
   if (['.sql', '.tf', '.hcl'].includes(extension)) return 'infrastructure-or-data-source';
   if (['.yaml', '.yml'].includes(extension)) return 'configuration-or-contract';
   if (/\.(?:c|cc|cpp|cs|cjs|cts|dart|go|h|hpp|java|js|jsx|kt|kts|mjs|mts|php|py|rb|rs|sh|svelte|swift|ts|tsx|vue)$/.test(relative)) return 'product-source';
@@ -692,6 +725,8 @@ export function scanProject(target, options = {}) {
       label: agent.label,
       installed: agent.id === 'generic' || Boolean(command || detectedPath),
       availability,
+      cliAvailable: agent.id === 'generic' ? false : Boolean(command),
+      desktopDetected: Boolean(detectedPath),
       command,
       version: command ? commandVersion(command) : null,
       ...(detectedPath ? { detectedPath } : {}),

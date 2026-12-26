@@ -132,3 +132,47 @@ test('paired enforcement rejects shared mistakes and invalid JSON inputs', (t) =
   const result = run(['evaluation', 'compare', '.', '--base', 'bad.json', '--candidate', 'bad.json', '--json'], 2);
   assert.match(result, /valid UTF-8 JSON/);
 });
+
+test('causal-ab comparison accepts net miss reduction under bounded governance overhead and rejects excess cost', (t) => {
+  const { file, run } = fixture(t);
+  const base = {
+    schemaVersion: 1,
+    suite: 'aicg-ab-v1',
+    build: 'no-governance',
+    tokenSource: 'cli',
+    tasks: [
+      { id: 't1', expected: 'pass', actual: 'pass', elapsedMs: 100, tokens: 1000, manualLines: 0, manualMs: 0, fallback: false },
+      { id: 't2', expected: 'fail', actual: 'pass', elapsedMs: 100, tokens: 1000, manualLines: 0, manualMs: 0, fallback: false },
+    ],
+  };
+  const improved = {
+    ...base,
+    build: 'with-aicg',
+    tasks: [
+      { id: 't1', expected: 'pass', actual: 'pass', elapsedMs: 180, tokens: 1800, manualLines: 0, manualMs: 0, fallback: false },
+      { id: 't2', expected: 'fail', actual: 'fail', elapsedMs: 150, tokens: 1500, manualLines: 0, manualMs: 0, fallback: false },
+    ],
+  };
+  // Default regression mode rejects higher tokens/elapsedMs; causal-ab accepts bounded overhead when misses drop
+  assert.equal(compareRuns(base, improved).ok, false);
+  const abResult = compareRuns(base, improved, { mode: 'causal-ab' });
+  assert.equal(abResult.ok, true);
+  assert.equal(abResult.mode, 'causal-ab');
+  assert.equal(abResult.netMissReduction, 1);
+
+  // Exceeding 3x token ceiling fails causal-ab
+  const bloated = {
+    ...improved,
+    tasks: [
+      { ...improved.tasks[0], tokens: 5000 },
+      { ...improved.tasks[1], tokens: 5000 },
+    ],
+  };
+  assert.equal(compareRuns(base, bloated, { mode: 'causal-ab' }).ok, false);
+
+  fs.writeFileSync(file('base.json'), JSON.stringify(base));
+  fs.writeFileSync(file('improved.json'), JSON.stringify(improved));
+  const cliResult = JSON.parse(run(['evaluation', 'compare', '.', '--base', 'base.json', '--candidate', 'improved.json', '--mode', 'causal-ab', '--enforce', '--json']));
+  assert.equal(cliResult.ok, true);
+  assert.equal(cliResult.netMissReduction, 1);
+});

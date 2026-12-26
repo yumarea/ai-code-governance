@@ -3,6 +3,7 @@ import path from 'node:path';
 import { clientGovernanceMatchers } from '../../catalogs/index.mjs';
 import { MANAGED_END, MANAGED_START } from '../../constants.mjs';
 import { resolveEffectiveEdition } from '../../kernel/index.mjs';
+import { estimateCjkWeightedTokens, estimateTokens } from '../../shared/index.mjs';
 import { discoverLocalSkills } from '../skills/index.mjs';
 import { diagnosePrerequisites } from './preflight.mjs';
 
@@ -56,6 +57,7 @@ function inspectContextHealth(scan, localSkills, config) {
   const startupFiles = [];
   const baselineParts = [];
   const activeManagedParts = [];
+  const fullClosureParts = [];
   let userPreservedAgentsBytes = 0;
   let declaredMaxTokens = null;
   for (const candidate of startupCandidates) {
@@ -69,6 +71,7 @@ function inspectContextHealth(scan, localSkills, config) {
     });
     if (!matched) continue;
     const raw = fs.readFileSync(path.join(scan.root, matched), 'utf8');
+    fullClosureParts.push(raw);
     if (matched === 'AGENTS.md') {
       const slices = extractAgentsStartupSlices(raw);
       userPreservedAgentsBytes = slices.userPreservedBytes;
@@ -101,10 +104,13 @@ function inspectContextHealth(scan, localSkills, config) {
   const startupInitialized = startupFiles.length === 3;
   const baselineJoined = startupInitialized ? baselineParts.join('\n') : '';
   const activeJoined = startupInitialized ? activeManagedParts.join('\n') : '';
+  const fullClosureJoined = startupInitialized ? fullClosureParts.join('\n') : '';
   const startupBytes = startupInitialized ? Buffer.byteLength(baselineJoined, 'utf8') : 0;
   const activeManagedBytes = startupInitialized ? Buffer.byteLength(activeJoined, 'utf8') : 0;
-  const estimatedStartupTokens = startupInitialized ? Math.ceil(baselineJoined.length / 4) : 0;
-  const activeEstimatedTokens = startupInitialized ? Math.ceil(activeJoined.length / 4) : 0;
+  const estimatedStartupTokens = startupInitialized ? estimateTokens(baselineJoined) : 0;
+  const activeEstimatedTokens = startupInitialized ? estimateTokens(activeJoined) : 0;
+  const fullStartupClosureEstimatedTokens = startupInitialized ? estimateTokens(fullClosureJoined) : 0;
+  const activeCjkWeightedEstimatedTokens = startupInitialized ? estimateCjkWeightedTokens(activeJoined) : null;
   const headroomBytes = STARTUP_BUDGET_BYTES - startupBytes;
   const activeHeadroomBytes = STARTUP_BUDGET_BYTES - activeManagedBytes;
   const advisories = [];
@@ -192,9 +198,11 @@ function inspectContextHealth(scan, localSkills, config) {
       headroomBytes: startupInitialized ? headroomBytes : null,
       activeHeadroomBytes: startupInitialized ? activeHeadroomBytes : null,
       estimatedTokens: startupInitialized ? estimatedStartupTokens : null,
+      fullStartupClosureEstimatedTokens: startupInitialized ? fullStartupClosureEstimatedTokens : null,
       budgetEstimatedTokens: STARTUP_BUDGET_TOKENS,
       activeManagedBytes: startupInitialized ? activeManagedBytes : 0,
       activeEstimatedTokens: startupInitialized ? activeEstimatedTokens : null,
+      activeCjkWeightedEstimatedTokens,
       declaredMaxTokens,
       userPreservedAgentsBytes,
     },
@@ -212,6 +220,8 @@ export function doctor(scan, { locale = 'en', extraSkillRoots = [], home = null,
   const agents = scan.agents.map((agent) => ({
     id: agent.id,
     availability: agent.availability,
+    cliAvailable: Boolean(agent.cliAvailable),
+    desktopDetected: Boolean(agent.desktopDetected),
     command: agent.command,
     version: agent.version,
   }));

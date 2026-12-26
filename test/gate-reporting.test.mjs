@@ -88,3 +88,18 @@ test('doctor, work-unit, and release checks each persist advisory results', (con
     if (!report.passed) assert.equal(run([...args, '--enforce']).status, 1, command);
   }
 });
+
+test('check and doctor honor --no-write-report without creating reports/aicg files', (context) => {
+  const root = fixture(context);
+  for (const args of [
+    ['check', root, '--json', '--no-write-report'],
+    ['doctor', root, '--json', '--no-write-report'],
+  ]) {
+    const result = run(args);
+    assert.equal(result.status, 0, result.stderr);
+    const parsed = JSON.parse(result.stdout);
+    assert.equal(parsed.reportPath, null);
+  }
+  assert.equal(fs.existsSync(path.join(root, 'reports/aicg/latest-check.json')), false);
+  assert.equal(fs.existsSync(path.join(root, 'reports/aicg/latest-doctor.json')), false);
+});

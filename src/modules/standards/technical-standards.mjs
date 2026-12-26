@@ -104,6 +104,17 @@ class UniversalMemberPluginFactory {
     IMemberFacade CreatePluginProxy(string backendKind);
 }`,
     },
+    cpp: {
+      language: 'cpp',
+      correct: `bool rename_member(MemberStore& store, std::string_view id, std::string_view raw_name) {
+  if (raw_name.empty()) return false;
+  return store.rename(id, raw_name); // direct call over real storage boundary
+}`,
+      incorrect: `class UniversalMemberPluginFactory {
+ public:
+  std::unique_ptr<IMemberPlugin> create(std::string_view kind); // speculative factory for one caller
+};`,
+    },
   },
   'module-boundaries': {
     typescript: {
@@ -183,6 +194,20 @@ public void onRename(DataSource ds, String id, String name) throws SQLException 
     await cmd.ExecuteNonQueryAsync();
 }`,
     },
+    cpp: {
+      language: 'cpp',
+      correct: `#include "shared/protocol_constants.hpp"
+#include "modules/members/member_repository.hpp"
+
+bool rename_member(MemberRepository& repo, std::string_view id, std::string_view name) {
+  return repo.rename(id, name);
+}`,
+      incorrect: `#include "modules/members/internal/sqlite_handle.hpp" // bypasses public module header
+
+bool on_rename(SqliteHandle& db, std::string_view id, std::string_view name) {
+  return db.exec_raw("UPDATE members SET name = ?", id, name);
+}`,
+    },
   },
   'component-reuse': {
     typescript: {
@@ -259,6 +284,17 @@ async function onSave(editor: MemberEditor, save: (value: MemberInput) => Promis
 {
     await Database.WriteAsync(editor); // async void hides errors and duplicates policy
     GlobalState.Saved = true;
+}`,
+    },
+    cpp: {
+      language: 'cpp',
+      correct: `SaveOutcome on_save(const MemberInput& input, MemberSaver& saver) {
+  if (input.name.empty()) return SaveOutcome::invalid();
+  return saver.save(input); // explicit outcome without mutating caller input
+}`,
+      incorrect: `void on_save(MemberInput& input) {
+  global_db_write(input); // duplicates policy and mutates input state silently
+  input.status = "saved";
 }`,
     },
   },
@@ -466,6 +502,136 @@ export function createDevicePort(platform: Platform): DevicePort {
   return NativeModules.Device.token || Taro.getStorageSync('token')
 }`,
   },
+  'mantine-ui-composition': {
+    language: 'tsx',
+    correct: `export function MemberForm({ onSubmit }: { onSubmit: (values: MemberValues) => Promise<void> }) {
+  const form = useForm<MemberValues>({ initialValues: { name: '' }, validate: { name: (v) => (v.trim() ? null : 'Required') } });
+  return <form onSubmit={form.onSubmit(onSubmit)}><TextInput {...form.getInputProps('name')} /></form>;
+}`,
+    incorrect: `export function MemberForm() {
+  const [name, setName] = useState('');
+  return <div style={{ marginTop: 12, padding: 8 }}><input value={name} onChange={(e) => setName(e.target.value)} /></div>;
+}`,
+  },
+  'nestjs-module-boundaries': {
+    language: 'typescript',
+    correct: `@Controller('members')
+export class MembersController {
+  constructor(private readonly membersService: MembersService) {}
+  @Post()
+  create(@Body() dto: CreateMemberDto): Promise<MemberResponseDto> { return this.membersService.create(dto); }
+}`,
+    incorrect: `@Controller('members')
+export class MembersController {
+  constructor(@Inject('DB') private readonly db: any) {} // controller owns raw persistence
+  @Post()
+  create(@Body() body: any) { return this.db.insert(body); }
+}`,
+  },
+  'fastify-contracts-and-serialization': {
+    language: 'typescript',
+    correct: `fastify.post('/coupons/redeem', {
+  schema: {
+    body: { type: 'object', additionalProperties: false, required: ['code'], properties: { code: { type: 'string', minLength: 1 } } },
+    response: { 200: { type: 'object', required: ['code', 'discountCents'], properties: { code: { type: 'string' }, discountCents: { type: 'integer' } } } },
+  },
+}, async (request) => couponService.redeem(request.actorId, request.body));`,
+    incorrect: `fastify.post('/coupons/redeem', async (request, reply) => {
+  // No input/response schema: accepts unknown fields and leaks internal DB columns.
+  const row = await db.query.coupons.findFirst();
+  return reply.send(row);
+});`,
+  },
+  'critical-api-integrity-and-replay': {
+    language: 'typescript',
+    correct: `export async function executeIdempotentWrite(actorId: string, key: string, payloadSha256: string, run: () => Promise<Receipt>) {
+  const existing = await idempotencyStore.find(actorId, key);
+  if (existing) {
+    if (existing.payloadSha256 !== payloadSha256) throw new ConflictError('Idempotency key reused with different payload');
+    return existing.receipt;
+  }
+  return idempotencyStore.recordOnce(actorId, key, payloadSha256, run);
+}`,
+    incorrect: `export async function executeWrite(body: { retriedByClient?: boolean; amount: number }) {
+  // Trusts a client flag instead of binding actor, operation, key, and payload digest.
+  if (body.retriedByClient) return { ok: true };
+  return ledger.charge(body.amount);
+}`,
+  },
+  'drizzle-transaction-boundaries': {
+    language: 'typescript',
+    correct: `export async function redeemCoupon(db: DrizzleDb, actorId: string, code: string) {
+  return db.transaction(async (tx) => {
+    const updated = await tx.update(coupons).set({ status: 'redeemed' }).where(and(eq(coupons.code, code), eq(coupons.status, 'active'))).returning();
+    if (updated.length === 0) throw new ConflictError('Coupon unavailable');
+    return tx.insert(redemptions).values({ couponCode: code, actorId }).returning();
+  });
+}`,
+    incorrect: `export async function redeemCoupon(db: DrizzleDb, actorId: string, code: string) {
+  await db.update(coupons).set({ status: 'redeemed' }).where(eq(coupons.code, code));
+  await externalWebhook.notify(actorId, code); // network call before second DB write risks partial state
+  return db.insert(redemptions).values({ couponCode: code, actorId });
+}`,
+  },
+  'postgresql-concurrency-invariants': {
+    language: 'typescript',
+    correct: `export async function consumeQuota(pool: Pool, tenantId: string, cost: number) {
+  const res = await pool.query('UPDATE quotas SET remaining = remaining - $1 WHERE tenant_id = $2 AND remaining >= $1 RETURNING remaining', [cost, tenantId]);
+  if (res.rowCount === 0) throw new QuotaExhaustedError(tenantId);
+  return res.rows[0].remaining;
+}`,
+    incorrect: `export async function consumeQuota(pool: Pool, tenantId: string, cost: number) {
+  const cur = await pool.query('SELECT remaining FROM quotas WHERE tenant_id = $1', [tenantId]);
+  // Check-then-act race allows concurrent requests to overspend remaining quota.
+  if (cur.rows[0].remaining >= cost) await pool.query('UPDATE quotas SET remaining = remaining - $1 WHERE tenant_id = $2', [cost, tenantId]);
+}`,
+  },
+  'socketio-realtime-contracts': {
+    language: 'typescript',
+    correct: `io.on('connection', (socket) => {
+  socket.on('room:join', async (req: JoinRoomV1, ack) => {
+    if (!(await authz.canJoin(socket.data.userId, req.roomId))) return ack({ ok: false, error: 'forbidden' });
+    await socket.join(\`tenant:\${socket.data.tenantId}:\${req.roomId}\`);
+    return ack({ ok: true });
+  });
+});`,
+    incorrect: `io.on('connection', (socket) => {
+  socket.on('room:join', (roomName: string) => socket.join(roomName)); // trusts client room name without authz
+});`,
+  },
+  'livekit-token-boundaries': {
+    language: 'typescript',
+    correct: `export async function mintRoomToken(userId: string, roomId: string) {
+  await authz.assertParticipant(userId, roomId);
+  const token = new AccessToken(env.LIVEKIT_KEY, env.LIVEKIT_SECRET, { identity: userId, ttl: '10m' });
+  token.addGrant({ roomJoin: true, room: roomId, canPublish: true });
+  return token.toJwt();
+}`,
+    incorrect: `export function mintRoomToken(req: { apiKey: string; room: string; identity: string }) {
+  return new AccessToken(req.apiKey, process.env.LIVEKIT_SECRET, { identity: req.identity }).toJwt(); // unverified client input
+}`,
+  },
+  'redis-delivery-semantics': {
+    language: 'typescript',
+    correct: `export async function enqueueEvent(redis: Redis, eventId: string, payload: string) {
+  // Use durable Streams with owning key prefix and explicit consumer group recovery.
+  return redis.xadd('orders:events:v1', '*', 'eventId', eventId, 'payload', payload);
+}`,
+    incorrect: `export async function enqueueEvent(redis: Redis, payload: string) {
+  // Fire-and-forget Pub/Sub drops messages whenever a consumer reconnects.
+  return redis.publish('events', payload);
+}`,
+  },
+  'bullmq-idempotent-jobs': {
+    language: 'typescript',
+    correct: `export async function scheduleSettlement(queue: Queue, orderId: string) {
+  return queue.add('settle-order', { orderId }, { jobId: \`settle:\${orderId}\`, attempts: 3, backoff: { type: 'exponential', delay: 1000 } });
+}`,
+    incorrect: `export async function scheduleSettlement(queue: Queue, orderId: string) {
+  // No jobId deduplication allows duplicate side effects on retry/re-enqueue.
+  return queue.add('settle-order', { orderId });
+}`,
+  },
 };
 
 const GENERIC_IMPLEMENTATION_EXAMPLE = {
@@ -640,6 +806,7 @@ function primaryExampleLanguage(config, scan) {
   if (stackIds.includes('backend-go')) return 'go';
   if (stackIds.includes('backend-java')) return 'java';
   if (stackIds.includes('platform-dotnet')) return 'csharp';
+  if (stackIds.includes('platform-c-cpp')) return 'cpp';
   return 'typescript';
 }
 

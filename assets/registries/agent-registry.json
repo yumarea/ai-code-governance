@@ -13,7 +13,8 @@
       ],
       "detect_paths_by_platform": {
         "darwin": [
-          "/Applications/Codex.app"
+          "/Applications/Codex.app",
+          "/Applications/ChatGPT.app"
         ]
       },
       "instruction_entry": "AGENTS.md",

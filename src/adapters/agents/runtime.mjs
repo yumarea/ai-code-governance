@@ -3,7 +3,7 @@ import { usageError } from '../../kernel/index.mjs';
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/;
 const CAPABILITIES = ['structuredRequirement', 'architectureProposal', 'boundedPatch', 'usageEvidence', 'cancellation', 'resume', 'independentReview'];
 
-export function createAgentRuntimeAdapter({ id, capabilities = {}, prepareTurn, invoke, cancel = null }) {
+export function createAgentRuntimeAdapter({ id, capabilities = {}, capabilityVerification = 'unprobed', prepareTurn, invoke, cancel = null }) {
   if (typeof id !== 'string' || !ID.test(id)) throw usageError('Invalid Agent runtime id.');
   if (typeof prepareTurn !== 'function') throw usageError('Agent runtime prepareTurn must be a function.');
   if (typeof invoke !== 'function') throw usageError('Agent runtime invoke must be a function.');
@@ -13,5 +13,5 @@ export function createAgentRuntimeAdapter({ id, capabilities = {}, prepareTurn, 
   }
   const normalized = Object.freeze(Object.fromEntries(CAPABILITIES.map((key) => [key, capabilities[key] === true])));
   if (normalized.cancellation && typeof cancel !== 'function') throw usageError('Agent runtime cancellation capability requires cancel().');
-  return Object.freeze({ id, capabilities: normalized, prepareTurn, invoke, cancel: typeof cancel === 'function' ? cancel : null });
+  return Object.freeze({ id, capabilities: normalized, capabilityVerification, prepareTurn, invoke, cancel: typeof cancel === 'function' ? cancel : null });
 }

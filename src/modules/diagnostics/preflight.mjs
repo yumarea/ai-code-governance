@@ -46,7 +46,12 @@ export function diagnosePrerequisites(scan, { locale = 'en', governanceTracking 
     const name = path.basename(file.relative);
     const runtime = name === 'package.json' ? 'node' : name === 'pom.xml' || /^build\.gradle(?:\.kts)?$/.test(name) ? 'java'
       : ['pyproject.toml', 'requirements.txt', 'Pipfile'].includes(name) ? 'python'
-        : ['Gemfile', 'Gemfile.lock'].includes(name) ? 'ruby' : name === 'go.mod' ? 'go' : name === 'Cargo.toml' ? 'rust' : null;
+        : ['Gemfile', 'Gemfile.lock'].includes(name) ? 'ruby'
+          : name === 'go.mod' ? 'go'
+            : name === 'Cargo.toml' ? 'rust'
+              : (name === 'global.json' || /\.(?:slnx?|csproj|fsproj|vbproj)$/i.test(name)) ? 'dotnet'
+                : name === 'CMakeLists.txt' ? 'cmake'
+                  : null;
     if (!runtime) continue;
     const content = manifestText(file);
     if (content === null) continue;
@@ -57,11 +62,15 @@ export function diagnosePrerequisites(scan, { locale = 'en', governanceTracking 
       let requestedVersion = null;
       if (runtime === 'node') {
         try { requestedVersion = JSON.parse(content)?.engines?.node ?? null; } catch { /* Invalid metadata cannot establish a version requirement. */ }
+      } else if (runtime === 'dotnet' && name === 'global.json') {
+        try { requestedVersion = JSON.parse(content)?.sdk?.version ?? null; } catch { /* Invalid global.json cannot establish an SDK version. */ }
+      } else if (runtime === 'dotnet' && /\.(?:csproj|fsproj|vbproj)$/i.test(name)) {
+        requestedVersion = content.match(/<TargetFramework(?:s)?>\s*([^<\s;]+)\s*<\/TargetFramework(?:s)?>/i)?.[1] ?? null;
       }
       toolchains.push({ id: runtime, manifest: file.relative, status: runtime === 'node' ? 'current-process-detected' : 'not-probed', version: runtime === 'node' ? process.versions.node : null, requestedVersion, compatibility: 'not-verified' });
       const dependencyDir = runtime === 'node' ? path.join(scan.root, directory, 'node_modules') : null;
       const lockNames = runtime === 'node' ? ['package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lock', 'bun.lockb']
-        : runtime === 'python' ? ['poetry.lock', 'uv.lock', 'Pipfile.lock'] : runtime === 'ruby' ? ['Gemfile.lock'] : runtime === 'rust' ? ['Cargo.lock'] : runtime === 'go' ? ['go.sum'] : [];
+        : runtime === 'python' ? ['poetry.lock', 'uv.lock', 'Pipfile.lock'] : runtime === 'ruby' ? ['Gemfile.lock'] : runtime === 'rust' ? ['Cargo.lock'] : runtime === 'go' ? ['go.sum'] : runtime === 'dotnet' ? ['packages.lock.json'] : [];
       const locks = lockNames.filter((lock) => fs.existsSync(path.join(scan.root, directory, lock))).map((lock) => path.join(directory, lock).split(path.sep).join('/'));
       dependencies.push({ manifest: file.relative, locks, status: dependencyDir ? fs.existsSync(dependencyDir) ? 'directory-present-unverified' : 'installation-not-observed' : 'not-verified' });
     }

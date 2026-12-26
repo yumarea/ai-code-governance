@@ -132,7 +132,7 @@ INDEX.json 是唯一所有权和双向查找索引。schemaVersion 为 1；modul
 
 ${sections}
 
-在具体接口或方法所在页面用 fenced \`memory-check\` 块登记端点与方法，漂移由检查器报告。行为修改必须更新所属模块页与 INDEX.json。测试、格式和无行为修改无需记忆变动。语法不支持、未知动态请求与存在歧义的引用按 \`unknown\` / \`ambiguous\` / \`unsupported\` 记入 gaps。不要把整份 INDEX.json 全量读入上下文，先用 \`aicg route . --text "<task>" --paths <files>\` 按需检索，再只打开命中的模块页。索引缺失或受损时，用 \`aicg sync . --refresh-memory --dry-run\` 预览并用精确 \`--approve <planHash>\` 安全恢复。
+在具体接口或方法所在页面用 fenced \`memory-check\` 块登记端点与方法，漂移由检查器报告。行为修改必须更新所属模块页与 INDEX.json。测试、格式和无行为修改无需记忆变动。语法不支持、未知动态请求与存在歧义的引用按 \`unknown\` / \`ambiguous\` / \`unsupported\` 记入 gaps。不要把整份 INDEX.json 全量读入上下文，先用 \`aicg route . --text "<task>" --paths <path1,path2>\` 按需检索，再只打开命中的模块页。索引缺失或受损时，用 \`aicg sync . --refresh-memory --dry-run\` 预览并用精确 \`--approve <planHash>\` 安全恢复。
 `
     : `# Project memory contract
 
@@ -144,6 +144,6 @@ Module pages use a business-readable directory (\`docs/memory/<module>/README.md
 
 ${sections}
 
-Register endpoints and methods in a fenced \`memory-check\` block on the owning page; the checker reports drift. Behavior changes update the owning module page and INDEX.json. Test-only, formatting-only and non-behavior changes need no memory churn. Unsupported syntax, unknown dynamic requests and ambiguous references are recorded in gaps (\`unknown\` / \`ambiguous\` / \`unsupported\`). Do not load full INDEX.json into context; query on demand via \`aicg route . --text "<task>" --paths <files>\` and read only matched module pages. Generate or safely recover the index via \`aicg sync . --refresh-memory --dry-run\` and exact \`--approve <planHash>\`.
+Register endpoints and methods in a fenced \`memory-check\` block on the owning page; the checker reports drift. Behavior changes update the owning module page and INDEX.json. Test-only, formatting-only and non-behavior changes need no memory churn. Unsupported syntax, unknown dynamic requests and ambiguous references are recorded in gaps (\`unknown\` / \`ambiguous\` / \`unsupported\`). Do not load full INDEX.json into context; query on demand via \`aicg route . --text "<task>" --paths <path1,path2>\` and read only matched module pages. Generate or safely recover the index via \`aicg sync . --refresh-memory --dry-run\` and exact \`--approve <planHash>\`.
 `;
 }

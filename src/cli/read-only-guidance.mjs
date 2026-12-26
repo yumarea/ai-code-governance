@@ -1,5 +1,6 @@
 import { SUPPORTED_INTERACTION_LANGUAGES } from '../constants.mjs';
 import { governanceCommand } from '../generator.mjs';
+import { isArchitectureNonSourcePath, isTestPath } from '../modules/architecture/index.mjs';
 import { classifyProject, detectSurfaceSignals, projectSourcePaths, trustedVerificationCommands } from '../modules/repository/index.mjs';
 import { usageError } from '../kernel/index.mjs';
 import { clientGovernanceMatchers } from '../catalogs/index.mjs';
@@ -129,12 +130,12 @@ function postInitRescan(scan, config) {
   if (!config) {
     return { recommended: false, newSourcePathCount: 0, newSourcePaths: [], detectedUnconfiguredStacks: [], mutatesConfiguration: false };
   }
-  const baseline = new Set(
-    config.architecture?.scope?.baselineSourcePaths
-      ?? config.initialClassification?.codebase?.evidence?.sourceFiles
-      ?? [],
-  );
-  const allNewSourcePaths = projectSourcePaths(scan).filter((relative) => !baseline.has(relative));
+  const configuredBaseline = config.architecture?.scope?.baselineSourcePaths ?? [];
+  const effectiveBaseline = configuredBaseline.length > 0 || config.initialization?.lifecycle !== 'existing'
+    ? new Set(configuredBaseline)
+    : new Set(projectSourcePaths(scan));
+  const allNewSourcePaths = projectSourcePaths(scan)
+    .filter((relative) => !isTestPath(relative) && !isArchitectureNonSourcePath(relative) && !effectiveBaseline.has(relative));
   const configuredStacks = new Set(config.stacks ?? []);
   const detectedUnconfiguredStacks = scan.stacks
     .map((stack) => stack.id)

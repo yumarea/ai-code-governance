@@ -6,6 +6,9 @@ import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { doctor } from '../src/doctor.mjs';
 import { scanProject } from '../src/scanner.mjs';
+import { buildArtifacts, defaultConfig } from '../src/generator.mjs';
+import { applyArtifactPlan, planArtifacts } from '../src/managed-files.mjs';
+import { isProductionScopePath, trustedVerificationCommands } from '../src/modules/repository/index.mjs';
 import { addReadOnlyGuidance } from '../src/cli/read-only-guidance.mjs';
 
 function fixture(t) {
@@ -153,4 +156,46 @@ test('localized doctor CLI probes its baseline only once', (t) => {
   assert.equal(result.status, 0, result.stderr);
   assert.equal(JSON.parse(result.stdout).preflight.gitBaseline.status, 'ready');
   assert.equal(fs.readFileSync(log, 'utf8'), 'head\n');
+});
+
+test('.NET and C++ manifests detect brownfield, preflight toolchains, clean postInitRescan, and unittest commands', (t) => {
+  const dotnetRoot = fixture(t);
+  fs.writeFileSync(path.join(dotnetRoot, 'OrderLedger.sln'), 'Microsoft Visual Studio Solution File, Format Version 12.00\n');
+  fs.mkdirSync(path.join(dotnetRoot, 'src/OrderLedger.Core'), { recursive: true });
+  fs.writeFileSync(path.join(dotnetRoot, 'src/OrderLedger.Core/OrderLedger.Core.csproj'), '<Project Sdk="Microsoft.NET.Sdk" />\n');
+  fs.writeFileSync(path.join(dotnetRoot, 'src/OrderLedger.Core/LedgerService.cs'), 'namespace OrderLedger.Core; public class LedgerService {}\n');
+  fs.writeFileSync(path.join(dotnetRoot, 'aicg.config.json'), '{}\n');
+  const dotnetScan = scanProject(dotnetRoot, { probeEnvironment: false });
+  const dotnetDoc = doctor(dotnetScan);
+  assert.ok(dotnetDoc.preflight.toolchains.some((entry) => entry.id === 'dotnet'));
+  assert.equal(isProductionScopePath('aicg.config.json'), false);
+  assert.equal(isProductionScopePath('src/OrderLedger.Core/OrderLedger.Core.csproj'), false);
+  const dotnetConfig = {
+    ...defaultConfig(dotnetScan),
+    clients: ['codex'],
+    initialization: { lifecycle: 'existing', existingCodeStrategy: 'keep-existing', source: 'config' },
+  };
+  applyArtifactPlan(dotnetRoot, planArtifacts(dotnetRoot, buildArtifacts(dotnetConfig, dotnetScan)));
+  const postInitDotnet = scanProject(dotnetRoot, { probeEnvironment: false });
+  const guidedDotnet = addReadOnlyGuidance('doctor', doctor(postInitDotnet, { config: dotnetConfig }), postInitDotnet, { config: dotnetConfig });
+  assert.equal(guidedDotnet.actionGuide.lifecycle.detected, 'existing');
+  assert.equal(guidedDotnet.actionGuide.postInitRescan.recommended, false);
+
+  const cppRoot = fixture(t);
+  fs.writeFileSync(path.join(cppRoot, 'CMakeLists.txt'), 'cmake_minimum_required(VERSION 3.20)\nproject(sample CXX)\n');
+  const cppSkeletonScan = scanProject(cppRoot, { probeEnvironment: false });
+  const cppSkeletonDoc = doctor(cppSkeletonScan);
+  assert.ok(cppSkeletonDoc.preflight.toolchains.some((entry) => entry.id === 'cmake'));
+  assert.equal(addReadOnlyGuidance('doctor', cppSkeletonDoc, cppSkeletonScan).actionGuide.lifecycle.detected, 'ambiguous');
+  fs.mkdirSync(path.join(cppRoot, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(cppRoot, 'src/main.cpp'), 'int main() { return 0; }\n');
+  const cppBrownfieldScan = scanProject(cppRoot, { probeEnvironment: false });
+  assert.equal(addReadOnlyGuidance('doctor', doctor(cppBrownfieldScan), cppBrownfieldScan).actionGuide.lifecycle.detected, 'existing');
+
+  const pyRoot = fixture(t);
+  fs.writeFileSync(path.join(pyRoot, 'pyproject.toml'), '[project]\nname = "py-sample"\n');
+  fs.mkdirSync(path.join(pyRoot, 'tests'), { recursive: true });
+  fs.writeFileSync(path.join(pyRoot, 'tests/test_sample.py'), 'import unittest\nclass SampleTest(unittest.TestCase):\n    def test_ok(self): self.assertTrue(True)\n');
+  const pyScan = scanProject(pyRoot, { probeEnvironment: false });
+  assert.ok(trustedVerificationCommands(pyScan.commands).some((entry) => entry.command.includes('unittest')));
 });

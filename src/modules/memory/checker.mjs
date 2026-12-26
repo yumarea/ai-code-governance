@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { runGit } from '../../adapters/process/index.mjs';
 import { readBoundedRepositoryFile } from '../../adapters/filesystem/index.mjs';
 import { sha256, stableJson } from '../../shared/index.mjs';
@@ -50,8 +52,20 @@ export function changedMemoryBehaviorPaths(root, scan, paths) {
   });
 }
 
+function hasGitRepository(startDir) {
+  let current = path.resolve(startDir);
+  while (true) {
+    if (fs.existsSync(path.join(current, '.git'))) return true;
+    const parent = path.dirname(current);
+    if (parent === current) return false;
+    current = parent;
+  }
+}
+
 function readHeadMemoryIndex(root, scan) {
-  const head = runGit(scan.memoryGitRoot ?? root, ['show', `HEAD:${MEMORY_INDEX}`], { timeout: 15000, maxBuffer: 2 * 1024 * 1024 });
+  const gitTarget = scan.memoryGitRoot ?? root;
+  if (!scan.gitRoot && !scan.memoryGitRoot && !hasGitRepository(gitTarget)) return null;
+  const head = runGit(gitTarget, ['show', `HEAD:${MEMORY_INDEX}`], { timeout: 15000, maxBuffer: 2 * 1024 * 1024 });
   if (head.status !== 0) return null;
   try { return validateMemoryShape(JSON.parse(head.stdout)); } catch { return null; }
 }

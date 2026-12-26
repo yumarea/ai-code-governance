@@ -451,7 +451,7 @@
         "title": "Fastify 请求与响应契约",
         "practices": ["为路由参数、查询、请求头和请求体定义输入模式；模式是可信应用代码，不是用户输入。", "公共端点使用响应模式，确保仅序列化预期字段。", "初始校验保持同步且不查询数据库；异步授权或查找放在适当的后续生命周期钩子。", "返回稳定且有文档说明的错误，不泄露内部校验或实现细节。"],
         "verification": ["测试路由的畸形输入、未授权输入和意外字段。", "测试序列化响应不包含敏感或内部字段。"],
-        "boundaries": ["模式校验不能替代授权、幂等性或工作流状态约束。", "选择插件或生命周期 API 前，确认 Fastify 和 Nest 平台适配器版本。"]
+        "boundaries": ["模式校验不能替代授权、幂等性或工作流状态约束。", "选择插件或生命周期 API 前，确认已安装的 Fastify 主版本（及所用宿主适配器版本）。"]
       } },
       "title": "Fastify request and response contracts",
       "appliesTo": { "packagesAny": ["fastify", "@nestjs/platform-fastify"] },
@@ -483,7 +483,7 @@
       ],
       "boundaries": [
         "Schema validation is not authorization, idempotency, or workflow-state enforcement.",
-        "Confirm Fastify and Nest platform adapter versions before selecting plugins or lifecycle APIs."
+        "Confirm the installed Fastify major version (and any host framework adapter, if used) before selecting plugins or lifecycle APIs."
       ]
     },
     {

@@ -551,7 +551,7 @@ export function buildMemoryArtifacts(config, scan, facts) {
       '',
       '本目录只记录经负责人确认、且有代码、测试、需求、ADR 或事故证据支持的业务事实。',
       '每个模块使用业务可读目录（docs/memory/<module>/README.md），包含八个章节：Module Summary、Capability Map、API Surface Summary、Core Business Logic、Data Sources、Related Modules、Owning Code Paths、Verification Notes。',
-      '不要把整份 docs/memory/INDEX.json 全量读入上下文；先运行 `aicg route . --text "<task>" --paths <files>` 按需检索，再只打开命中的模块页。',
+      '不要把整份 docs/memory/INDEX.json 全量读入上下文；先运行 `aicg route . --text "<task>" --paths <path1,path2>` 按需检索，再只打开命中的模块页。',
       '需要生成或安全恢复结构索引时，运行 `aicg sync . --refresh-memory --dry-run` 并按精确 planHash 批准应用；已有业务归属、摘要和模块页会被保留。',
       '',
     ].join(NL) : [
@@ -559,7 +559,7 @@ export function buildMemoryArtifacts(config, scan, facts) {
       '',
       'This directory records owner-confirmed business facts backed by code, tests, requirements, ADRs, or incidents.',
       'Each module uses a business-readable directory (docs/memory/<module>/README.md) with eight sections: Module Summary, Capability Map, API Surface Summary, Core Business Logic, Data Sources, Related Modules, Owning Code Paths, Verification Notes.',
-      'Do not load all of docs/memory/INDEX.json into context; query on demand with `aicg route . --text "<task>" --paths <files>` and open only matched module pages.',
+      'Do not load all of docs/memory/INDEX.json into context; query on demand with `aicg route . --text "<task>" --paths <path1,path2>` and open only matched module pages.',
       'To generate or safely recover structural index facts, run `aicg sync . --refresh-memory --dry-run` and apply with the exact planHash; existing business ownership, summaries, and authored module pages are preserved.',
       '',
     ].join(NL)),

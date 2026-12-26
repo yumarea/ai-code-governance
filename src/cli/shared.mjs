@@ -25,14 +25,39 @@ export function clientSupportFromClients(clients, source) {
   };
 }
 
-export function normalizeClientSupport(config, { source = 'legacy-config' } = {}) {
-  if (config?.clientSupport) {
+export function normalizeClientSupport(config, { source = 'legacy-config', preferEditedClients = false } = {}) {
+  const hasClients = Array.isArray(config?.clients) && config.clients.length > 0;
+  const hasSupport = Boolean(config?.clientSupport && Array.isArray(config.clientSupport.selectedClients));
+  if (hasClients && hasSupport) {
+    const sameClients = config.clients.length === config.clientSupport.selectedClients.length
+      && config.clients.every((id) => config.clientSupport.selectedClients.includes(id))
+      && config.clientSupport.selectedClients.every((id) => config.clients.includes(id));
+    if (!sameClients && preferEditedClients) {
+      if (['config', 'inferred-repository', 'inferred-default'].includes(config.clientSupport.source)) {
+        return { ...config, clientSupport: clientSupportFromClients(config.clients, 'config') };
+      }
+      throw usageError('config.clients conflicts with config.clientSupport.selectedClients; align both fields or remove clientSupport from the draft.');
+    }
     return { ...config, clients: [...config.clientSupport.selectedClients] };
   }
-  if (Array.isArray(config?.clients) && config.clients.length > 0) {
+  if (hasSupport) {
+    return { ...config, clients: [...config.clientSupport.selectedClients] };
+  }
+  if (hasClients) {
     return { ...config, clientSupport: clientSupportFromClients(config.clients, source) };
   }
   return config;
+}
+
+export function normalizeConfiguredDraft(raw, { source = 'config' } = {}) {
+  const normalized = normalizeClientSupport(raw, { source, preferEditedClients: true });
+  if (normalized?.initialization?.lifecycle && !normalized.initialization.source) {
+    return {
+      ...normalized,
+      initialization: { ...normalized.initialization, source },
+    };
+  }
+  return normalized;
 }
 
 export function mergeConfig(base, supplied) {

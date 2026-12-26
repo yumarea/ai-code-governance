@@ -38,8 +38,8 @@ async function heldOutCommand(target, options = {}) {
 // an authorized environment; the command never fabricates a level it cannot evidence.
 export async function evaluationCommand(target, action, options = {}, runtime = {}) {
   if (action === 'compare') {
-    if (!options.base || !options.candidate || Object.keys(options).some((key) => !['base', 'candidate', 'json', 'enforce'].includes(key))) {
-      throw usageError('evaluation compare requires --base and --candidate relative JSON files. Optional flags are --json and --enforce.');
+    if (!options.base || !options.candidate || Object.keys(options).some((key) => !['base', 'candidate', 'mode', 'json', 'enforce'].includes(key))) {
+      throw usageError('evaluation compare requires --base and --candidate relative JSON files. Optional flags are --mode, --json, and --enforce.');
     }
     const { compareRuns } = await import('../../modules/evaluation/index.mjs');
     const read = (file) => {
@@ -47,7 +47,7 @@ export async function evaluationCommand(target, action, options = {}, runtime = 
       try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
       catch { throw usageError('Expected valid UTF-8 JSON in ' + file); }
     };
-    const result = compareRuns(read(options.base), read(options.candidate));
+    const result = compareRuns(read(options.base), read(options.candidate), { mode: options.mode ?? 'regression' });
     console.log(JSON.stringify(result, null, options.json ? 0 : 2));
     if (options.enforce && !result.ok) process.exitCode = 1;
     return result;

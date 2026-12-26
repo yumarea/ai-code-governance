@@ -131,9 +131,14 @@ export function createCodexCliAdapter({ command = 'codex', detectedVersion = nul
     return Object.freeze({ cancelled: result?.cancelled === true, turnId });
   }
 
+  const capabilities = Object.fromEntries(CODEX_CAPABILITIES.map((capability) => [
+    capability,
+    capability === 'cancellation' ? (handshaken && typeof processRunner.cancel === 'function') : handshaken,
+  ]));
   return createAgentRuntimeAdapter({
     id,
-    capabilities: Object.fromEntries(CODEX_CAPABILITIES.map((capability) => [capability, handshaken])),
+    capabilities,
+    capabilityVerification: handshaken ? 'version-probe-only' : 'unprobed',
     prepareTurn,
     invoke,
     cancel,

@@ -111,3 +111,19 @@ test('a baseline rebuild drops an unapproved Skill-management pair instead of fa
   assert.equal(prepared.config.agentTeam.enabled, false);
 });
 
+test('editing clients in aicg.config.json preserves user choice over template clientSupport', async (t) => {
+  const root = fixture(t);
+  const { normalizeConfiguredDraft } = await import('../src/cli/shared.mjs');
+  const { prepareInit } = await import('../src/cli/commands/init.mjs');
+  const draft = {
+    clients: ['antigravity', 'codex'],
+    clientSupport: { mode: 'selected', selectedClients: ['codex'], source: 'inferred-default' },
+    initialization: { lifecycle: 'existing', existingCodeStrategy: 'keep-existing' },
+  };
+  const normalized = normalizeConfiguredDraft(draft);
+  assert.deepEqual(normalized.clients, ['antigravity', 'codex']);
+  const prepared = await prepareInit(root, { yes: true, 'dry-run': true, 'no-assist': true }, { suppliedConfig: normalized });
+  assert.deepEqual(prepared.config.clients, ['antigravity', 'codex']);
+  assert.ok(prepared.plan.operations.some((entry) => entry.path.startsWith('.agents/skills/')));
+});
+

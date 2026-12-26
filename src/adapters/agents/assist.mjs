@@ -42,7 +42,7 @@ export function runAssist(agentId, target, options = {}) {
     result = { error };
   }
   if (result.error || result.status !== 0) {
-    return { ok: false, status: 'unverified', reason: result.error?.message ?? `${agent.assist.command} exited with ${result.status}`, retry };
+    return { ok: false, status: 'unverified', governanceVerified: false, reason: result.error?.message ?? `${agent.assist.command} exited with ${result.status}`, retry };
   }
-  return { ok: true, status: 'completed', reason: `${agent.label} completed its interactive run.`, retry: null };
+  return { ok: true, status: 'session-exited', governanceVerified: false, reason: `${agent.label} exited with status 0; run aicg check to verify governance artifacts.`, retry: null };
 }

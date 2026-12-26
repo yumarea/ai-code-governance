@@ -272,3 +272,43 @@ test('full-owned reusable standards stay stable when project verification script
   assert.equal(after, before);
   assert.match(after, /stack router verification matrix/);
 });
+
+test('all 28 bundled standards emit real language fences, standalone fastify omits NestJS, and C++ selects cpp fences', (context) => {
+  const root = fixture('all-standards-code-examples');
+  context.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const registry = loadTechnicalStandardRegistry();
+  assert.equal(registry.standards.length, 28);
+  const scan = scanProject(root);
+  const config = {
+    ...defaultConfig(scan),
+    technologyPackages: [...new Set(registry.standards.flatMap((standard) => [
+      ...(standard.appliesTo.packagesAny ?? []),
+      ...(standard.appliesTo.dependenciesAny ?? []).map((dep) => dep.name),
+    ]))],
+  };
+  const built = buildTechnicalStandardArtifacts(config, scan);
+  for (const standard of registry.standards) {
+    const skill = built.artifacts.find((artifact) => artifact.path === `docs/ai/skills/standards/${standard.id}/SKILL.md`);
+    assert.ok(skill, `missing compiled Skill for ${standard.id}`);
+    assert.doesNotMatch(skill.content, /```text\n/, `${standard.id} fell back to generic text example`);
+    if (skill.content.includes('## Correct implementation shape')) {
+      assert.match(skill.content, /```(?:ts|typescript|tsx|js|javascript|vue|svelte|py|python|java|go|rs|rust|cs|csharp|cpp|c|dart|kotlin|swift|php|sql|md)\n/, `${standard.id} missing concrete code fence`);
+    }
+  }
+
+  const fastifyBuilt = buildTechnicalStandardArtifacts({ ...defaultConfig(scan), technologyPackages: ['fastify'] }, scan);
+  const fastifySkill = fastifyBuilt.artifacts.find((artifact) => artifact.path === 'docs/ai/skills/standards/fastify-contracts-and-serialization/SKILL.md');
+  assert.ok(fastifySkill);
+  assert.doesNotMatch(fastifySkill.content, /NestJS|@Body|@Controller/i);
+
+  const cppRoot = fixture('cpp-universal-examples');
+  context.after(() => fs.rmSync(cppRoot, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(cppRoot, 'CMakeLists.txt'), 'cmake_minimum_required(VERSION 3.20)\nproject(sample CXX)\n');
+  const cppScan = scanProject(cppRoot);
+  const cppBuilt = buildTechnicalStandardArtifacts({ ...defaultConfig(cppScan), stacks: ['platform-c-cpp'] }, cppScan);
+  for (const id of ['proportionate-design', 'module-boundaries', 'component-reuse']) {
+    const skill = cppBuilt.artifacts.find((artifact) => artifact.path === `docs/ai/skills/standards/${id}/SKILL.md`);
+    assert.ok(skill, `missing C++ skill ${id}`);
+    assert.match(skill.content, /```cpp\n/, `${id} should render C++ example for platform-c-cpp`);
+  }
+});

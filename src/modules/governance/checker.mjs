@@ -6,7 +6,7 @@ import { assessProjectArchitecture } from './delivery-assessment.mjs';
 import { buildWorkflowArtifacts } from './workflow.mjs';
 import { CONFIG_PATH, MANIFEST_PATH, MANIFEST_SCHEMA_VERSION, TEMPLATE_VERSION } from '../../constants.mjs';
 import { capabilityEvidenceIssues } from '../capabilities/index.mjs';
-import { architecturePlacementIssues, evaluateModuleGraph } from '../architecture/index.mjs';
+import { architecturePlacementIssues, evaluateModuleGraph, isArchitectureNonSourcePath, isTestPath } from '../architecture/index.mjs';
 import { buildArtifactsWithDefinitions, prepareSelectedArtifactDefinitions, renderSelectedArtifacts, selectedArtifactDefinitions, validateConfig } from './compiler.mjs';
 import { canonicalPath } from './layout.mjs';
 import { conditionalArtifactRoutes } from './artifact-selection.mjs';
@@ -17,7 +17,7 @@ import { assertNoLinkAncestor, lstatSafe, readBoundedRepositoryFile, readJson, r
 import { adapterSkillSuffix, escapeRegExp, isSafeRelative, normalizeRelative, sha256, stableJson } from '../../shared/index.mjs';
 import { loadTestCaseManifest, TEST_CASE_LIMIT } from '../testing/index.mjs';
 import { declaredSkillDirectories, selectedSkillDirectories } from '../../catalogs/index.mjs';
-import { brownfieldProgress, isRepositoryFamilyBoundary, repositoryTopologyMigrationRequired } from '../repository/index.mjs';
+import { brownfieldProgress, isRepositoryFamilyBoundary, projectSourcePaths, repositoryTopologyMigrationRequired } from '../repository/index.mjs';
 import {
   contextBudgetTokenIssues,
   contextBudgetUsage,
@@ -276,6 +276,11 @@ export function checkProject(scan, options = {}) {
     for (const relative of expectedPaths) {
       if (!manifestPaths.has(relative)) structureErrors.push(`${MANIFEST_PATH}: missing managed entry for ${relative}`);
     }
+    const recordedSeedPaths = new Set(
+      (Array.isArray(manifest.seeds) ? manifest.seeds : [])
+        .map((entry) => entry?.path)
+        .filter((value) => typeof value === 'string' && value.length > 0),
+    );
     for (const artifact of seedExpected) {
       const link = linkInPath(scan.root, artifact.path);
       if (link) structureErrors.push(`${artifact.path}: canonical path traverses link ${link}`);
@@ -283,7 +288,16 @@ export function checkProject(scan, options = {}) {
         try {
           if (!fs.statSync(path.join(scan.root, artifact.path)).isFile()) structureErrors.push(`${artifact.path}: canonical seed is not a regular file`);
         } catch (error) {
-          structureErrors.push(`${artifact.path}: ${error.code === 'ENOENT' ? 'missing canonical file' : error.message}`);
+          if (
+            error.code === 'ENOENT'
+            && artifact.kind === 'project-agent-role-candidate'
+            && Array.isArray(manifest.seeds)
+            && !recordedSeedPaths.has(artifact.path)
+          ) {
+            warnings.push(`${artifact.path}: new domain-role candidate detected after initialization; run aicg sync . to materialize if desired`);
+          } else {
+            structureErrors.push(`${artifact.path}: ${error.code === 'ENOENT' ? 'missing canonical file' : error.message}`);
+          }
         }
       }
     }
@@ -588,6 +602,14 @@ export function checkProject(scan, options = {}) {
     if (memoryIndexReport.status === 'partial') {
       warnings.push('memory index: scan file budget reached. Coverage is partial. Review unscanned paths in docs/memory/INDEX.json before relying on the index.');
     }
+    if (config.initialization?.lifecycle === 'existing' && Array.isArray(config.architecture?.scope?.baselineSourcePaths) && (memoryIndexReport.indexed?.modules ?? 0) === 0) {
+      const baselineSet = new Set(config.architecture.scope.baselineSourcePaths);
+      const newPostBaselineSources = projectSourcePaths(scan)
+        .filter((relative) => !isTestPath(relative) && !isArchitectureNonSourcePath(relative, config.architecture?.scope?.roots ?? []) && !baselineSet.has(relative));
+      if (newPostBaselineSources.length > 0) {
+        warnings.push(`memory drift: ${newPostBaselineSources.length} new source file(s) added after initialization while docs/memory/INDEX.json has 0 indexed modules (${newPostBaselineSources.slice(0, 4).join(', ')}); run "aicg sync . --refresh-memory --dry-run" and document confirmed module behavior.`);
+      }
+    }
   }
   const health = governanceHealth({
     config,
@@ -656,7 +678,7 @@ export function checkProject(scan, options = {}) {
       'Client coverage distinguishes structural checks from selfReportedCoverage; imported JSON observations never prove a real client loaded the projection.',
       `Receipts in ${RUNTIME_VERIFICATIONS_PATH} record self-reported observations per exact projection identity and current content; runtimeVerified remains false because no independent client execution observer is implemented.`,
       'acceptance-results.json is validated for exact contract coverage, mandatory applicability, and negative/recovery receipt fields; aicg check keeps enforcement unverified because it does not replay those entrypoints.',
-      'A declared active module graph checks statically analyzable relative JS/TS import and export directions plus cross-module public entrypoints; dynamic imports, aliases, cohesion, and single responsibility remain unverified.',
+      'A declared active module graph checks statically analyzable JS/TS, Python, C/C++, and .NET (.csproj/C#) import/project-reference directions plus cross-module public entrypoints; dynamic imports, aliases, macro includes, cohesion, and single responsibility remain unverified.',
       'Real agent loading, project behavior, hooks, and operating-system execution require separate replay evidence.',
     ],
   };

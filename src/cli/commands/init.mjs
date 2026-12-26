@@ -283,11 +283,7 @@ export async function prepareInit(target, options, { allowDefaults = false, supp
     if (supplied.initialization?.lifecycle !== undefined) topologyMigrationDecisionExplicit = true;
     if (!options.yes && !allowDefaults) requireConfiguredChoices(supplied);
     const { initialClassification: _ignoredClassification, architecture: _ignoredArchitecture, projectMode: _ignoredProjectMode, ...safeSupplied } = supplied;
-    const normalizedSupplied = safeSupplied.clientSupport
-      ? { ...safeSupplied, clients: safeSupplied.clientSupport.selectedClients }
-      : Array.isArray(safeSupplied.clients) && safeSupplied.clients.length > 0
-        ? normalizeClientSupport(safeSupplied, { source: 'config' })
-        : safeSupplied;
+    const normalizedSupplied = normalizeClientSupport(safeSupplied, { source: 'config', preferEditedClients: true });
     config = mergeConfig(config, normalizedSupplied);
     if (options.rebaseline === true) config = withoutUnapprovedSkillManagement(config);
     if (safeSupplied.initialization?.lifecycle !== undefined && !sameInitialization(existing?.initialization, safeSupplied.initialization)) {

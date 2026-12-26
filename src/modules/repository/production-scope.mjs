@@ -17,14 +17,39 @@ export function isGovernanceArchivePath(relative) {
   return typeof relative === 'string' && /^governance\/changes(?:\/|$)/i.test(relative.replaceAll('\\', '/'));
 }
 
+const NON_PRODUCTION_MANIFESTS = new Set([
+  'aicg.config.json',
+  'package.json',
+  'pnpm-workspace.yaml',
+  'pyproject.toml',
+  'requirements.txt',
+  'pipfile',
+  'cargo.toml',
+  'go.mod',
+  'go.work',
+  'pom.xml',
+  'build.gradle',
+  'build.gradle.kts',
+  'settings.gradle',
+  'settings.gradle.kts',
+  'composer.json',
+  'cmakelists.txt',
+  'global.json',
+  'nuget.config',
+]);
+
 export function isProductionScopePath(relative) {
-  return typeof relative === 'string'
-    && !/^(?:docs?|dist|build|coverage|reports|reviews)(?:\/|$)/i.test(relative)
-    && !/(?:^|\/)(?:tests?|__tests__|fixtures?|__fixtures__|node_modules)(?:\/|$)/i.test(relative)
-    && !GOVERNANCE_DIRECTORY.test(relative)
-    && !isGovernanceArchivePath(relative)
-    && !/\.(?:md|mdx|txt|rst|adoc)$/i.test(relative)
-    && !/(?:^|\/)(?:readme|changelog|contributing|license)(?:[.-]|$)/i.test(relative)
-    && !/(?:\.(?:test|spec)\.|(?:^|\/)test_[^/]+|_test\.[^/]+$)/i.test(relative)
-    && !/^(?:\.gitignore|\.gitattributes|\.gitmodules|\.aicgignore)$/.test(relative);
+  if (typeof relative !== 'string') return false;
+  const normalized = relative.replaceAll('\\', '/');
+  const base = normalized.split('/').pop().toLowerCase();
+  return !NON_PRODUCTION_MANIFESTS.has(base)
+    && !/\.(?:csproj|fsproj|vbproj|slnx?)$/i.test(base)
+    && !/^(?:docs?|dist|build|coverage|reports|reviews|local)(?:\/|$)/i.test(normalized)
+    && !/(?:^|\/)(?:tests?|__tests__|fixtures?|__fixtures__|node_modules|__pycache__|\.venv|venv|bin|obj|cmakefiles)(?:\/|$)/i.test(normalized)
+    && !GOVERNANCE_DIRECTORY.test(normalized)
+    && !isGovernanceArchivePath(normalized)
+    && !/\.(?:md|mdx|txt|rst|adoc)$/i.test(normalized)
+    && !/(?:^|\/)(?:readme|changelog|contributing|license)(?:[.-]|$)/i.test(normalized)
+    && !/(?:\.(?:test|spec)\.|(?:^|\/)test_[^/]+|_test\.[^/]+$)/i.test(normalized)
+    && !/^(?:\.gitignore|\.gitattributes|\.gitmodules|\.aicgignore)$/.test(normalized);
 }

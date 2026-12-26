@@ -124,7 +124,7 @@ export function computeEligibleLocalGovernancePaths({ root, config, selected, fo
 }
 
 export function buildGitignoreBody({ root, config, selected, footprint }) {
-  const baseBody = '!/reviews/\n/reviews/*\n!/reports/\n/reports/*';
+  const baseBody = '!/reviews/\n/reviews/*\n!/reports/\n/reports/*\n!/local/\n/local/*';
   const localPaths = computeEligibleLocalGovernancePaths({ root, config, selected, footprint });
   if (localPaths.length === 0) return baseBody;
   const rules = localPaths.map((relative) => `/${relative}`).join('\n');

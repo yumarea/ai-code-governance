@@ -3,4 +3,7 @@ export * from './policy.mjs';
 export * from './source-classification.mjs';
 export * from './module-graph.mjs';
 export * from './typescript-imports.mjs';
+export * from './python-imports.mjs';
+export * from './cpp-imports.mjs';
+export * from './dotnet-imports.mjs';
 export * from './golden-path-policy.mjs';
