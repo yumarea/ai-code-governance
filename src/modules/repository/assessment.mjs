@@ -17,6 +17,7 @@ const GOVERNANCE_PREFIXES = [
   // must not inflate the classified product-file count on a rescan.
   'docs/WORKFLOW.md',
   '.ai-governance/',
+  '.local/',
   ...LOCAL_OUTPUT_PREFIXES,
 ];
 

@@ -66,7 +66,7 @@ function unauthorizedPaths(changedPaths, authority) {
     .filter((entry) => !allowed.some((prefix) => entry === prefix || entry.startsWith(`${prefix}/`)));
 }
 
-export function createCodexCliAdapter({ command = 'codex', detectedVersion = null, processRunner, artifactStore, root = '.', id = 'codex-cli' }) {
+export function createCodexCliAdapter({ command = 'codex', detectedVersion = null, executionVerified = false, processRunner, artifactStore, root = '.', id = 'codex-cli' }) {
   const executable = assertSafeCommand(command);
   assertRunner(processRunner);
   assertStore(artifactStore);
@@ -135,10 +135,17 @@ export function createCodexCliAdapter({ command = 'codex', detectedVersion = nul
     capability,
     capability === 'cancellation' ? (handshaken && typeof processRunner.cancel === 'function') : handshaken,
   ]));
+  const verifiedCapabilities = Object.fromEntries(CODEX_CAPABILITIES.map((capability) => [
+    capability,
+    capability === 'cancellation'
+      ? (handshaken && typeof processRunner.cancel === 'function')
+      : (handshaken && executionVerified === true),
+  ]));
   return createAgentRuntimeAdapter({
     id,
     capabilities,
-    capabilityVerification: handshaken ? 'version-probe-only' : 'unprobed',
+    verifiedCapabilities,
+    capabilityVerification: !handshaken ? 'unprobed' : executionVerified === true ? 'verified' : 'version-probe-only',
     prepareTurn,
     invoke,
     cancel,

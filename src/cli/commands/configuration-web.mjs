@@ -16,12 +16,12 @@ import { classifyProject } from '../../project-assessment.mjs';
 import { buildExecutionPlan } from '../../execution-plan.mjs';
 import { buildGovernanceHandoff } from '../../modules/governance/handoff-prompt.mjs';
 import { buildTemplate, safeOutput } from './configuration.mjs';
-import { resolveAgentDetectPaths } from '../../catalogs/index.mjs';
+import { loadAgentRegistry, loadCapabilityRegistry, resolveAgentDetectPaths } from '../../catalogs/index.mjs';
 import { discoverLocalSkills } from '../../modules/skills/index.mjs';
 import { detectLicenseHeaderGates, formatLicenseGateCompatibilityNotice } from '../../modules/repository/index.mjs';
 import { requiresAdvancedObservation } from '../../kernel/index.mjs';
 import { probeAdvancedProviderStatus, resolveActiveRuntimeVector } from '../capability-loader.mjs';
-import { applyRepositoryFamilyInit, detectsRepositoryFamily, initCommand, prepareInit, prepareRepositoryFamilyInit } from './init.mjs';
+import { applyRepositoryFamilyInit, initCommand, prepareInit, prepareRepositoryFamilyInit } from './init.mjs';
 import { clientSupportFromClients, inspectManagedConfigTrust, loadExistingConfig, mergeConfig, normalizeClientSupport } from '../shared.mjs';
 
 const CONFIG_FILE = 'aicg.config.json';
@@ -207,27 +207,74 @@ function familyFromScan(scan) {
   };
 }
 
+let sharedScanWorker = null;
+let nextScanRequestId = 0;
+const pendingScans = new Map();
+
+function terminateSharedScanWorker() {
+  if (!sharedScanWorker) return;
+  const worker = sharedScanWorker;
+  sharedScanWorker = null;
+  for (const entry of pendingScans.values()) entry.reject(new Error('Scan worker terminated.'));
+  pendingScans.clear();
+  worker.terminate().catch(() => {});
+}
+
+function ensureSharedScanWorker() {
+  if (sharedScanWorker) return sharedScanWorker;
+  const worker = new Worker(new URL('../../modules/repository/scan-worker.mjs', import.meta.url));
+  worker.unref();
+  worker.on('message', (message) => {
+    if (message?.type === 'progress') {
+      scanProgress = { ...message.progress, at: Date.now() };
+      return;
+    }
+    const entry = pendingScans.get(message?.id);
+    if (!entry) return;
+    if (message?.type === 'result') {
+      pendingScans.delete(message.id);
+      if (pendingScans.size === 0) sharedScanWorker?.unref();
+      entry.resolve(message.scan);
+    } else if (message?.type === 'error') {
+      pendingScans.delete(message.id);
+      if (pendingScans.size === 0) sharedScanWorker?.unref();
+      entry.reject(new Error(message.message ?? 'Scan worker failed.'));
+    }
+  });
+  worker.on('error', (error) => {
+    if (sharedScanWorker === worker) sharedScanWorker = null;
+    for (const entry of pendingScans.values()) entry.reject(error);
+    pendingScans.clear();
+  });
+  worker.on('exit', (code) => {
+    if (sharedScanWorker === worker) sharedScanWorker = null;
+    for (const entry of pendingScans.values()) entry.reject(new Error('scan worker exited with code ' + code));
+    pendingScans.clear();
+  });
+  sharedScanWorker = worker;
+  return worker;
+}
+
 // Scanning a large or repository-family project blocks a synchronous call for a long time.
-// Run it in a worker so the loopback server keeps answering /api/progress, and forward the
-// throttled file counts the scanner emits. The returned scan keeps the caller's code path.
+// Run it in a reusable unref'd worker so the loopback server keeps answering /api/progress
+// without paying V8 isolate startup on every preview/save/validate request.
 function scanWithProgress(root, options = {}) {
+  const worker = ensureSharedScanWorker();
+  const id = ++nextScanRequestId;
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('../../modules/repository/scan-worker.mjs', import.meta.url), { workerData: { root, options } });
-    worker.on('message', (message) => {
-      if (message?.type === 'progress') { scanProgress = { ...message.progress, at: Date.now() }; return; }
-      if (message?.type === 'result') { worker.terminate(); resolve(message.scan); }
-    });
-    worker.on('error', reject);
-    worker.on('exit', (code) => { if (code !== 0) reject(new Error('scan worker exited with code ' + code)); });
+    pendingScans.set(id, { resolve, reject });
+    worker.ref();
+    worker.postMessage({ id, root, options });
   });
 }
 
 // Scanning is the long part, so it runs in a worker and reports progress. Planning stays on
 // the main thread because the preview carries a freshness closure the worker cannot clone.
 async function prepared(root, config, { rebaseline = false } = {}) {
-  const family = detectsRepositoryFamily(root);
   scanProgress = null;
   const scan = await scanWithProgress(root, {});
+  const family = scan.projectMode === 'repository-family'
+    && (scan.governanceUnits ?? []).some((unit) => unit.status === 'scanned');
   const preview = await prepareInit(
     root,
     { yes: true, 'dry-run': true, skipCompletionAssist: true, replaceExisting: true, ...(rebaseline ? { rebaseline: true } : {}), ...(family ? { family: true, ...FAMILY_OPTIONS } : {}) },
@@ -255,17 +302,18 @@ export function configurationSystemLocale({
   platform = process.platform,
   env = process.env,
   run = runCommand,
-  runtimeLocale = new Intl.DateTimeFormat().resolvedOptions().locale,
+  runtimeLocale = null,
 } = {}) {
   const commandOptions = { env, encoding: 'utf8', timeout: 1500 };
+  const resolveFallback = () => runtimeLocale ?? new Intl.DateTimeFormat().resolvedOptions().locale;
   if (platform === 'win32') {
     const result = run('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', '(Get-UICulture).Name'], commandOptions);
-    if (result.status === 0) return normalizedLocale(result.stdout) ?? runtimeLocale;
+    if (result.status === 0) return normalizedLocale(result.stdout) ?? resolveFallback();
   } else if (platform === 'darwin') {
     const result = run('defaults', ['read', '-g', 'AppleLanguages'], commandOptions);
     if (result.status === 0) {
       const first = /^\s*\(\s*"?([a-z0-9-]+)"?\s*(?:,|\))/i.exec(result.stdout)?.[1];
-      return normalizedLocale(first) ?? runtimeLocale;
+      return normalizedLocale(first) ?? resolveFallback();
     }
   } else if (platform === 'linux') {
     const languages = [env.LANGUAGE?.split(':')[0], env.LC_ALL, env.LC_MESSAGES, env.LANG];
@@ -274,7 +322,7 @@ export function configurationSystemLocale({
       if (locale) return locale;
     }
   }
-  return runtimeLocale;
+  return resolveFallback();
 }
 
 export async function openConfigurationPage(root, options = {}) {
@@ -294,7 +342,7 @@ export async function openConfigurationPage(root, options = {}) {
   let timer;
   let lastPreview = null;
   let busy = false;
-  const registry = JSON.parse(readText(path.join(PACKAGE_ROOT, 'assets/registries/agent-registry.json')));
+  const registry = loadAgentRegistry();
   // Display follows the curated order; detection and the all-built-in scope keep registry order,
   // because the validator compares that scope set-for-set in registry order.
   const registryAgents = new Map(registry.agents.map((agent) => [agent.id, agent]));
@@ -355,10 +403,11 @@ export async function openConfigurationPage(root, options = {}) {
       advancedProvider,
       observationRequired,
       licenseGates,
-      stacks: JSON.parse(readText(path.join(PACKAGE_ROOT, 'assets/registries/capability-pack-registry.json'))).packs.map(({ id, family }) => ({ id, family })) };
+      stacks: loadCapabilityRegistry().packs.map(({ id, family }) => ({ id, family })) };
   };
   const close = () => {
     clearTimeout(timer);
+    terminateSharedScanWorker();
     server?.close();
     server?.closeAllConnections();
   };

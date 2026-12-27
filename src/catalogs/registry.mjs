@@ -20,7 +20,20 @@ const LEGACY_GOVERNANCE_ROOTS = Object.freeze([
   CONFIG_PATH,
 ]);
 
+function deepFreeze(value) {
+  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
+  Object.freeze(value);
+  for (const item of Object.values(value)) deepFreeze(item);
+  return value;
+}
+
+let cachedAgentRegistry = null;
+let cachedCapabilityRegistry = null;
+let cachedGovernanceRoots = null;
+let cachedDeclaredSkillDirectories = null;
+
 export function loadAgentRegistry() {
+  if (cachedAgentRegistry) return cachedAgentRegistry;
   const registry = readJson(path.join(PACKAGE_ROOT, 'assets/registries/agent-registry.json'));
   if (registry.schema_version !== 1 || !Array.isArray(registry.agents)) {
     throw new Error('Agent registry is invalid.');
@@ -29,7 +42,8 @@ export function loadAgentRegistry() {
   for (const id of SUPPORTED_CLIENTS) {
     if (!ids.includes(id)) throw new Error(`Agent registry is missing ${id}.`);
   }
-  return registry;
+  cachedAgentRegistry = deepFreeze(registry);
+  return cachedAgentRegistry;
 }
 
 /**
@@ -45,6 +59,7 @@ export function allBuiltInClientIds(registry = loadAgentRegistry()) {
 }
 
 export function loadCapabilityRegistry() {
+  if (cachedCapabilityRegistry) return cachedCapabilityRegistry;
   const registry = readJson(path.join(PACKAGE_ROOT, 'assets/registries/capability-pack-registry.json'));
   if (registry.schema_version !== 1 || !Array.isArray(registry.packs)) {
     throw new Error('Capability pack registry is invalid.');
@@ -64,7 +79,8 @@ export function loadCapabilityRegistry() {
       throw new Error(`Capability pack registry contract is invalid for ${pack.id}.`);
     }
   }
-  return registry;
+  cachedCapabilityRegistry = deepFreeze(registry);
+  return cachedCapabilityRegistry;
 }
 
 /**
@@ -126,6 +142,7 @@ export function selectedSkillDirectories(clients, registry = loadAgentRegistry()
 
 /** Governance-owned roots a scanner must never classify as production source. */
 export function governanceRoots(registry = loadAgentRegistry()) {
+  if (registry === cachedAgentRegistry && cachedGovernanceRoots) return [...cachedGovernanceRoots];
   // Roots feed `input_fingerprint`, so their order is part of a repository's recorded hash.
   // The legacy roots keep their historical position and any root a newly registered client
   // introduces is appended in sorted order. That keeps existing recorded approvals valid
@@ -138,7 +155,9 @@ export function governanceRoots(registry = loadAgentRegistry()) {
   }
   const known = LEGACY_GOVERNANCE_ROOTS.filter((relative) => roots.has(relative));
   const added = [...roots].filter((relative) => !LEGACY_GOVERNANCE_ROOTS.includes(relative)).sort();
-  return [...known, ...added];
+  const result = [...known, ...added];
+  if (registry === cachedAgentRegistry) cachedGovernanceRoots = Object.freeze(result);
+  return [...result];
 }
 
 /** Registry-declared directories an agent reads governance from, excluding entry files. */
@@ -148,7 +167,10 @@ export function declaredGovernanceDirectories(registry = loadAgentRegistry()) {
 
 /** Registry-declared Skill directories only. */
 export function declaredSkillDirectories(registry = loadAgentRegistry()) {
-  return [...skillDirectoryOwners(registry).keys()];
+  if (registry === cachedAgentRegistry && cachedDeclaredSkillDirectories) return [...cachedDeclaredSkillDirectories];
+  const dirs = [...skillDirectoryOwners(registry).keys()];
+  if (registry === cachedAgentRegistry) cachedDeclaredSkillDirectories = Object.freeze(dirs);
+  return [...dirs];
 }
 
 /**

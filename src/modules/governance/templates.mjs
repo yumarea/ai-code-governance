@@ -1,4 +1,5 @@
 import { businessMemoryEnabled, historicalEnrichmentEnabled } from '../memory/index.mjs';
+import { isProjectManifestPath } from '../repository/index.mjs';
 import { GENERATED_MARKER, TOOL_VERSION } from '../../constants.mjs';
 import { assertRuleQuality, assertSkillQuality } from '../standards/index.mjs';
 import { conditionalArtifactRoutes } from './artifact-selection.mjs';
@@ -151,7 +152,7 @@ ${zh ? '改动命中任一不变式时，必须运行成功用例与负向或边
 export function stackRule(config, packs, scan) {
   const rows = packs.map((pack) => `| \`${pack.id}\` | ${pack.evidence} | ${(pack.validation_sources ?? []).join('; ')} |`).join('\n');
   const manifests = (scan?.files ?? [])
-    .filter((file) => file.type === 'file' && ['package.json', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'pyproject.toml', 'go.mod', 'composer.json', 'Cargo.toml'].includes(file.relative.split('/').at(-1)))
+    .filter((file) => file.type === 'file' && isProjectManifestPath(file.relative))
     .map((file) => `\`${file.relative}\``).slice(0, 6);
   const manifestLine = manifests.length ? manifests.join(', ') : (config.artifactLanguage === 'zh-CN' ? '未发现构建清单' : 'no manifest found');
   if (config.artifactLanguage === 'zh-CN') return `---

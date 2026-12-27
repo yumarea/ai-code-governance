@@ -14,14 +14,36 @@ const PYTHON_EXTENSIONS = ['.py'];
 const CPP_EXTENSIONS = ['.c', '.cc', '.cpp', '.cxx', '.h', '.hpp'];
 const CSHARP_EXTENSIONS = ['.cs'];
 
+export function resolveModuleGraphProfile(config) {
+  const stacks = new Set([...(config?.stacks ?? []), ...(config?.architecture?.stackCandidates ?? [])]);
+  const hasJs = [...stacks].some((id) => (
+    id.startsWith('frontend-') || id === 'backend-node' || id === 'platform-hybrid-mobile' || id === 'platform-desktop'
+  ));
+  const nonJs = [
+    stacks.has('backend-python') ? 'python' : null,
+    stacks.has('platform-dotnet') ? 'dotnet' : null,
+    stacks.has('platform-c-cpp') ? 'c-cpp' : null,
+  ].filter(Boolean);
+  if (!hasJs && nonJs.length === 1) {
+    if (nonJs[0] === 'python') return { language: 'python', publicEntrypoints: ['__init__', 'index'] };
+    if (nonJs[0] === 'dotnet') return { language: 'dotnet', publicEntrypoints: ['ProjectReference'] };
+    return { language: 'c-cpp', publicEntrypoints: ['include'] };
+  }
+  if ((hasJs && nonJs.length > 0) || nonJs.length > 1) {
+    return { language: 'multi-language', publicEntrypoints: ['index', '__init__'] };
+  }
+  return { language: 'js-ts', publicEntrypoints: ['index'] };
+}
+
 export function moduleGraphDeclaration(config) {
   if (config?.architecture?.status !== 'active' || config.architecture.verification?.dependencyDirection !== 'aicg-check-js-ts-module-graph') return null;
   const roots = config.architecture.scope?.roots ?? ['src'];
+  const { language, publicEntrypoints } = resolveModuleGraphProfile(config);
   return {
     schemaVersion: 1,
     generatedMarker: GENERATED_MARKER,
     status: 'active',
-    language: 'js-ts',
+    language,
     scope: {
       roots: [...roots],
       appliesTo: config.architecture.scope?.appliesTo ?? 'future-code',
@@ -29,7 +51,7 @@ export function moduleGraphDeclaration(config) {
     },
     layers: [
       { id: 'app', roots: roots.map((root) => `${root}/app`), allowedDependencies: ['modules', 'shared'] },
-      { id: 'modules', roots: roots.map((root) => `${root}/modules`), allowedDependencies: ['shared'], publicEntrypoints: ['index'] },
+      { id: 'modules', roots: roots.map((root) => `${root}/modules`), allowedDependencies: ['shared'], publicEntrypoints },
       { id: 'shared', roots: roots.map((root) => `${root}/shared`), allowedDependencies: [] },
     ],
     crossModulePrivateImports: 'forbidden',
@@ -41,7 +63,7 @@ export function moduleGraphDeclaration(config) {
 }
 
 export function validateModuleGraphDeclaration(declaration) {
-  if (!declaration || declaration.schemaVersion !== 1 || declaration.status !== 'active' || !['js-ts', 'multi-language'].includes(declaration.language)) {
+  if (!declaration || declaration.schemaVersion !== 1 || declaration.status !== 'active' || !['js-ts', 'python', 'dotnet', 'c-cpp', 'multi-language'].includes(declaration.language)) {
     throw new Error('Module graph declaration must be an active schemaVersion 1 document.');
   }
   const layers = new Map((declaration.layers ?? []).map((layer) => [layer.id, layer]));

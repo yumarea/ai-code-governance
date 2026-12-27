@@ -13,8 +13,11 @@ export function extractCsprojReferences(content) {
   const cleaned = stripXmlComments(content);
   let unsupported = false;
   const references = [];
+  const totalTags = (cleaned.match(/<ProjectReference\b/gi) ?? []).length;
+  let matchedTags = 0;
   const pattern = /<ProjectReference\b[^>]*\bInclude\s*=\s*["']([^"']+)["'][^>]*>/gi;
   for (const match of cleaned.matchAll(pattern)) {
+    matchedTags += 1;
     const specifier = match[1].trim();
     if (!specifier || /\$\(/.test(specifier)) {
       unsupported = true;
@@ -22,6 +25,7 @@ export function extractCsprojReferences(content) {
     }
     references.push({ specifier });
   }
+  if (matchedTags !== totalTags) unsupported = true;
   return { unsupported, references };
 }
 

@@ -45,7 +45,7 @@ export function isProductionScopePath(relative) {
   return !NON_PRODUCTION_MANIFESTS.has(base)
     && !/\.(?:csproj|fsproj|vbproj|slnx?)$/i.test(base)
     && !/^(?:docs?|dist|build|coverage|reports|reviews|local)(?:\/|$)/i.test(normalized)
-    && !/(?:^|\/)(?:tests?|__tests__|fixtures?|__fixtures__|node_modules|__pycache__|\.venv|venv|bin|obj|cmakefiles)(?:\/|$)/i.test(normalized)
+    && !/(?:^|\/)(?:\.local|tests?|__tests__|fixtures?|__fixtures__|node_modules|__pycache__|\.venv|venv|bin|obj|cmakefiles)(?:\/|$)/i.test(normalized)
     && !GOVERNANCE_DIRECTORY.test(normalized)
     && !isGovernanceArchivePath(normalized)
     && !/\.(?:md|mdx|txt|rst|adoc)$/i.test(normalized)

@@ -10,7 +10,7 @@ function defaultInteractionLocale(environment, runtimeLocale) {
 
 export function parseArgs(argv, {
   environment = process.env,
-  runtimeLocale = Intl.DateTimeFormat().resolvedOptions().locale,
+  runtimeLocale = null,
   interactive = Boolean(process.stdin.isTTY),
 } = {}) {
   const args = [...argv];
@@ -18,10 +18,11 @@ export function parseArgs(argv, {
     // Page-first: a bare `aicg` in an interactive terminal opens the visual editor. Headless
     // callers keep the explicit guided-init surface so a script never starts a server.
     if (interactive) return { command: 'config', action: 'open', target: '.', options: {} };
+    const effectiveRuntimeLocale = runtimeLocale ?? Intl.DateTimeFormat().resolvedOptions().locale;
     return {
       command: 'init',
       target: '.',
-      options: { guided: true, locale: defaultInteractionLocale(environment, runtimeLocale) },
+      options: { guided: true, locale: defaultInteractionLocale(environment, effectiveRuntimeLocale) },
     };
   }
   if (args[0] === '--help' || args[0] === '-h') return { command: 'help', target: '.', options: {} };

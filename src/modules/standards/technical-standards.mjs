@@ -701,7 +701,20 @@ export function validateTechnicalStandardRegistry(registry) {
   return registry;
 }
 
-export function loadTechnicalStandardRegistry(registryPath = path.join(PACKAGE_ROOT, REGISTRY_PATH)) {
+const DEFAULT_TECHNICAL_STANDARD_REGISTRY_PATH = path.resolve(PACKAGE_ROOT, REGISTRY_PATH);
+let cachedTechnicalStandardRegistry = null;
+
+function deepFreeze(value) {
+  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
+  Object.freeze(value);
+  for (const item of Object.values(value)) deepFreeze(item);
+  return value;
+}
+
+export function loadTechnicalStandardRegistry(registryPath = DEFAULT_TECHNICAL_STANDARD_REGISTRY_PATH) {
+  if (path.resolve(registryPath) === DEFAULT_TECHNICAL_STANDARD_REGISTRY_PATH) {
+    return (cachedTechnicalStandardRegistry ??= deepFreeze(validateTechnicalStandardRegistry(readJson(DEFAULT_TECHNICAL_STANDARD_REGISTRY_PATH))));
+  }
   return validateTechnicalStandardRegistry(readJson(registryPath));
 }
 

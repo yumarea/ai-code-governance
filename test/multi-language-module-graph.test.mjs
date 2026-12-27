@@ -7,7 +7,7 @@ import test from 'node:test';
 import { checkProject } from '../src/checker.mjs';
 import { buildArtifacts, defaultConfig } from '../src/generator.mjs';
 import { applyArtifactPlan, planArtifacts } from '../src/managed-files.mjs';
-import { evaluateModuleGraph, moduleGraphDeclaration } from '../src/modules/architecture/index.mjs';
+import { deriveArchitectureDecision, evaluateModuleGraph, moduleGraphDeclaration } from '../src/modules/architecture/index.mjs';
 import { scanProject } from '../src/scanner.mjs';
 
 const cli = path.resolve('bin/aicg.js');
@@ -158,15 +158,17 @@ test('memory schema/README use --paths <path1,path2> and checker emits memory dr
   assert.equal(afterNewCode.ok, true, afterNewCode.errors.join('\n'));
   assert.ok(afterNewCode.warnings.some((warning) => warning.includes('memory drift:') && warning.includes('src/modules/orders/index.js')), afterNewCode.warnings.join('\n'));
 
-  // Minimal preset has memory off by default, so no memory drift warning is emitted
+  // Memory explicitly disabled (features.knowledge: false) emits no memory drift warning
   const min = fixture(t, 'memory-off');
   min.write('package.json', JSON.stringify({ name: 'min-app' }));
   min.write('src/legacy.js', 'export const legacy = true;\n');
   const minScan = scanProject(min.root);
+  const minDefaults = defaultConfig(minScan);
   const minConfig = {
-    ...defaultConfig(minScan),
+    ...minDefaults,
     clients: ['codex'],
     governanceDepth: 'minimal',
+    features: { ...minDefaults.features, knowledge: false },
     initialization: { lifecycle: 'existing', existingCodeStrategy: 'keep-existing', source: 'config' },
   };
   applyArtifactPlan(min.root, planArtifacts(min.root, buildArtifacts(minConfig, minScan)));
@@ -201,4 +203,81 @@ test('editing clients in aicg.config.json updates CLI config validate, handoff, 
   assert.equal(dryRun.status, 0, dryRun.stderr);
   const dryJson = JSON.parse(dryRun.stdout);
   assert.ok(dryJson.files.some((entry) => entry.path.startsWith('.agents/skills/')));
+});
+
+test('Python single-line compound imports are caught instead of silently ignored', (t) => {
+  const { root, write } = fixture(t, 'py-compound');
+  write('pyproject.toml', '[project]\nname = "quota-api"\n');
+  write('src/modules/quota_service/__init__.py', 'from .repository import QuotaRepo\n');
+  write('src/modules/quota_service/repository.py', 'class QuotaRepo: pass\n');
+  write('src/app/inline_if.py', 'def get_repo(enabled=True):\n    if enabled: import modules.quota_service.repository\n');
+  write('src/app/inline_def.py', 'def load(): from modules.quota_service.repository import QuotaRepo\n');
+
+  const declaration = moduleGraphDeclaration(ACTIVE_GRAPH_CONFIG);
+  const evaluated = evaluateModuleGraph(scanProject(root), declaration);
+  assert.equal(evaluated.status, 'failed');
+  assert.ok(evaluated.issues.some((issue) => issue.source === 'src/app/inline_if.py' && /public-api/.test(issue.rule)), JSON.stringify(evaluated));
+  assert.ok(evaluated.issues.some((issue) => issue.source === 'src/app/inline_def.py' && /public-api/.test(issue.rule)), JSON.stringify(evaluated));
+});
+
+test('moduleGraphDeclaration and 20_stack.mdc reflect Python, .NET, and C++ stacks and ignore .local/ cache without monorepo memory drift false positives', async (t) => {
+  const pyDecl = moduleGraphDeclaration({
+    stacks: ['backend-python'],
+    architecture: { status: 'active', scope: { roots: ['src'] }, verification: { dependencyDirection: 'aicg-check-js-ts-module-graph' } },
+  });
+  assert.equal(pyDecl.language, 'python');
+  assert.deepEqual(pyDecl.layers.find((l) => l.id === 'modules').publicEntrypoints, ['__init__', 'index']);
+
+  const dotnetDecl = moduleGraphDeclaration({
+    stacks: ['platform-dotnet'],
+    architecture: { status: 'active', scope: { roots: ['src'] }, verification: { dependencyDirection: 'aicg-check-js-ts-module-graph' } },
+  });
+  assert.equal(dotnetDecl.language, 'dotnet');
+
+  const cppDecl = moduleGraphDeclaration({
+    stacks: ['platform-c-cpp'],
+    architecture: { status: 'active', scope: { roots: ['src'] }, verification: { dependencyDirection: 'aicg-check-js-ts-module-graph' } },
+  });
+  assert.equal(cppDecl.language, 'c-cpp');
+
+  // .local/ NuGet cache is ignored by production scope and 20_stack.mdc reports OrderLedger.sln
+  const { isProductionScopePath } = await import('../src/modules/repository/index.mjs');
+  assert.equal(isProductionScopePath('.local/share/NuGet/Migrations/1'), false);
+  const dotnetRepo = fixture(t, 'dotnet-stack-rule');
+  dotnetRepo.write('OrderLedger.sln', 'Microsoft Visual Studio Solution File, Format Version 12.00\n');
+  dotnetRepo.write('src/OrderLedger.Core/OrderLedger.Core.csproj', '<Project Sdk="Microsoft.NET.Sdk" />\n');
+  dotnetRepo.write('src/OrderLedger.Core/Ledger.cs', 'namespace OrderLedger.Core; public class Ledger {}\n');
+  dotnetRepo.write('.local/share/NuGet/Migrations/1', '');
+  const dnScan = scanProject(dotnetRepo.root, { probeEnvironment: false });
+  const dnBase = {
+    ...defaultConfig(dnScan),
+    clients: ['codex'],
+    stacks: ['platform-dotnet'],
+    initialization: { lifecycle: 'existing', existingCodeStrategy: 'new-code-standard', source: 'config' },
+  };
+  const dnConfig = { ...dnBase, architecture: deriveArchitectureDecision(dnScan, dnBase) };
+  const dnArtifacts = buildArtifacts(dnConfig, dnScan);
+  const stackDoc = dnArtifacts.find((a) => a.path === 'docs/ai/policies/20_stack.mdc')?.content ?? '';
+  assert.match(stackDoc, /OrderLedger\.sln/);
+  const archRule = dnArtifacts.find((a) => a.path === 'docs/ai/policies/15_architecture.mdc')?.content ?? '';
+  assert.match(archRule, /\.NET \(\.csproj\/C#\)/);
+
+  // Monorepo fresh init with memory enabled must NOT emit spurious memory drift immediately after init
+  const mono = fixture(t, 'mono-no-false-drift');
+  mono.write('pnpm-workspace.yaml', 'packages:\n  - "apps/*"\n');
+  mono.write('package.json', JSON.stringify({ name: 'mono', private: true }));
+  mono.write('apps/server/package.json', JSON.stringify({ name: '@mono/server', dependencies: { fastify: '^5.0.0' } }));
+  mono.write('apps/server/src/health.ts', 'export const ok = true;\n');
+  mono.write('apps/web/package.json', JSON.stringify({ name: '@mono/web', dependencies: { react: '^19.0.0' } }));
+  mono.write('apps/web/src/app.ts', 'export const ready = true;\n');
+  const monoScan = scanProject(mono.root, { probeEnvironment: false });
+  const monoConfig = {
+    ...defaultConfig(monoScan),
+    clients: ['codex'],
+    governanceDepth: 'standard',
+    initialization: { lifecycle: 'existing', existingCodeStrategy: 'new-code-standard', source: 'config' },
+  };
+  applyArtifactPlan(mono.root, planArtifacts(mono.root, buildArtifacts(monoConfig, monoScan)));
+  const freshMonoCheck = checkProject(scanProject(mono.root, { probeEnvironment: false }));
+  assert.equal(freshMonoCheck.warnings.some((w) => w.includes('memory drift:')), false, freshMonoCheck.warnings.join('\n'));
 });

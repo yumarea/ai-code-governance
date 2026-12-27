@@ -186,11 +186,11 @@ function readLocalEvidence(root, relative) {
   return readText(path.join(root, relative));
 }
 
-function supportedSkillDefinitions(root, manifest) {
+function staticSupportedSkillDefinitions(manifest) {
   const definitions = new Map();
   // Templates 1, 2 and 3 share these registry-backed canonical and adapter definitions.
   // Retired definitions must be enumerated here explicitly, never admitted by a slug pattern.
-  if (![1, 2, 3, 4].includes(manifest?.templateVersion)) return definitions;
+  if (![1, 2, 3, 4].includes(manifest?.templateVersion)) return { definitions, adapters: null };
   const add = (artifact, hash = true) => definitions.set(definitionKey({ ownership: 'full', ...artifact }), hash);
   // Every client Skill directory the agent registry declares, not just `.agents` and `.claude`.
   // A client whose directory is omitted here writes adapters the tool then refuses to trust,
@@ -230,7 +230,10 @@ function supportedSkillDefinitions(root, manifest) {
     add({ path: canonical, kind: 'technical-standard-skill', source: 'technical-standard-registry' });
     adapters(canonical, 'technical-standard-adapter-skill');
   }
+  return { definitions, adapters, add };
+}
 
+function augmentProjectSkillDefinitions(root, manifest, definitions, adapters, add) {
   const configurations = [];
   try {
     const config = JSON.parse(readLocalEvidence(root, CONFIG_PATH));
@@ -389,8 +392,14 @@ export function validateManifestRemovalAuthority(root, manifest) {
   if (!supportedToolVersion(manifest?.toolVersion)) errors.push('toolVersion');
   if (!Number.isInteger(manifest?.templateVersion) || manifest.templateVersion < 1 || manifest.templateVersion > TEMPLATE_VERSION) errors.push('templateVersion');
   if (!Array.isArray(manifest?.files)) errors.push('files');
-  const definitions = Array.isArray(manifest?.files) && manifest.files.some((entry) => SKILL_KINDS.has(entry?.kind))
-    ? supportedSkillDefinitions(root, manifest) : new Map();
+  let definitions = new Map();
+  if (Array.isArray(manifest?.files) && manifest.files.some((entry) => SKILL_KINDS.has(entry?.kind))) {
+    const staticDefs = staticSupportedSkillDefinitions(manifest);
+    definitions = staticDefs.definitions;
+    if (staticDefs.adapters && manifest.files.some((entry) => !entry || !hasKnownManagedRelationship(entry, definitions) || !hasKnownManagedPath(entry, definitions))) {
+      augmentProjectSkillDefinitions(root, manifest, definitions, staticDefs.adapters, staticDefs.add);
+    }
+  }
   const paths = new Set();
   for (const entry of Array.isArray(manifest?.files) ? manifest.files : []) {
     if (!isSafeRelative(entry?.path ?? '')) errors.push(`unsafe path: ${entry?.path}`);

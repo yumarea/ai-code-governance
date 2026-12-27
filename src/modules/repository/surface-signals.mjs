@@ -57,10 +57,21 @@ export function validateSurfaceVerificationContract(contract) {
   return true;
 }
 
+function deepFreeze(value) {
+  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
+  Object.freeze(value);
+  for (const item of Object.values(value)) deepFreeze(item);
+  return value;
+}
+
+let cachedSurfaceContract = null;
+
 export function loadSurfaceVerificationContract() {
+  if (cachedSurfaceContract) return cachedSurfaceContract;
   const contract = readJson(path.join(PACKAGE_ROOT, 'assets/contracts/surface-verification-contract.json'));
   validateSurfaceVerificationContract(contract);
-  return contract;
+  cachedSurfaceContract = deepFreeze(contract);
+  return cachedSurfaceContract;
 }
 
 const STATIC_DOC_PREFIX_PATTERN = /^(?:.+\/)?(?:src\/site|site|docs|javadoc)\//;

@@ -15,18 +15,41 @@ export function normalizeAgentCapabilities(value = {}) {
   return Object.freeze(Object.fromEntries(AGENT_RUNTIME_CAPABILITIES.map((key) => [key, value[key] === true])));
 }
 
-export function negotiateAgentAdapter({ required = {}, available = [] }) {
+export function negotiateAgentAdapter({ required = {}, available = [], requireVerified = false }) {
   const needs = normalizeAgentCapabilities(required);
   if (!Array.isArray(available)) throw usageError('Available Agent adapters must be an array.');
   const requiredNames = AGENT_RUNTIME_CAPABILITIES.filter((name) => needs[name]);
   const candidates = available.map((entry) => {
     if (!entry || typeof entry !== 'object' || typeof entry.id !== 'string') throw usageError('Available Agent adapter requires an id.');
     const capabilities = normalizeAgentCapabilities(entry.capabilities);
-    return { ...entry, capabilities, gaps: requiredNames.filter((name) => !capabilities[name]) };
+    const verifiedSource = entry.verifiedCapabilities
+      ? normalizeAgentCapabilities(entry.verifiedCapabilities)
+      : (['unprobed', 'version-probe-only'].includes(entry.capabilityVerification) ? normalizeAgentCapabilities({}) : capabilities);
+    const effective = requireVerified ? verifiedSource : capabilities;
+    const unverifiedCapabilities = requiredNames.filter((name) => effective[name] && !verifiedSource[name]);
+    return {
+      ...entry,
+      capabilities,
+      verifiedCapabilities: verifiedSource,
+      gaps: requiredNames.filter((name) => !effective[name]),
+      unverifiedCapabilities,
+    };
   });
   const selected = candidates.find((entry) => entry.gaps.length === 0) ?? null;
   const gaps = selected ? [] : [...new Set(candidates.flatMap((entry) => entry.gaps))].sort();
-  return Object.freeze({ status: selected ? 'compatible' : 'unavailable', selected: selected ? Object.freeze({ ...selected, gaps: undefined }) : null, gaps: Object.freeze(gaps) });
+  const unverifiedCapabilities = selected ? selected.unverifiedCapabilities : [];
+  const verificationStatus = !selected
+    ? 'unavailable'
+    : unverifiedCapabilities.length > 0
+      ? 'declared-unverified'
+      : 'verified';
+  return Object.freeze({
+    status: selected ? 'compatible' : 'unavailable',
+    verificationStatus,
+    unverifiedCapabilities: Object.freeze(unverifiedCapabilities),
+    selected: selected ? Object.freeze({ ...selected, gaps: undefined, unverifiedCapabilities: undefined }) : null,
+    gaps: Object.freeze(gaps),
+  });
 }
 
 function positive(value, fallback, name) {

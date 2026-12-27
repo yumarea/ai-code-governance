@@ -555,7 +555,10 @@ export function checkProject(scan, options = {}) {
 
     const reviewItems = config.capabilityEvolution?.lastHarvest?.reviewItems ?? [];
     if (businessMemoryEnabled(config)) {
-      structureErrors.push(...memoryIssues(scan.root, scan, undefined, { manifest }));
+      structureErrors.push(...memoryIssues(scan.root, scan, undefined, {
+        manifest,
+        onIntegrity: (report) => { memoryIndexReport = report; },
+      }));
     }
     for (const issue of projectConventionIssues(scan.root, scan)) (['stale', 'warning'].includes(issue.status) ? warnings : structureErrors).push(`project convention ${issue.reason}`);
     sharedLiteralsReport = sharedLiteralIssues(scan);
@@ -598,16 +601,27 @@ export function checkProject(scan, options = {}) {
   if (orphans.count > 0) warnings.push(`governance orphans: ${orphans.count} unmanaged file(s) under docs/ai or client skill directories; see orphans in the JSON report`);
   const repair = governanceRepairPreview(scan, orphans);
   if (config && manifest && businessMemoryEnabled(config)) {
-    memoryIndexReport = inspectMemoryIndexIntegrity(scan.root, scan, null, { manifest });
+    memoryIndexReport = memoryIndexReport ?? inspectMemoryIndexIntegrity(scan.root, scan, null, { manifest });
     if (memoryIndexReport.status === 'partial') {
       warnings.push('memory index: scan file budget reached. Coverage is partial. Review unscanned paths in docs/memory/INDEX.json before relying on the index.');
     }
-    if (config.initialization?.lifecycle === 'existing' && Array.isArray(config.architecture?.scope?.baselineSourcePaths) && (memoryIndexReport.indexed?.modules ?? 0) === 0) {
-      const baselineSet = new Set(config.architecture.scope.baselineSourcePaths);
-      const newPostBaselineSources = projectSourcePaths(scan)
-        .filter((relative) => !isTestPath(relative) && !isArchitectureNonSourcePath(relative, config.architecture?.scope?.roots ?? []) && !baselineSet.has(relative));
-      if (newPostBaselineSources.length > 0) {
-        warnings.push(`memory drift: ${newPostBaselineSources.length} new source file(s) added after initialization while docs/memory/INDEX.json has 0 indexed modules (${newPostBaselineSources.slice(0, 4).join(', ')}); run "aicg sync . --refresh-memory --dry-run" and document confirmed module behavior.`);
+    if (config.initialization?.lifecycle === 'existing' && (memoryIndexReport.indexed?.modules ?? 0) === 0) {
+      let baselineSet = null;
+      if (config.architecture?.scope?.appliesTo === 'new-modules-only' && Array.isArray(config.architecture?.scope?.baselineSourcePaths)) {
+        baselineSet = new Set(config.architecture.scope.baselineSourcePaths);
+      } else {
+        const evidenceSources = config.initialClassification?.codebase?.evidence?.sourceFiles;
+        // Evidence sourceFiles is capped at 8 entries in classification snapshots; only use it when untruncated.
+        if (Array.isArray(evidenceSources) && evidenceSources.length < 8) {
+          baselineSet = new Set(evidenceSources);
+        }
+      }
+      if (baselineSet) {
+        const newPostBaselineSources = projectSourcePaths(scan)
+          .filter((relative) => !isTestPath(relative) && !isArchitectureNonSourcePath(relative, config.architecture?.scope?.roots ?? []) && !baselineSet.has(relative));
+        if (newPostBaselineSources.length > 0) {
+          warnings.push(`memory drift: ${newPostBaselineSources.length} new source file(s) added after initialization while docs/memory/INDEX.json has 0 indexed modules (${newPostBaselineSources.slice(0, 4).join(', ')}); run "aicg sync . --refresh-memory --dry-run" and document confirmed module behavior.`);
+        }
       }
     }
   }

@@ -75,7 +75,7 @@ function readHeadMemoryIndex(root, scan) {
  * contracts, call sites, or bidirectional relationships compared with the current repository
  * scan (for owned files) or git HEAD (if the index was emptied).
  */
-export function inspectMemoryIndexIntegrity(root, scan, loadedMemory = null, { manifest = null } = {}) {
+export function inspectMemoryIndexIntegrity(root, scan, loadedMemory = null, { manifest = null, currentFacts = null } = {}) {
   let memory = loadedMemory;
   if (!memory) {
     try {
@@ -95,7 +95,7 @@ export function inspectMemoryIndexIntegrity(root, scan, loadedMemory = null, { m
       };
     }
   }
-  const current = scanProjectMemoryFacts(scan, { previous: memory });
+  const current = currentFacts ?? scanProjectMemoryFacts(scan, { previous: memory });
   const ownedPaths = new Set((memory.modules ?? []).flatMap((module) => module.owns ?? []));
   const contracts = memory.requestContracts ?? [];
   const scannedContracts = current.requestContracts ?? [];
@@ -247,7 +247,7 @@ export function inspectMemoryIndexIntegrity(root, scan, loadedMemory = null, { m
   };
 }
 
-export function memoryIssues(root, scan, changedPaths, { manifest = null } = {}) {
+export function memoryIssues(root, scan, changedPaths, { manifest = null, onIntegrity = null } = {}) {
   const issues = [];
   let memory;
   try { memory = validateMemoryShape(JSON.parse(readMemoryFile(root, MEMORY_INDEX))); }
@@ -364,7 +364,8 @@ export function memoryIssues(root, scan, changedPaths, { manifest = null } = {})
     }
   }
   for (const relative of owners.keys()) if (!sources.has(relative)) issues.push(`memory missing source evidence: ${relative}`);
-  const integrity = inspectMemoryIndexIntegrity(root, scan, memory, { manifest });
+  const integrity = inspectMemoryIndexIntegrity(root, scan, memory, { manifest, currentFacts });
+  if (typeof onIntegrity === 'function') onIntegrity(integrity);
   issues.push(...integrity.issues);
 
   let previous = null;

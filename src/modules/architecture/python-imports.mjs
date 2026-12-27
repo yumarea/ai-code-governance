@@ -94,9 +94,19 @@ function parseImportNames(rawList) {
   return { names, hasWildcard: false };
 }
 
+function stripSingleLineSuiteHeaders(segment) {
+  let clause = segment;
+  for (let depth = 0; depth < 8; depth += 1) {
+    const match = /^\s*(?:async\s+(?:def|for|with)|def|class|if|elif|else|try|except|finally|for|while|with|match|case)\b[^:]*:\s*(.+)$/.exec(clause);
+    if (!match) break;
+    clause = match[1];
+  }
+  return clause;
+}
+
 /**
  * Extract statically declared Python imports without executing code.
- * Marks `__import__`, `importlib.import_module`, and wildcard imports as unsupported.
+ * Marks `__import__`, `importlib.import_module`, wildcard imports, and unrecognized inline import syntax as unsupported.
  */
 export function extractPythonReferences(content) {
   const { stripped, incomplete } = stripPythonStringsAndComments(content);
@@ -104,7 +114,8 @@ export function extractPythonReferences(content) {
   const references = [];
   for (const rawLine of collapseLogicalLines(stripped)) {
     for (const segment of rawLine.split(';')) {
-      const fromMatch = /^\s*from\s+(\.{1,}[A-Za-z0-9_.]*|[A-Za-z_][A-Za-z0-9_.]*)\s+import\s+(.+?)\s*$/.exec(segment);
+      const clause = stripSingleLineSuiteHeaders(segment);
+      const fromMatch = /^\s*from\s+(\.{1,}[A-Za-z0-9_.]*|[A-Za-z_][A-Za-z0-9_.]*)\s+import\s+(.+?)\s*$/.exec(clause);
       if (fromMatch) {
         const [, targetExpr, importedRaw] = fromMatch;
         const dotMatch = /^(\.+)(.*)$/.exec(targetExpr);
@@ -115,12 +126,16 @@ export function extractPythonReferences(content) {
         references.push({ kind: 'from', dots, module, importedNames: parsed.names });
         continue;
       }
-      const importMatch = /^\s*import\s+(.+?)\s*$/.exec(segment);
+      const importMatch = /^\s*import\s+(.+?)\s*$/.exec(clause);
       if (importMatch) {
         const parsed = parseImportNames(importMatch[1]);
         for (const module of parsed.names) {
           references.push({ kind: 'import', dots: 0, module, importedNames: [] });
         }
+        continue;
+      }
+      if (/(?:^|[:;\s])(?:from\s+(?:\.{1,}|[A-Za-z_])[A-Za-z0-9_.]*\s+import\b|import\s+[A-Za-z_])/.test(clause)) {
+        unsupported = true;
       }
     }
   }

@@ -6,6 +6,42 @@ import { readJson } from '../../adapters/filesystem/index.mjs';
 import { usageError } from '../../kernel/index.mjs';
 import { isSafeRelative, sha256, stableJson } from '../../shared/index.mjs';
 import { isArchitectureNonSourcePath } from './source-classification.mjs';
+import { resolveModuleGraphProfile } from './module-graph.mjs';
+
+function graphScopePhrases(config, decision) {
+  const { language } = resolveModuleGraphProfile({
+    architecture: decision,
+    stacks: config?.stacks ?? decision?.stackCandidates,
+  });
+  if (language === 'python') {
+    return {
+      zh: '可静态分析的 Python 导入依赖方向',
+      en: 'statically analyzable Python import dependency directions',
+    };
+  }
+  if (language === 'dotnet') {
+    return {
+      zh: '可静态分析的 .NET (.csproj/C#) 依赖方向',
+      en: 'statically analyzable .NET (.csproj/C#) dependency directions',
+    };
+  }
+  if (language === 'c-cpp') {
+    return {
+      zh: '可静态分析的 C/C++ #include 依赖方向',
+      en: 'statically analyzable C/C++ #include dependency directions',
+    };
+  }
+  if (language === 'multi-language') {
+    return {
+      zh: '可静态分析的 JS/TS、Python、C/C++ 与 .NET 依赖方向',
+      en: 'statically analyzable JS/TS, Python, C/C++, and .NET dependency directions',
+    };
+  }
+  return {
+    zh: '可静态分析的相对 JS/TS 依赖方向',
+    en: 'statically analyzable relative JS/TS dependency directions',
+  };
+}
 
 export const ARCHITECTURE_PROFILE_ID = 'module-boundaries-v1';
 export const ARCHITECTURE_MODES = ['module-first-new-code', 'preserve-current', 'staged-migration-pending', 'legacy-unconfigured'];
@@ -24,14 +60,25 @@ function topologyBinding(scan) {
   return classifyProject(scan).codebase.topology.value;
 }
 
+function deepFreeze(value) {
+  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
+  Object.freeze(value);
+  for (const item of Object.values(value)) deepFreeze(item);
+  return value;
+}
+
+let cachedArchitectureRegistry = null;
+
 function registry() {
+  if (cachedArchitectureRegistry) return cachedArchitectureRegistry;
   const value = readJson(path.join(PACKAGE_ROOT, 'assets/registries/architecture-profile-registry.json'));
   if (value.schemaVersion !== 1 || !Array.isArray(value.profiles)) throw new Error('Architecture profile registry is invalid.');
   const profile = value.profiles.find((candidate) => candidate.id === ARCHITECTURE_PROFILE_ID);
   if (!profile || profile.version !== 1 || !Array.isArray(profile.invariants) || !profile.placement) {
     throw new Error(`Architecture profile registry is missing ${ARCHITECTURE_PROFILE_ID}.`);
   }
-  return { value, profile };
+  cachedArchitectureRegistry = deepFreeze({ value, profile });
+  return cachedArchitectureRegistry;
 }
 
 function architectureDigest(value) {
@@ -263,6 +310,7 @@ export function architectureProfileDocument(config) {
   const { profile } = registry();
   const decision = config.architecture ?? legacyArchitectureDecision({ initialization: config.initialization ?? null });
   validateArchitectureDecision(decision, config.initialization ?? null);
+  const graphScope = graphScopePhrases(config, decision);
   return {
     schemaVersion: 1,
     generatedMarker: GENERATED_MARKER,
@@ -284,13 +332,13 @@ export function architectureProfileDocument(config) {
     boundaries: config.artifactLanguage === 'zh-CN' ? [
       '此配置不创建产品目录、不生成业务代码、不移动文件，也不批准迁移。',
       decision.verification.dependencyDirection === 'aicg-check-js-ts-module-graph'
-        ? 'aicg check 通过表示受管治理产物、当前文件树放置、可静态分析的相对 JS/TS 依赖方向以及跨模块公共入口已通过检查。'
+        ? `aicg check 通过表示受管治理产物、当前文件树放置、${graphScope.zh}以及跨模块公共入口已通过检查。`
         : 'aicg check 通过仅验证受管治理产物；此配置未激活时，架构依赖方向仍仅为声明。',
       '在项目添加专用验证器之前，动态导入、别名、不支持的语言、内聚性和单一职责仍仅为指引。',
     ] : [
       'This profile does not create product directories, generate business code, move files, or approve a migration.',
       decision.verification.dependencyDirection === 'aicg-check-js-ts-module-graph'
-        ? 'A passing aicg check verifies managed governance artifacts, current-tree placement, statically analyzable relative JS/TS dependency directions, and cross-module public entrypoints.'
+        ? `A passing aicg check verifies managed governance artifacts, current-tree placement, ${graphScope.en}, and cross-module public entrypoints.`
         : 'A passing aicg check verifies managed governance artifacts; architecture dependency direction remains stated-only while this profile is not active.',
       'Dynamic imports, aliases, unsupported languages, cohesion, and single responsibility remain stated guidance until the project adds dedicated verifiers.',
     ],
@@ -303,6 +351,7 @@ export function architectureProfileDocument(config) {
 
 export function architectureRule(config, profileHref = '../architecture-profile.json') {
   const decision = config.architecture ?? legacyArchitectureDecision({ initialization: config.initialization ?? null });
+  const graphScope = graphScopePhrases(config, decision);
   if (config.artifactLanguage === 'zh-CN') return `---
 alwaysApply: false
 profiles: [implementation]
@@ -316,7 +365,7 @@ profiles: [implementation]
 
 - 仅在策略为 active 时应用于新实现；不得据此推断迁移或重写既有代码已获批准。
 ${decision.verification.dependencyDirection === 'aicg-check-js-ts-module-graph'
-    ? '- `aicg check .` 检查当前文件树的放置规则，以及 `docs/ai/module-graph.json` 声明的可静态分析的相对 JS/TS 依赖方向和跨模块公共入口。动态导入、别名、不支持的语言、内聚性和单一职责仍未经验证。'
+    ? `- \`aicg check .\` 检查当前文件树的放置规则，以及 \`docs/ai/module-graph.json\` 声明的${graphScope.zh}和跨模块公共入口。动态导入、别名、不支持的语言、内聚性和单一职责仍未经验证。`
     : '- 架构配置未处于 active 状态时，`aicg check .` 不强制检查依赖方向；这些边界仅为声明。'}
 - 如果策略是 advisory 或 legacy-unconfigured，保留当前产品结构，并在修改前请求单独批准的架构决策。
 
@@ -330,7 +379,7 @@ ${decision.verification.dependencyDirection === 'aicg-check-js-ts-module-graph'
 `;
   const title = decision.status === 'active' ? 'Active future-code module boundary' : decision.status === 'advisory' ? 'Advisory architecture boundary' : 'Legacy-unconfigured architecture boundary';
   const graphGuidance = decision.verification.dependencyDirection === 'aicg-check-js-ts-module-graph'
-    ? '- `aicg check .` enforces current-tree placement plus statically analyzable relative JS/TS dependency directions and cross-module public entrypoints declared in `docs/ai/module-graph.json`. Dynamic imports, aliases, unsupported languages, cohesion, and single responsibility remain unverified.'
+    ? `- \`aicg check .\` enforces current-tree placement plus ${graphScope.en} and cross-module public entrypoints declared in \`docs/ai/module-graph.json\`. Dynamic imports, aliases, unsupported languages, cohesion, and single responsibility remain unverified.`
     : '- `aicg check .` does not enforce dependency direction while the architecture profile is not active; those boundaries remain stated-only.';
   return `---
 alwaysApply: false

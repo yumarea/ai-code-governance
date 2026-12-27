@@ -48,9 +48,11 @@ export function compareRuns(base, candidate, options = {}) {
     throw usageError('Comparison requires the same suite, sample count and token source.');
   }
   const pairs = [];
+  let negativeProbes = 0;
   for (const [id, a] of before) {
     const b = after.get(id);
     if (!b || a.expected !== b.expected) throw usageError('Missing paired sample or changed expectation for ' + id);
+    if (a.expected === 'fail') negativeProbes += 1;
     pairs.push({
       id, expected: a.expected, baseline: a.actual, candidate: b.actual,
       regression: a.actual === a.expected && b.actual !== b.expected,
@@ -79,13 +81,20 @@ export function compareRuns(base, candidate, options = {}) {
     boundary: 'Operator-supplied paired measurements only. Relative improvement does not approve delivery.',
   };
   if (mode === 'causal-ab') {
-    const qualityImprovedOrPerfect = current.misses < baseline.misses || (baseline.misses === 0 && current.misses === 0 && current.correct >= baseline.correct);
+    const hasNegativeProbes = negativeProbes > 0;
     const boundedOverhead = (baseline.tokens === 0 || current.tokens <= baseline.tokens * 3) && (baseline.elapsedMs === 0 || current.elapsedMs <= baseline.elapsedMs * 3);
-    const ok = maintained && current.falseBlocks <= baseline.falseBlocks && qualityImprovedOrPerfect && boundedOverhead;
+    const regressionSafe = maintained && current.falseBlocks <= baseline.falseBlocks && boundedOverhead;
+    const causalGainVerified = hasNegativeProbes && current.misses < baseline.misses;
+    const zeroMissesMaintained = hasNegativeProbes && baseline.misses === 0 && current.misses === 0 && current.correct >= baseline.correct;
+    const ok = regressionSafe && (causalGainVerified || zeroMissesMaintained);
     return {
       ...summaryBase,
       mode: 'causal-ab',
       ok,
+      negativeProbes,
+      hasNegativeProbes,
+      regressionSafe,
+      causalGainVerified,
       netMissReduction: baseline.misses - current.misses,
     };
   }

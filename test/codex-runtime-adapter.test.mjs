@@ -148,4 +148,19 @@ test('cancellation capability and verification level match processRunner support
 
   const unhandshaken = createCodexCliAdapter({ processRunner: fakeRunner(), artifactStore: fakeArtifactStore() });
   assert.equal(unhandshaken.capabilityVerification, 'unprobed');
+  assert.equal(unhandshaken.verifiedCapabilities.independentReview, false);
+
+  const probeOnlyNegotiation = negotiateAgentAdapter({ required: { independentReview: true }, available: [withCancel] });
+  assert.equal(probeOnlyNegotiation.status, 'compatible');
+  assert.equal(probeOnlyNegotiation.verificationStatus, 'declared-unverified');
+  assert.deepEqual(probeOnlyNegotiation.unverifiedCapabilities, ['independentReview']);
+
+  const strictRejected = negotiateAgentAdapter({ required: { independentReview: true }, available: [withCancel], requireVerified: true });
+  assert.equal(strictRejected.status, 'unavailable');
+
+  const execVerified = adapterFor(fakeRunner(), fakeArtifactStore(), { executionVerified: true });
+  const strictAccepted = negotiateAgentAdapter({ required: { independentReview: true }, available: [execVerified], requireVerified: true });
+  assert.equal(strictAccepted.status, 'compatible');
+  assert.equal(strictAccepted.verificationStatus, 'verified');
+  assert.deepEqual(strictAccepted.unverifiedCapabilities, []);
 });

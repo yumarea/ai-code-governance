@@ -175,4 +175,15 @@ test('causal-ab comparison accepts net miss reduction under bounded governance o
   const cliResult = JSON.parse(run(['evaluation', 'compare', '.', '--base', 'base.json', '--candidate', 'improved.json', '--mode', 'causal-ab', '--enforce', '--json']));
   assert.equal(cliResult.ok, true);
   assert.equal(cliResult.netMissReduction, 1);
+
+  // All-pass samples with zero negative probes must fail causal-ab
+  const allPass = {
+    ...base,
+    tasks: [
+      { id: 'p1', expected: 'pass', actual: 'pass', elapsedMs: 100, tokens: 1000, manualLines: 0, manualMs: 0, fallback: false },
+    ],
+  };
+  const noNegResult = compareRuns(allPass, { ...allPass, build: 'with-aicg' }, { mode: 'causal-ab' });
+  assert.equal(noNegResult.hasNegativeProbes, false);
+  assert.equal(noNegResult.ok, false);
 });
