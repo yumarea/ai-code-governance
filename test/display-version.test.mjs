@@ -10,7 +10,9 @@ function fixture(t) {
   t.after(() => fs.rmSync(caller, { recursive: true, force: true }));
   const root = path.join(caller, 'node_modules', 'ai-code-governance');
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
-  env.GIT_CONFIG_GLOBAL = os.devNull;
+  // Git for Windows requires a regular file for the isolated global config.
+  env.GIT_CONFIG_GLOBAL = path.join(caller, '.gitconfig');
+  fs.writeFileSync(env.GIT_CONFIG_GLOBAL, '');
   env.GIT_CONFIG_NOSYSTEM = '1';
   function git(cwd, ...args) {
     return execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', ...args],
