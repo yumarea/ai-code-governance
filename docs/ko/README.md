@@ -23,6 +23,8 @@ npm install --global ai-code-governance
 aicg config open
 ```
 
+npm 명령은 AICG 본체만 설치합니다. Codex에 기본 스킬 4개를 추가하려면 Git을 설치한 뒤 `aicg companions install --clients codex`를 실행하세요.
+
 설정 페이지는 로컬 주소 `127.0.0.1`에서 열립니다. 설치 중 페이지가 자동으로 열렸다면 그곳에서 바로 시작할 수 있습니다.
 
 1. **프로젝트를 선택합니다.** 폴더를 지정하고 스캔 결과를 검토한 뒤 AI 도구, 프로젝트 단계, 기술 스택을 확인합니다.

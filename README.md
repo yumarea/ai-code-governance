@@ -2,13 +2,13 @@
 
 # AI Code Governance
 
-**One set of project rules for your AI coding agents.**
+**Set up shared coding rules once and check them across AI assistants.**
 
 <p>
   <strong>English</strong> · <a href="https://github.com/yumarea/ai-code-governance/blob/main/docs/zh-CN/README.md">简体中文</a> · <a href="https://github.com/yumarea/ai-code-governance/blob/main/docs/ja/README.md">日本語</a> · <a href="https://github.com/yumarea/ai-code-governance/blob/main/docs/ko/README.md">한국어</a> · <a href="https://github.com/yumarea/ai-code-governance/blob/main/docs/fr/README.md">Français</a>
 </p>
 
-Set up shared instructions for Codex, Claude Code, Cursor, GitHub Copilot, Google Antigravity, and DeepSeek Harness. AICG scans your repository, previews the files it will generate, and adds approvals and verification for changes with wider impact.
+AICG scans your repository and previews the instructions it will write for Codex, Claude Code, Cursor, GitHub Copilot, Google Antigravity and DeepSeek Harness. Review the changes before applying them, then run `aicg check .` to find missing or outdated rules.
 
 [Quick start](#quick-start) · [Task routing](#adaptive-task-routing) · [Task teams](#automatic-task-teams) · [Safe updates](#safe-maintenance-and-explicit-release)
 
@@ -37,6 +37,29 @@ Already set up? Run `aicg check .` to check your governance files or `aicg sync 
 For automation, see the [project onboarding](#project-onboarding). Use `npx ai-code-governance` for a one-off run, or set `AICG_NO_AUTO_OPEN=1` before installing to skip the browser launch attempt.
 
 Task meaning comes from the installed host AI interpreting the original request, including Chinese, English, Japanese, Korean and French, through one [semantic assessment contract](assets/task-semantics/host-prompt.md). The host automatically supplies `--assessment` to task routing, flow, handoff and delivery commands; users do not select a request language or write JSON. Missing or uncertain interpretation blocks implementation. AICG adds deterministic policy and changed-path floors without calling a new model provider. This is model judgment, not authorization or independent review; generated artifact languages remain `en` / `zh-CN`. CLI task examples assume the host first follows that assessment protocol.
+
+### What does npm install?
+
+The global npm command installs **one package** with two commands, `aicg` and `aicg-calibrate`. Run `aicg --version` to verify the CLI. You can use it on its own. Companion Skills and standalone tools are separate installs.
+
+For example, to give Codex the four default Skills, run these commands with Git available. AICG downloads pinned revisions from GitHub to your Codex Skills directory. It leaves manually installed copies in place.
+
+```bash
+aicg companions install --clients codex
+aicg companions status --clients codex
+```
+
+| Install method | Packages and uses |
+| --- | --- |
+| Default Skills with the command above | [task-team](https://www.npmjs.com/package/task-team) splits work and assigns a reviewer. [delivery-director](https://www.npmjs.com/package/delivery-director) compares results across rounds. [professional-testing](https://www.npmjs.com/package/professional-testing) tracks test cases and evidence. [aicg-project-memory](https://www.npmjs.com/package/aicg-project-memory) records verified project behavior under the Skill ID `project-memory`. |
+| Additional Skills with `--id` | [skill-authoring](https://www.npmjs.com/package/skill-authoring) helps write Skills. [brownfield-onboarding](https://www.npmjs.com/package/brownfield-onboarding) documents existing code. [release-acceptance](https://www.npmjs.com/package/release-acceptance) checks release readiness. |
+| Follow each package’s own setup instructions | [aicg-sentinel](https://www.npmjs.com/package/aicg-sentinel) checks provenance. [aicg-second-brain](https://www.npmjs.com/package/aicg-second-brain) searches personal Markdown notes. [investor-one-pager](https://www.npmjs.com/package/investor-one-pager) helps draft an investor pitch. |
+
+To add all three optional Skills, run the command below. To select just one, keep only its ID. Installing an individual Skill with npm places files in `node_modules`. Follow its README to make those files visible to your assistant.
+
+```bash
+aicg companions install --clients codex --id skill-authoring,brownfield-onboarding,release-acceptance
+```
 
 <!-- sync:why-aicg -->
 ## Why AICG

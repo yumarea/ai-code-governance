@@ -38,6 +38,29 @@ aicg config open
 
 任务含义由已安装的宿主 AI 直接理解原文，中文、英文、日文、韩文、法文共用一份语义评估协议（`assets/task-semantics/host-prompt.md`，由宿主按需读取）。助手自动生成评估，并在任务路由、flow、handoff 和交付命令中传入 `--assessment`；用户无需选择请求语言或手写 JSON。缺少评估或含义不明确时禁止实施。AICG 再执行固定策略与改动路径的最低等级检查，不新增模型服务调用。模型判断不代表授权或独立审核；生成文件语言仍为 `en` / `zh-CN`。文中的任务命令示例均由宿主先完成语义评估。
 
+### npm 会安装哪些内容？
+
+全局安装只下载 **1 个主包**，提供 `aicg` 和 `aicg-calibrate` 两个命令。运行 `aicg --version` 可以确认安装结果。主包能独立使用，其余 10 个包按需安装。
+
+以 Codex 为例，电脑上有 Git 时，运行下面两条命令即可安装并检查 4 个默认技能。AICG 从 GitHub 下载指定版本到 Codex 技能目录，保留手动安装的副本。
+
+```bash
+aicg companions install --clients codex
+aicg companions status --clients codex
+```
+
+| 安装方式 | 包名与用途 |
+| --- | --- |
+| 上面的命令默认安装 4 个技能 | [task-team](https://www.npmjs.com/package/task-team) 拆分任务并安排独立复核。[delivery-director](https://www.npmjs.com/package/delivery-director) 比较多轮工作成果。[professional-testing](https://www.npmjs.com/package/professional-testing) 管理测试用例和证据。[aicg-project-memory](https://www.npmjs.com/package/aicg-project-memory) 记录已验证的项目行为，技能名为 `project-memory`。 |
+| 用 `--id` 选装 3 个技能 | [skill-authoring](https://www.npmjs.com/package/skill-authoring) 编写技能。[brownfield-onboarding](https://www.npmjs.com/package/brownfield-onboarding) 梳理既有代码。[release-acceptance](https://www.npmjs.com/package/release-acceptance) 检查发布条件。 |
+| 按各包说明单独安装 | [aicg-sentinel](https://www.npmjs.com/package/aicg-sentinel) 核对项目来源。[aicg-second-brain](https://www.npmjs.com/package/aicg-second-brain) 检索个人 Markdown 笔记。[investor-one-pager](https://www.npmjs.com/package/investor-one-pager) 制作一页融资介绍。 |
+
+下面的命令会加装 3 个可选技能。只想装其中一个时，保留对应的技能名即可。直接用 npm 下载独立技能时，文件会放在 `node_modules` 里，还需按对应包的 README 放到助手能识别的技能目录。
+
+```bash
+aicg companions install --clients codex --id skill-authoring,brownfield-onboarding,release-acceptance
+```
+
 <!-- sync:why-aicg -->
 ## 为什么选择 AICG
 

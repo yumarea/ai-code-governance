@@ -1,7 +1,7 @@
 {
   "name": "ai-code-governance",
-  "version": "0.12.3",
-  "description": "Set up, update, and check shared repository rules for AI coding agents like Codex, Claude Code, and Cursor.",
+  "version": "0.12.4",
+  "description": "Set up shared instructions for AI coding agents, preview repository changes and check project rules across Codex, Claude Code and Cursor.",
   "type": "module",
   "bin": {
     "aicg": "bin/aicg.js",
@@ -50,15 +50,27 @@
     "prepublishOnly": "npm run test:full && npm run validate && npm run smoke && npm run smoke:package && node scripts/prepublish-check.mjs"
   },
   "keywords": [
+    "aicg",
+    "ai-code-governance",
     "ai-governance",
+    "coding-agents",
     "agent-skills",
+    "agents-md",
+    "repository-management",
+    "code-review",
+    "developer-tools",
+    "cli",
     "codex",
     "claude-code",
-    "cursor"
+    "cursor",
+    "github-copilot",
+    "antigravity",
+    "deepseek"
   ],
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/yumarea/ai-code-governance.git"
-  }
+  },
+  "homepage": "https://github.com/yumarea/ai-code-governance#readme"
 }

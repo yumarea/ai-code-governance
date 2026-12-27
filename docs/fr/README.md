@@ -23,6 +23,8 @@ npm install --global ai-code-governance
 aicg config open
 ```
 
+La commande npm installe uniquement AICG. Pour ajouter les quatre compétences par défaut à Codex, exécutez `aicg companions install --clients codex` avec Git installé.
+
 La page de configuration s’ouvre en local sur `127.0.0.1`. Si l’installation l’a déjà ouverte, vous pouvez commencer directement dans cette page.
 
 1. **Choisissez votre projet.** Sélectionnez son dossier, puis vérifiez les résultats de l’analyse. Confirmez les outils IA, le stade du projet et les technologies utilisées.
